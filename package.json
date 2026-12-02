@@ -1,0 +1,65 @@
+{
+  "name": "chess-analyzer",
+  "version": "3.1.0",
+  "private": false,
+  "description": "Offline single-file chess game review (Stockfish 19 Lite WASM) with a calibrated CAPS2-style accuracy model.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "openings": "node tools/compile-openings.mjs",
+    "test": "node --test test/unit/*.test.mjs",
+    "test:e2e": "node build.mjs && node --test --test-concurrency=1 test/e2e/*.test.mjs",
+    "calibrate:analyse": "node tools/calibrate/analyse.mjs --depth 16 --shard 0/1",
+    "calibrate:evaluate": "node tools/calibrate/evaluate.mjs --depth 16 && node tools/calibrate/report.mjs --depth 16 && node tools/calibrate/bundle.mjs --depth 16",
+    "sounds": "node tools/fetch-sounds.mjs",
+    "desktop": "node build.mjs && electron .",
+    "exe": "node build.mjs && electron-builder --win portable --x64",
+    "puzzles": "node tools/make-puzzles.mjs --minutes 40 --per-level 70",
+    "calibrate:collect": "node tools/calibrate/collect.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "main": "desktop/main.cjs",
+  "build": {
+    "appId": "no.kasper.chessanalyzer",
+    "productName": "Chess Analyzer",
+    "files": [
+      "desktop/**",
+      "chess-analyzer.html"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "ChessAnalyzer-${version}.exe"
+    },
+    "compression": "normal"
+  },
+  "license": "GPL-3.0-or-later",
+  "keywords": [
+    "chess",
+    "stockfish",
+    "game-review",
+    "analysis",
+    "puzzles",
+    "offline",
+    "wasm",
+    "pwa"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

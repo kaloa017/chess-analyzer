@@ -1,0 +1,10 @@
+node_modules/
+dist/
+backup/
+*.zip
+chess-analyzer.html
+src/assets/sounds/*
+!src/assets/sounds/.gitkeep
+.DS_Store
+Thumbs.db
+*.log

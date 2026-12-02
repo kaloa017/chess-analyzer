@@ -1,0 +1,4 @@
+<!-- Bundled Stockfish.js 19 Lite single-threaded WASM build from package 19.0.1, GPL-3.0.
+     Source: https://github.com/nmrugg/stockfish.js and https://www.npmjs.com/package/stockfish/v/19.0.1
+     Upstream engine: https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
+     The adjacent payload blocks contain the matching engine loader and WASM binary. -->

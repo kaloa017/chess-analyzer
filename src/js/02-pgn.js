@@ -1,0 +1,148 @@
+/* SAN generation/parsing and PGN reading (needs chess.js) */
+function moveToSan(p, m, legal) {
+  const t = m.piece.toUpperCase();
+  let s;
+  if (m.flag === 'k') s = 'O-O';
+  else if (m.flag === 'q') s = 'O-O-O';
+  else {
+    s = '';
+    if (t !== 'P') {
+      s += t;
+      const others = (legal || legalMoves(p)).filter(o => o.from !== m.from && o.piece === m.piece && o.to === m.to);
+      if (others.length) {
+        const sameFile = others.some(o => (o.from & 7) === (m.from & 7));
+        const sameRank = others.some(o => (o.from >> 3) === (m.from >> 3));
+        if (!sameFile) s += FILES[m.from & 7];
+        else if (!sameRank) s += (m.from >> 3) + 1;
+        else s += sqName(m.from);
+      }
+    } else if (m.cap) s += FILES[m.from & 7];
+    if (m.cap) s += 'x';
+    s += sqName(m.to);
+    if (m.promo) s += '=' + m.promo.toUpperCase();
+  }
+  const u = makeMove(p, m);
+  if (inCheck(p)) s += legalMoves(p).length ? '+' : '#';
+  undoMove(p, m, u);
+  return s;
+}
+const uciOf = m => sqName(m.from) + sqName(m.to) + m.promo;
+function parseSan(p, san) {
+  const clean = x => x.replace(/[+#!?]/g, '').replace(/0/g, 'O').replace('e.p.', '');
+  const want = clean(san);
+  const legal = legalMoves(p);
+  for (const m of legal) if (clean(moveToSan(p, m, legal)) === want) return m;
+  // tolerate missing disambiguation / capture marks
+  const loose = x => x.replace(/x/g, '');
+  const cands = legal.filter(m => loose(clean(moveToSan(p, m, legal))) === loose(want));
+  return cands.length === 1 ? cands[0] : null;
+}
+function parseUci(p, u) {
+  return legalMoves(p).find(m => uciOf(m) === u || (u.length === 4 && uciOf(m).slice(0, 4) === u && m.promo === 'q')) || null;
+}
+
+/* Split a multi-game PGN. A new game starts at a tag section that follows movetext (not only at [Event], which
+   many exporters omit); a tag section separated from its own movetext by a blank line stays with it. */
+function splitPgn(text) {
+  const t = String(text || '').replace(/\r/g, '').trim();
+  if (!t) return [];
+  const games = []; let cur = null;
+  const isTags = ch => /^\s*\[\w+\s+"/.test(ch);
+  for (const ch of t.split(/\n\s*\n/)) {
+    if (!ch.trim()) continue;
+    if (!cur || (isTags(ch) && cur.moves)) { cur = { text: ch, moves: false }; games.push(cur); }
+    else cur.text += '\n\n' + ch;
+    // a chunk counts as movetext when it has non-tag lines
+    if (ch.split('\n').some(l => l.trim() && !/^\s*(\[\w+\s+"(?:[^"\\]|\\.)*"\]\s*)+$/.test(l))) cur.moves = true;
+  }
+  return games.map(g => g.text.trim()).filter(Boolean);
+}
+/* Structural FEN check (piece placement, side to move, one king per side, no pawns on the back ranks). */
+function fenError(fen) {
+  const f = String(fen || '').trim().split(/\s+/);
+  if (f.length < 2) return 'needs at least piece placement and side to move';
+  const rows = f[0].split('/');
+  if (rows.length !== 8) return 'needs 8 ranks';
+  for (const r of rows) { let n = 0; for (const c of r) { if (/[1-8]/.test(c)) n += +c; else if (/[pnbrqkPNBRQK]/.test(c)) n++; else return `unknown piece "${c}"`; } if (n !== 8) return 'a rank does not have 8 squares'; }
+  if (!/^[wb]$/.test(f[1])) return 'side to move must be w or b';
+  if ((f[0].match(/K/g) || []).length !== 1 || (f[0].match(/k/g) || []).length !== 1) return 'each side needs exactly one king';
+  if (/[pP]/.test(rows[0] + rows[7])) return 'pawns on the first or last rank';
+  if (f[2] && !/^(-|[KQkq]{1,4})$/.test(f[2])) return 'bad castling field';
+  return null;
+}
+function stripMovetext(s) {
+  let out = '', depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '{') { const e = s.indexOf('}', i); i = e < 0 ? s.length : e; continue; }
+    if (ch === ';') { const e = s.indexOf('\n', i); i = e < 0 ? s.length : e; continue; }
+    if (ch === '(') { depth++; continue; }
+    if (ch === ')') { depth = Math.max(0, depth - 1); continue; }
+    if (!depth) out += ch;
+  }
+  return out;
+}
+function parsePgn(text) {
+  const headers = {};
+  const lines = text.replace(/\r/g, '').split('\n');
+  const body = [];
+  for (const ln of lines) {
+    // one or more tag pairs; several tags on one line happen when PGNs are pasted from chat or web pages
+    if (/^\s*(\[\w+\s+"(?:[^"\\]|\\.)*"\]\s*)+$/.test(ln)) {
+      for (const m of ln.matchAll(/\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]/g)) headers[m[1]] = m[2].replace(/\\"/g, '"');
+    } else body.push(ln);
+  }
+  const tokens = stripMovetext(body.join('\n'))
+    .replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ')
+    .split(/\s+/).filter(Boolean);
+  const startFen = headers.FEN ? headers.FEN.trim() : START_FEN;
+  const bad = headers.FEN ? fenError(startFen) : null;
+  if (bad) return { headers, plies: [], startFen: START_FEN, result: headers.Result || '*', error: `Invalid FEN tag (${bad}).` };
+  const pos = parseFen(startFen);
+  if (inCheck(pos, pos.turn === 'w' ? 'b' : 'w')) return { headers, plies: [], startFen: START_FEN, result: headers.Result || '*', error: 'Invalid FEN tag (the side not to move is in check).' };
+  const plies = [];
+  let result = headers.Result || '*', error = null;
+  for (const tok of tokens) {
+    if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) { result = tok; break; }
+    const legal = legalMoves(pos);
+    const m = parseSan(pos, tok);
+    if (!m) { error = `Could not read move "${tok}" at ply ${plies.length + 1}`; break; }
+    const fenBefore = toFen(pos);
+    const san = moveToSan(pos, m, legal);
+    const color = pos.turn;
+    makeMove(pos, m);
+    plies.push({ san, uci: uciOf(m), from: m.from, to: m.to, piece: m.piece, cap: m.cap, promo: m.promo,
+      flag: m.flag, color, fenBefore, fenAfter: toFen(pos), legalCount: legal.length, ply: plies.length + 1 });
+  }
+  const cl = pgnClocks(text, plies.length, headers);
+  plies.forEach((p, i) => { if (cl[i]) { p.clk = cl[i].clk; if (cl[i].t != null) p.t = cl[i].t; } });
+  return { headers, plies, startFen, result, error };
+}
+
+/* Clock times from "{[%clk 0:09:58.3]}" comments (Chess.com, Lichess). Returns, per ply, { clk: seconds left after the move,
+   t: seconds spent on it (previous own clock − this clock + increment) } or undefined. */
+function pgnClocks(text, n, headers) {
+  const body = String(text).split('\n').filter(l => !/^\s*\[\w+\s+"/.test(l)).join('\n');
+  const re = /\{([^}]*)\}|;[^\n]*|(\()|(\))|([^\s{}();]+)/g, clk = [];
+  let depth = 0, ply = -1, m;
+  while ((m = re.exec(body))) {
+    if (m[2]) depth++;
+    else if (m[3]) depth = Math.max(0, depth - 1);
+    else if (depth) continue;
+    else if (m[1] !== undefined) { const c = /\[%clk\s+(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)\]/.exec(m[1]); if (c && ply >= 0 && ply < n) clk[ply] = +c[1] * 3600 + +c[2] * 60 + +c[3]; }
+    else if (m[4]) { const tok = m[4].replace(/^\d+\.+/, ''); if (!tok || /^\$\d+$/.test(tok) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) continue; ply++; }
+  }
+  const tc = /^(\d+)(?:\+(\d+))?$/.exec((headers && headers.TimeControl) || ''), base = tc ? +tc[1] : null, inc = tc && tc[2] ? +tc[2] : 0;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    if (clk[i] == null) continue;
+    const prev = i >= 2 && clk[i - 2] != null ? clk[i - 2] : i < 2 ? base : null;
+    let t = prev == null ? null : prev - clk[i] + inc;
+    if (t != null) t = t < -1 ? null : Math.max(0, Math.round(t * 10) / 10);
+    out[i] = { clk: clk[i], t };
+  }
+  return out;
+}
+const fmtMoveTime = t => (t == null ? '' : t < 10 ? t.toFixed(1) + 's' : t < 60 ? Math.round(t) + 's' : `${Math.floor(t / 60)}m ${String(Math.round(t % 60)).padStart(2, '0')}s`);
+const fmtClock = c => { c = Math.max(0, Math.round(c)); return c >= 3600 ? `${Math.floor(c / 3600)}:${String(Math.floor(c % 3600 / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}` : `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`; };
+

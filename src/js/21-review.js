@@ -1,0 +1,428 @@
+/* Review page: navigation, variations (engine lines and your own moves), alternative lines, opponent threats,
+   the coach card and the Review / Moves / How-it-works panels. */
+const plyRec = i => ({ ...S.game.plies[i], ...(S.res && S.res.moves[i] ? S.res.moves[i] : {}) });
+const sideName = side => esc(S.game.headers[side === 'w' ? 'White' : 'Black'] || (side === 'w' ? 'White' : 'Black'));
+const whiteView = (fen, sc) => (fen.split(' ')[1] === 'w' ? sc : flipScore(sc));
+
+/* ---------- navigation ---------- */
+function goto(i, o = {}) {
+  if (!S.game) return;
+  const n = Math.max(0, Math.min(S.game.plies.length, i)), fwd = n === S.idx + 1 && !inVar();
+  S.v = null; S.sel = null;
+  const was = S.idx; S.idx = n;
+  let anim = null;
+  if (fwd && !o.noAnim) { const p = S.game.plies[n - 1]; anim = { from: p.from, to: p.to, flag: p.flag, capPiece: p.cap }; }
+  if (fwd) {
+    const p = S.game.plies[n - 1];
+    if (!RENDER.defer || performance.now() - (goto.snd || 0) > 90) { goto.snd = performance.now(); moveSound(p.san, p.color); }   // no sound pile-up while a key repeats
+    if (n === S.game.plies.length && /^(1-0|0-1|1\/2-1\/2)$/.test(S.game.result || '')) setTimeout(() => playSound('end'), 180);
+  }
+  renderAll(anim);
+  if (n !== was && fwd && curMove() && curMove().cls === 'brilliant' && !S.retry) celebrateBrilliant();
+}
+function step(d) {
+  if (S.retry) return;
+  if (S.v) {
+    if (d > 0 && S.v.at < S.v.moves.length) { const m = S.v.moves[S.v.at++]; moveSound(m.san); renderAll({ from: m.from, to: m.to, flag: m.flag, capPiece: m.cap }); return; }
+    if (d < 0) { if (S.v.at > 0) S.v.at--; if (S.v.at === 0) { const b = S.v.base; S.v = null; S.idx = b; } renderAll(); return; }
+    if (d > 0) return;
+  }
+  goto(S.idx + d);
+}
+function backToGame() { if (!S.v) return; const b = S.v.base; S.v = null; S.idx = b; renderAll(); }
+function startVar(label) { if (!S.v) S.v = { base: S.idx, at: 0, moves: [], label }; S.v.moves.length = S.v.at; if (label) S.v.label = label; }
+
+/* ---------- moves made on the board ---------- */
+async function onBoardMove(uci, o = {}) {
+  if (S.retry) return retryMove(uci, o);
+  const fen = curFen(), pos = parseFen(fen), m = parseUci(pos, uci);
+  if (!m) return;
+  const anim = o.dragged ? null : { from: m.from, to: m.to, flag: m.flag, capPiece: m.cap };
+  if (!inVar() && S.game.plies[S.idx] && S.game.plies[S.idx].uci === uci) { goto(S.idx + 1, { noAnim: o.dragged }); return; }
+  if (S.v && S.v.moves[S.v.at] && S.v.moves[S.v.at].uci === uci) { const mv = S.v.moves[S.v.at++]; moveSound(mv.san); renderAll(anim); return; }
+  const hist = curHist(), prevRec = inVar() ? (S.v.moves[S.v.at - 1].evalr ? { ...S.v.moves[S.v.at - 1], ...S.v.moves[S.v.at - 1].evalr.rec } : null) : (S.idx ? plyRec(S.idx - 1) : null);
+  startVar(inVar() && !S.v.moves.slice(0, S.v.at).some(x => x.user) ? S.v.label + ' + your moves' : (S.v && S.v.label) || 'Your moves');
+  const mv = sanLine(fen, [uci], 1)[0];
+  Object.assign(mv, { user: true, pending: true });
+  S.v.moves.push(mv); S.v.at++;
+  moveSound(mv.san);
+  renderAll(anim);
+  try {
+    const eng = await getEngine();
+    const k = S.res && S.res.ratingAware ? S.res.ratingAware[mv.color] || 1 : 1;
+    const r = await evaluateUserMove(eng, fen, uci, { hist, depth: Math.min(SET.depth, 16), k, prevRec, store: EvalStore });
+    mv.evalr = { rec: r.rec, explain: r.explain, replySan: r.rec.replyUci ? (sanLine(mv.fenAfter, [r.rec.replyUci], 1)[0] || {}).san : '' };
+  } catch (e) { mv.err = e.name === 'AbortError' ? 'Evaluation cancelled.' : 'Could not evaluate this move: ' + e.message; }
+  mv.pending = false;
+  if (S.v && S.v.moves.includes(mv)) { renderCoach(); renderBoard(); renderVarBar(); }
+}
+function undoUserMove() {
+  if (!inVar()) return;
+  S.v.at--; S.v.moves.length = S.v.at;
+  if (!S.v.at) { const b = S.v.base; S.v = null; S.idx = b; }
+  renderAll();
+}
+function playLine(li, k) {
+  const L = S.lines && S.lines.lines[li]; if (!L) return;
+  const fen = curFen(), seq = sanLine(fen, L.pv, k + 1), ev = whiteView(fen, L.score);
+  if (!seq.length) return;
+  startVar(`Engine line ${li + 1}`);
+  seq.forEach(m => { m.lineEval = ev; m.line = li + 1; S.v.moves.push(m); });
+  S.v.at += seq.length;
+  const last = seq[seq.length - 1];
+  moveSound(last.san);
+  renderAll(seq.length === 1 ? { from: last.from, to: last.to, flag: last.flag, capPiece: last.cap } : null);
+}
+
+/* ---------- engine lines for the displayed position (top 3, on demand) ---------- */
+function linesFromAnalysis(fen) {
+  if (!S.res || inVar() || !S.res.ev[S.idx]) return null;
+  const e = S.res.ev[S.idx];
+  return { fen, lines: e.lines.filter(l => !l.approx), depth: e.depth, prelim: true };
+}
+let linesTimer = null, linesSig = null;
+function scheduleLines() {
+  const fen = curFen();
+  if (S.lines && S.lines.fen === fen && !S.lines.prelim) return;
+  S.lines = linesFromAnalysis(fen) || { fen, lines: [], depth: 0, pending: true };
+  clearTimeout(linesTimer);
+  if (S.retry && !S.retry.locked) return;
+  linesTimer = setTimeout(async () => {
+    if (linesSig) { linesSig.stop = true; if (ENGINE && ENGINE.cancel) ENGINE.cancel(linesSig); }
+    const sig = linesSig = { stop: false }, hist = curHist();
+    try {
+      const eng = await getEngine();
+      if (curFen() !== fen || sig.stop) return;
+      const r = await evalPosition(eng, fen, Math.min(SET.depth, 18), { hist, multipv: 3, priority: 3, signal: sig, store: EvalStore });
+      if (curFen() !== fen) return;
+      S.lines = { fen, lines: r.lines, depth: r.depth, terminal: r.terminal };
+      renderLinesCard(); renderArrows();
+    } catch (e) { if (e.name !== 'AbortError' && curFen() === fen) { S.lines = { fen, lines: [], depth: 0, err: e.message }; renderLinesCard(); } }
+  }, 220);
+}
+function renderLinesCard() {
+  const c = $('lines');
+  if (!S.game || (S.retry && !S.retry.locked)) { c.hidden = true; return; }
+  c.hidden = false;
+  const L = S.lines && S.lines.fen === curFen() ? S.lines : null, fen = curFen();
+  let body;
+  if (!L || (L.pending && !L.lines.length)) body = '<div class="mute sm">Searching…</div>';
+  else if (L.err) body = `<div class="mute sm">Engine unavailable: ${esc(L.err)}</div>`;
+  else if (!L.lines.length || !L.lines[0].pv.length) body = '<div class="mute sm">No legal moves in this position.</div>';
+  else body = L.lines.slice(0, 3).map((ln, li) => {
+    const seq = sanLine(fen, ln.pv, 10);
+    const mv = seq.map((m, k) => `${m.color === 'w' || k === 0 ? `<span class="no">${m.full}${m.color === 'w' ? '.' : '…'}</span>` : ''}<button class="lm" data-li="${li}" data-k="${k}" title="Play the line up to ${esc(m.san)}">${esc(m.san)}</button>`).join(' ');
+    return `<div class="line" data-li="${li}"><span class="rank" style="background:${LINE_COLORS[li]}" title="${li ? (li === 1 ? 'Second' : 'Third') + '-best move' : 'Best move'}">${li + 1}</span><span class="lev">${esc(fmtEval(whiteView(fen, ln.score)))}</span><span class="lmv">${mv}</span></div>`;
+  }).join('');
+  const dep = L && L.depth ? ` · depth ${L.depth}${L.pending || L.prelim ? '…' : ''}` : '';
+  c.innerHTML = `<div class="lhd"><b>Engine lines</b><span class="mute sm">${dep}</span><span class="sp"></span>
+    <button class="btn ghost xs" id="altArrows" aria-pressed="${S.altArrows}" title="Draw arrows for the top three moves">${S.altArrows ? 'Hide' : 'Show'} arrows</button></div>${body}`;
+  c.querySelectorAll('.lm').forEach(b => b.onclick = () => playLine(+b.dataset.li, +b.dataset.k));
+  c.querySelectorAll('.line').forEach(d => { d.onmouseenter = () => { S.hoverLine = +d.dataset.li; renderArrows(); }; d.onmouseleave = () => { S.hoverLine = -1; renderArrows(); }; });
+  $('altArrows').onclick = () => { S.altArrows = !S.altArrows; renderLinesCard(); renderArrows(); };
+}
+
+/* ---------- opponent threats ---------- */
+let threatTimer = null, threatSig = null;
+function scheduleThreats() {
+  if (!S.threats || !S.game) return;
+  const fen = curFen();
+  if (S.threatRes && S.threatRes.fen === fen) return;
+  S.threatRes = { fen, pending: true };
+  clearTimeout(threatTimer);
+  threatTimer = setTimeout(async () => {
+    if (threatSig) { threatSig.stop = true; if (ENGINE && ENGINE.cancel) ENGINE.cancel(threatSig); }
+    const sig = threatSig = { stop: false };
+    try {
+      const eng = await getEngine();
+      const base = S.lines && S.lines.fen === fen && S.lines.lines.length && !S.lines.prelim ? { lines: S.lines.lines } : undefined;
+      const r = await threatSearch(eng, fen, { depth: Math.min(SET.depth, 16), signal: sig, store: EvalStore, base });
+      if (curFen() !== fen || !S.threats) return;
+      S.threatRes = { fen, r };
+    } catch (e) { if (e.name === 'AbortError') return; S.threatRes = { fen, err: e.message }; }
+    renderArrows(); renderCoach();
+  }, 260);
+}
+function toggleThreats(on = !S.threats) {
+  S.threats = on; SET.threats = on; saveSettings(SET);
+  $('tThreats').checked = on;
+  if (!on) { S.threatRes = null; if (threatSig) { threatSig.stop = true; if (ENGINE && ENGINE.cancel) ENGINE.cancel(threatSig); } }
+  renderAll();
+}
+function threatHtml() {
+  if (!S.threats) return '';
+  const t = S.threatRes, side = parseFen(curFen()).turn === 'w' ? 'Black' : 'White';
+  let body;
+  if (!t || t.fen !== curFen() || t.pending) body = '<span class="mute">Looking for threats…</span>';
+  else if (t.err) body = `<span class="mute">Threat search failed: ${esc(t.err)}</span>`;
+  else if (!t.r) body = `<span class="mute">No threat view here (the side to move is in check or the game is over).</span>`;
+  else if (t.r.none) body = `<span class="mute">${side} has no serious threat in this position: even with a free move, the engine finds nothing that wins material or improves ${side}’s chances by much.</span>`;
+  else body = t.r.threats.map(x => `<div class="threat"><b>${esc(x.text)}</b>${x.line ? `<div class="cline">${esc(x.line)}</div>` : ''}</div>`).join('');
+  return `<div class="threatbox"><div class="sect" style="margin-top:0">⚠ ${side}’s threats</div>${body}</div>`;
+}
+
+/* ---------- coach card ---------- */
+function renderCoach() {
+  const c = $('coach');
+  if (!S.game || !S.game.plies.length) { c.innerHTML = '<div class="cbody"><div class="ctitle">Welcome</div><p>Import a game to start: paste a PGN, upload a file, or pick a game from your Chess.com archive. Then step through the moves with the arrow keys, or play your own moves on the board.</p></div>'; return; }
+  if (S.retry) { renderRetryCoach(c); return; }
+  if (inVar()) { renderVarCoach(c); return; }
+  const mv = curMove(), pl = curPly();
+  if (!pl) {
+    const h = S.game.headers, op = S.res && S.res.opening;
+    c.innerHTML = `<div class="big" style="background:#3d3b37">♟</div><div class="cbody"><div class="ctitle">${esc(h.White || 'White')} vs ${esc(h.Black || 'Black')}</div>
+      <p>${esc([h.Event, h.Date].filter(x => x && !/\?\?/.test(x)).join(' · '))}${S.game.result ? ' · result ' + esc(S.game.result) : ''}${op ? ` · ${esc(op.eco)} ${esc(op.name)}` : ''}</p>
+      <p class="mute">Step through the game with ← →, click a move in an engine line to explore it, or drag a piece to try your own move.</p>${threatHtml()}</div>`;
+    return;
+  }
+  if (!mv) {
+    c.innerHTML = `<div class="big" style="background:#3d3b37">…</div><div class="cbody"><div class="ctitle">${moveNum(pl.ply, pl.color)} ${esc(pl.san)}</div><p class="mute">${S.running ? 'This move has not been analysed yet; it will be classified as soon as the engine reaches it.' : 'Not analysed.'}</p>${threatHtml()}</div>`;
+    return;
+  }
+  const m = CLS[mv.cls], ex = ensureExplanation(S.res, S.game, S.idx - 1) || { paras: [], lines: [] };
+  const btn = BAD.includes(mv.cls) && mv.bestSan ? `<div class="row tight"><button class="btn ghost sm" id="playBest" title="Play the engine's move on the board">▶ Play ${bestMv(mv.bestSan)} instead</button>${S.res.partial ? '' : `<button class="btn ghost sm" id="retryThis" title="Hide the answer and find the best move yourself">↻ Retry this ${m.label.toLowerCase()}</button>`}</div>` : '';
+  const timeChip = pl.t != null ? `<span class="chip" title="Time spent on this move · clock left ${fmtClock(pl.clk)}">⏱ ${fmtMoveTime(pl.t)}</span>` : '';
+  const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(mv.evBefore))} → ${esc(fmtEval(mv.evAfter))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
+  const lines = ex.lines && ex.lines.length ? `<div class="clines">${ex.lines.map(l => `<div class="cline"><b>${esc(l.label)}</b> ${esc(l.san)} <span class="chip">${esc(l.ev)}</span></div>`).join('')}</div>` : '';
+  c.innerHTML = `<div class="big" style="background:${m.color}">${m.sym}</div><div class="cbody"><div class="ctitle" style="color:${m.color}">${moveNum(pl.ply, pl.color)} ${esc(pl.san)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan)}</p>`).join('')}${lines}${btn}${threatHtml()}</div>`;
+  const pb = $('playBest');
+  if (pb) pb.onclick = () => {
+    S.v = null; S.idx--;
+    const seq = sanLine(curFen(), [mv.bestUci], 1); if (!seq.length) { S.idx++; return; }
+    startVar('Engine’s choice'); seq[0].lineEval = mv.evBefore; S.v.moves.push(seq[0]); S.v.at = 1;
+    moveSound(seq[0].san);
+    renderAll({ from: seq[0].from, to: seq[0].to, flag: seq[0].flag, capPiece: seq[0].cap });
+  };
+  const rb = $('retryThis');
+  if (rb) rb.onclick = () => startRetry(S.idx - 1);
+}
+function renderVarCoach(c) {
+  const m = S.v.moves[S.v.at - 1], back = '<button class="btn ghost sm" id="vBack" title="Return to the game (Esc)">↩ Back to game</button>';
+  if (m.user) {
+    const undo = '<button class="btn ghost sm" id="vUndo" title="Take back this move">⟲ Undo</button>';
+    if (m.pending) c.innerHTML = `<div class="big" style="background:#3d3b37"><span class="spin"></span></div><div class="cbody"><div class="ctitle">Your move: ${moveNum(m.full * 2 - (m.color === 'w' ? 1 : 0), m.color)} ${esc(m.san)}</div><p class="mute">Evaluating…</p><div class="row tight">${undo}${back}</div></div>`;
+    else if (m.err) c.innerHTML = `<div class="cbody"><div class="ctitle">Your move: ${esc(m.san)}</div><p>${esc(m.err)}</p><div class="row tight">${undo}${back}</div></div>`;
+    else {
+      const r = m.evalr.rec, k = CLS[r.cls], better = r.bestSan && r.bestUci !== m.uci;
+      c.innerHTML = `<div class="big" style="background:${k.color}">${k.sym}</div><div class="cbody"><div class="ctitle" style="color:${k.color}">Your move: ${moveNum(m.full * 2 - (m.color === 'w' ? 1 : 0), m.color)} ${esc(m.san)} — ${k.label}</div>
+        <div class="csub"><span class="chip">${esc(fmtEval(r.evBefore))} → ${esc(fmtEval(r.evAfter))}</span>${r.loss >= 0.005 ? `<span class="chip ${BAD.includes(r.cls) ? 'bad' : ''}">−${Math.round(r.loss * 100)}% winning chances</span>` : ''}</div>
+        ${m.evalr.explain.paras.map(t => `<p>${hiBest(t, r.bestSan)}</p>`).join('')}
+        <p class="mute">${better ? `Engine’s preferred move: ${bestMv(r.bestSan)}. ` : 'This is the engine’s top choice. '}${m.evalr.replySan ? `Expected reply: <b>${esc(m.evalr.replySan)}</b>.` : ''}</p>
+        <div class="row tight">${undo}${back}</div></div>`;
+    }
+    if ($('vUndo')) $('vUndo').onclick = undoUserMove;
+  } else {
+    c.innerHTML = `<div class="big" style="background:${LINE_COLORS[(m.line || 1) - 1] || '#4fa3ff'}">${m.line || '★'}</div><div class="cbody"><div class="ctitle">${esc(S.v.label)}: ${moveNum(m.full * 2 - (m.color === 'w' ? 1 : 0), m.color)} ${esc(m.san)}</div>
+      <div class="csub"><span class="chip" title="Engine evaluation of the line (White's view)">${esc(fmtEval(m.lineEval || { cp: 0 }))}</span></div>
+      <p class="mute">You are exploring a variation that was not played in the game. Step with ← → or click moves in the bar above the board; drag pieces to try your own continuation.</p>${threatHtml()}<div class="row tight">${back}</div></div>`;
+  }
+  $('vBack').onclick = backToGame;
+}
+function renderVarBar() {
+  const bar = $('varbar');
+  if (!S.v || !S.v.moves.length) { bar.hidden = true; document.body.classList.remove('invar'); return; }
+  bar.hidden = false; document.body.classList.add('invar');
+  const base = S.v.base, bp = base ? S.game.plies[base - 1] : null;
+  bar.innerHTML = `<span class="vlabel" title="Moves not played in the game">Variation${bp ? ` after ${moveNum(bp.ply, bp.color)} ${esc(bp.san)}` : ' from the start'}</span>` +
+    S.v.moves.map((m, k) => `<button class="vm${k === S.v.at - 1 ? ' cur' : ''}${m.user ? ' user' : ''}" data-k="${k}">${m.color === 'w' || k === 0 ? `${m.full}${m.color === 'w' ? '.' : '…'}` : ''}${esc(m.san)}${m.evalr ? icon(m.evalr.rec.cls, 'width:14px;height:14px;font-size:8px;margin:0 0 0 4px') : ''}</button>`).join('') +
+    '<button class="btn ghost xs" id="vbBack">↩ Back to game</button>';
+  bar.querySelectorAll('.vm').forEach(b => b.onclick = () => { S.v.at = +b.dataset.k + 1; renderAll(); });
+  $('vbBack').onclick = backToGame;
+}
+
+/* ---------- game header + scoreboard (always visible) ---------- */
+const CLS_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+const SCORE_CLS = ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+function tcLabel(tc) {
+  const m = /^(\d+)(?:\+(\d+))?$/.exec(String(tc || ''));
+  if (!m) return /^\d+\/\d+$/.test(String(tc || '')) ? 'daily' : '';
+  const b = +m[1], inc = +(m[2] || 0), base = b % 60 ? (b < 60 ? b + 's' : (b / 60).toFixed(1).replace('.0', '') + '′') : b / 60 + '′';
+  return base + (inc ? ` + ${inc}″` : '');
+}
+// duration from clocks: "[%clk 0:04:51]" comments are kept by the parser on each ply (pl.clk, seconds) when present
+function gameDuration(game) {
+  const h = game.headers || {};
+  const t0 = pgnTimestamp({ UTCDate: h.UTCDate, UTCTime: h.UTCTime }), t1 = pgnTimestamp({ EndDate: h.EndDate, EndTime: h.EndTime, UTCDate: h.EndDate });
+  if (t0 && t1 && t0.exact && t1.exact && t1.t > t0.t && t1.t - t0.t < 864e5 * 3) return t1.t - t0.t;
+  return null;
+}
+const fmtDur = ms => { const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${m} min` : m ? `${m} min ${s % 60} s` : `${s} s`; };
+function renderGameHead() {
+  const el = $('gamehead'); if (!el) return;
+  if (!S.game || !S.game.plies.length) { el.innerHTML = '<div class="gh1">No game loaded</div><div class="gh2">Import a PGN or pick a game from the Library or the Chess.com page.</div>'; return; }
+  const h = S.game.headers, r = S.res, op = r && r.opening;
+  const tc = timeClassOf(h.TimeControl), dur = gameDuration(S.game), date = (h.UTCDate || h.Date || '').replace(/\.\?\?/g, '');
+  const bits = [
+    date && !/^\?/.test(date) ? `<span>${esc(date.replace(/\./g, '-'))}</span>` : '',
+    h.TimeControl && h.TimeControl !== '-' ? `<span title="Time control ${esc(h.TimeControl)}"><b>${esc(tcLabel(h.TimeControl) || h.TimeControl)}</b>${tc ? ' ' + tc : ''}</span>` : '',
+    dur ? `<span title="From the start and end times in the PGN">${fmtDur(dur)}</span>` : '',
+    `<span>${Math.ceil(S.game.plies.length / 2)} moves</span>`,
+    h.Event && !/^(\?|Live Chess)$/.test(h.Event) ? `<span>${esc(h.Event)}</span>` : '',
+  ].filter(Boolean).join('');
+  const end = r && r.endText ? ` title="${esc(r.endText)}"` : '';
+  el.innerHTML = `<div class="gh1"><span>${esc(h.White || 'White')}</span><span class="mute">vs</span><span>${esc(h.Black || 'Black')}</span><span class="res"${end}>${esc(S.game.result || h.Result || '*')}</span></div>
+    <div class="gh2">${bits}</div>${op ? `<div class="gh2"><span><b>${esc(op.eco)}</b> ${esc(op.name)}</span></div>` : ''}`;
+}
+function renderScoreboard() {
+  const el = $('scoreboard'); if (!el) return;
+  if (!S.game || !S.game.plies.length) { el.innerHTML = ''; return; }
+  const r = S.res, h = S.game.headers, done = r && !r.partial;
+  const gr = side => { const g = done && r.reliable && r.gameRating ? r.gameRating[side] : null; return g ? `<span class="gr" title="Game Rating: ${g.basis === 'relative' ? 'performance relative to the player’s rating' : 'the rating that typically plays with this accuracy'} (${g.tc || 'rapid'} data). See Method.">${g.rating}</span>` : '<span class="gr">–</span>'; };
+  const row = side => {
+    const c = r ? r.counts[side] : {}, a = done ? r.accuracy[side] : null;
+    return `<tr><td title="${sideName(side)}"><span class="sw ${side}"></span>${sideName(side)}</td><td class="accv">${a == null ? (r ? '<span class="spin"></span>' : '–') : a.toFixed(1)}</td><td>${gr(side)}</td>` +
+      SCORE_CLS.map(k => { const n = c[k] || 0; return `<td class="${n ? '' : 'z'}">${n ? `<button data-jump="${side}:${k}" title="Jump to ${sideName(side)}’s ${CLS[k].label.toLowerCase()} moves">${n}</button>` : '0'}</td>`; }).join('') + '</tr>';
+  };
+  el.innerHTML = `<table><thead><tr><th></th><th title="Accuracy (${esc(ACCURACY_MODELS[r && r.accModel] ? ACCURACY_MODELS[r.accModel].name : 'CAPS2 fit')})">Acc.</th><th title="Game Rating">Rating</th>${SCORE_CLS.map(k => `<th title="${CLS[k].label}">${icon(k)}</th>`).join('')}</tr></thead>
+    <tbody>${row('w')}${row('b')}</tbody></table>`;
+  el.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => {
+    const [side, k] = b.dataset.jump.split(':'), list = r.moves.map((m, i) => i).filter(i => S.game.plies[i].color === side && r.moves[i].cls === k);
+    if (!list.length) return;
+    const next = list.find(i => i + 1 > S.idx) ?? list[0];
+    goto(next + 1);
+  });
+}
+
+/* ---------- panels ---------- */
+function renderReview() {
+  const r = S.res, h = S.game.headers;
+  if (!r) { $('panel').innerHTML = `<div class="empty">${S.running ? 'Starting analysis…' : 'No analysis yet.'}</div>`; return; }
+  const part = r.partial;
+  const warn = r.reliable ? '' : `<div class="warnbox">This review used the basic built-in engine${ENGINE_STATUS.stockfish && ENGINE_STATUS.stockfish !== true ? ` because Stockfish could not start (${esc(ENGINE_STATUS.stockfish)})` : ''}. Labels are rough and rating estimates are hidden.</div>`;
+  const progress = part ? `<div class="warnbox info">Analysing… ${r.analysed}/${r.total} moves have preliminary labels. Accuracy and ratings appear when the analysis finishes.</div>` : '';
+  const summary = side => {
+    const idx = r.moves.map((m, i) => i).filter(i => S.game.plies[i].color === side), c = r.counts[side];
+    const bad = ['blunder', 'mistake', 'miss', 'inaccuracy'].filter(k => c[k]).map(k => `${c[k]} ${CLS[k].label.toLowerCase()}${c[k] > 1 ? (k === 'miss' ? 'es' : 's') : ''}`);
+    const worst = idx.filter(i => BAD.includes(r.moves[i].cls)).sort((a, b) => r.moves[b].loss - r.moves[a].loss)[0];
+    const good = [c.brilliant ? `${c.brilliant} brilliant` : '', c.great ? `${c.great} great` : ''].filter(Boolean).join(' and ');
+    let t = bad.length ? `${bad.join(', ')}.` : 'No inaccuracies or mistakes.';
+    if (worst != null && r.moves[worst].loss >= 0.1) { const p = S.game.plies[worst]; t += ` Biggest swing: ${moveNum(p.ply, p.color)} ${p.san} (−${Math.round(r.moves[worst].loss * 100)}%).`; }
+    if (good) t += ` Also played ${good} move${(c.brilliant || 0) + (c.great || 0) > 1 ? 's' : ''}.`;
+    return `<p style="margin:0 0 4px"><b style="color:var(--text);font-weight:600">${sideName(side)}:</b> ${esc(t)}</p>`;
+  };
+  const pa = (side, ph) => { const v = r.phaseAcc && r.phaseAcc[side][ph]; return v == null ? '–' : v.toFixed(1); };
+  const grTxt = side => { const g = !part && r.reliable && r.gameRating ? r.gameRating[side] : null; return g ? `${g.rating}` : '–'; };
+  const real = side => h[(side === 'w' ? 'White' : 'Black') + 'Elo'] || '–';
+  const acpl = side => (r.elo && r.elo[side] ? r.elo[side].acpl.toFixed(0) : '–');
+  const km = (r.keyMoments || []).map(n => { const m = r.moves[n - 1], p = S.game.plies[n - 1]; return `<button class="kmom" data-i="${n}">${icon(m.cls)}<span><b>${moveNum(p.ply, p.color)} ${esc(p.san)}</b> <span class="mute">${CLS[m.cls].label}${BAD.includes(m.cls) ? ` · −${Math.round(m.loss * 100)}%` : ''}${m.bestSan && BAD.includes(m.cls) ? ` · better ${esc(m.bestSan)}` : ''}</span></span></button>`; }).join('');
+  const end = r.endText ? `<p class="note"><b style="color:var(--text)">Result:</b> ${esc(S.game.result)} — ${esc(r.endText)}</p>` : '';
+  const rows = CLS_ORDER.map(k => `<tr><td class="n">${r.counts.w[k] || 0}</td><td style="text-align:center">${icon(k)}${CLS[k].label}</td><td class="n">${r.counts.b[k] || 0}</td></tr>`).join('');
+  const T = (label, f, title = '') => `<tr${title ? ` title="${esc(title)}"` : ''}><td>${label}</td><td class="n">${f('w')}</td><td class="n">${f('b')}</td></tr>`;
+  $('panel').innerHTML = `<div class="pad">${warn}${progress}
+    <table class="cnt mtab"><tr><td></td><td class="n mute">White</td><td class="n mute">Black</td></tr>
+      ${T('Accuracy', s => (part || r.accuracy[s] == null ? '–' : r.accuracy[s].toFixed(1)))}
+      ${T('Game rating', grTxt, 'Estimated performance in this game (see Method)')}
+      ${T('Rating (PGN)', real)}
+      ${T('Avg. centipawn loss', acpl)}
+      ${part ? '' : T('Opening accuracy', s => pa(s, 'opening')) + T('Middlegame accuracy', s => pa(s, 'middlegame')) + T('Endgame accuracy', s => pa(s, 'endgame'))}
+    </table>
+    <div class="note" style="margin:10px 0 0">${summary('w')}${summary('b')}</div>
+    ${km ? `<div class="sect">Key moments</div><div class="kms">${km}</div>` : ''}
+    <div class="sect">Move quality</div><table class="cnt"><tr><td class="n mute">${sideName('w')}</td><td></td><td class="n mute">${sideName('b')}</td></tr>${rows}</table>
+    ${r.opening ? `<p class="note">Opening: <b style="color:var(--text)">${esc(r.opening.eco)} ${esc(r.opening.name)}</b></p>` : ''}${end}
+    <p class="note">${esc(r.engine)} · depth ${r.depth}${r.quickDepth && r.quickDepth < r.depth ? ` (quick pass at ${r.quickDepth})` : ''}${r.verified ? `; ${r.verified} critical positions re-checked at depth ${r.deepDepth}` : ''}${r.ratingAware ? '; rating-aware labels' : ''}${r.budgetHit ? '; time budget reached, some positions kept the quick evaluation' : ''}${r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : ''}${S.fromSaved ? ' · loaded from saved reviews' : ''} · accuracy model: ${esc((ACCURACY_MODELS[r.accModel] || ACCURACY_MODELS.caps2).name)}.</p></div>`;
+  $('panel').querySelectorAll('.kmom').forEach(e => e.onclick = () => goto(+e.dataset.i));
+}
+// evaluation graph under the board (Chart.js); redrawn only when the data changes, otherwise just the cursor moves
+function drawGraph() {
+  const el = $('evalgraph'); if (!el) return;
+  if (!S.res || !S.game || !S.game.plies.length) { destroyChart(el); el.innerHTML = ''; return; }
+  const w = S.res.winsWhite, n = S.game.plies.length;
+  const marks = S.res.moves.map((m, i) => ({ i: i + 1, color: CLS[m.cls].color, cls: m.cls })).filter(m => ['brilliant', 'great', 'mistake', 'miss', 'blunder'].includes(m.cls));
+  const sig = S.res.analysed + ':' + (S.res.partial ? 'p' : 'f') + ':' + S.res.evDepth.join(',') + ':' + marks.map(m => m.i + m.cls).join(',');
+  evalChart(el, { wins: w, total: n, marks, cur: inVar() ? S.v.base : S.idx, sig, onPick: i => goto(i),
+    label: i => { if (!i) return 'Start · ' + fmtEval(S.res.evals[0] || { cp: 0 }); const p = S.game.plies[i - 1], m = S.res.moves[i - 1], e = S.res.evals[i]; return `${moveNum(p.ply, p.color)} ${p.san}${e ? ' · ' + fmtEval(e) : ''}${m ? ' · ' + CLS[m.cls].label : ''}`; } });
+}
+const GLYPH = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss: '×', blunder: '??' };
+function renderMoves() {
+  // Stepping through a game only moves the highlight: rebuild the whole list only when its content changed.
+  const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes].join('|');
+  const box = $('panel').firstElementChild;
+  if (box && box.classList.contains('moves') && renderMoves.key === key) {
+    const old = box.querySelector('.mv.cur'); if (old) old.classList.remove('cur');
+    const now = inVar() ? null : box.querySelector(`.mv[data-i="${S.idx}"]`);
+    if (now) { now.classList.add('cur'); now.scrollIntoView({ block: 'nearest' }); }
+    return;
+  }
+  renderMoves.key = key;
+  const pl = S.game.plies, ms = S.res ? S.res.moves : [], ev = S.res ? S.res.evals : [];
+  let h = '<div class="moves">';
+  const cell = j => {
+    if (!pl[j]) return '<div></div>';
+    const m = ms[j], notable = m && GLYPH[m.cls];
+    const ic = !m ? '<span class="ico pend" title="Not analysed yet"></span>' : notable || m.cls === 'book' ? icon(m.cls) : '';
+    const e0 = ev[j + 1] ? `<span class="ev">${esc(fmtEval(ev[j + 1]))}</span>` : '';
+    const tm = SET.moveTimes && pl[j].t != null ? `<span class="tm" title="Time spent on this move · clock left ${fmtClock(pl[j].clk)}">${fmtMoveTime(pl[j].t)}</span>` : '';
+    const e = tm || e0 ? `<span class="rtt">${tm}${e0}</span>` : '';
+    return `<button class="mv ${S.idx === j + 1 && !inVar() ? 'cur' : ''}" data-i="${j + 1}" title="${m ? CLS[m.cls].label : ''}">${ic}<span class="san"${notable ? ` style="color:${CLS[m.cls].color}"` : ''}>${esc(pl[j].san)}${notable ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${e}</button>`;
+  };
+  const startBlack = pl.length && pl[0].color === 'b';
+  for (let i = 0; i < pl.length; ) {
+    h += `<div class="no">${Math.ceil(pl[i].ply / 2)}</div>`;
+    if (i === 0 && startBlack) { h += '<div class="mv mute">…</div>' + cell(0); i += 1; continue; }
+    h += cell(i) + cell(i + 1); i += 2;
+  }
+  $('panel').innerHTML = h + '</div>';
+  $('panel').querySelectorAll('.mv[data-i]').forEach(e => e.onclick = () => goto(+e.dataset.i));
+  const cur = $('panel').querySelector('.cur'); if (cur) cur.scrollIntoView({ block: 'nearest' });
+}
+function renderHow() {
+  const m = S.res && ACCURACY_MODELS[S.res.accModel] ? S.res.accModel : SET.accuracyModel;
+  $('panel').innerHTML = `<div class="pad how">
+  <p><b>Engine.</b> Stockfish 19 Lite (WebAssembly, single thread) is bundled in this file and runs in a background worker, fully offline. A quick pass covers every position (two lines each) so labels appear within seconds; a full-depth pass follows, starting with the critical positions; finally the positions that decide the labels (possible blunders, sacrifices, only-moves, positions where the search before and after the move disagree) are re-checked deeper. The played move is scored from the same root search as the best move whenever the engine ranked it, otherwise from a search of the position after it. Evaluations are cached in your browser.</p>
+  <p><b>Move labels</b> follow Chess.com’s Classification V2 thresholds on <i>expected points</i> lost (Best 0 · Excellent ≤ 0.02 · Good ≤ 0.05 · Inaccuracy ≤ 0.10 · Mistake ≤ 0.20 · Blunder above). Chess.com derives expected points from the evaluation <i>and the player’s rating</i> but does not publish how; here a logistic curve is flattened for lower and sharpened for higher ratings (an assumption). <b>Great</b>: the only move that keeps the result (the second-best move is clearly worse; the margin is smaller for lower ratings). <b>Brilliant</b>: a sound sacrifice that is best or nearly best and not in an already winning position. <b>Miss</b>: after the opponent’s mistake you give the advantage back, ending about where you were before it. Chess.com says Brilliant and Great are more generous for newer players and that Miss uses rating-dependent thresholds; the directions are implemented, the exact amounts are this app’s assumptions.</p>
+  <p><b>Accuracy</b> (model: ${esc((ACCURACY_MODELS[m] || ACCURACY_MODELS.caps2).name)}). Chess.com publishes no formula for CAPS2. The default model was chosen by measuring several published approaches and fitted variants against Chess.com’s own accuracy on real reference games, with cross-validation and a held-out validation set: each move scores 103.17·e<sup>−d·loss</sup> − 3.17 where the loss is the larger of the expected-points loss and a per-pawn centipawn floor (so errors still count in decided positions), and the moves are averaged with a power mean that weighs bad moves more than a plain average. Compare models and their measured errors on the <b>Accuracy lab</b> page.</p>
+  <p><b>Game Rating</b> is separate from accuracy. Chess.com estimates it from move quality relative to the play expected at your rating. Here: accuracy is compared with Chess.com’s typical accuracy at your rating and time control (measured on 16,000 Chess.com games); one standard deviation above typical adds about 300 points. Without a rating, it is the rating whose typical accuracy matches the game. One game is a small sample.</p>
+  <p><b>Draws.</b> Stalemate, insufficient material, repetition, the 50/75-move rules and perpetual check are detected; dead-drawn positions do not cost accuracy for engine fractions.</p>
+  <p><b>Your data</b> stays in this browser (IndexedDB). Nothing is uploaded; share links contain only the moves and public game tags.</p>
+  <p><b>Licenses.</b> Stockfish GPL-3.0 (<a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noreferrer">engine source</a>) · Chart.js MIT · opening names from the Lichess chess-openings database (CC0) · Chess.com Neo pieces.</p></div>`;
+}
+function renderPanel() {
+  document.querySelectorAll('#rtabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === S.tab); b.setAttribute('aria-selected', b.dataset.tab === S.tab); });
+  if (!S.game || !S.game.plies.length) { if (S.tab !== 'how') { $('panel').innerHTML = '<div class="empty">No game loaded.</div>'; return; } }
+  ({ review: renderReview, moves: renderMoves, how: renderHow })[S.tab]();
+}
+function renderTools() {
+  const has = !!(S.game && S.game.plies.length), done = !!(S.res && !S.res.partial);
+  $('bRetry').disabled = !done || !S.res.moves.some(m => BAD.includes(m.cls));
+  $('bShare').disabled = !has; $('bPdf').disabled = !done; $('bReanalyse').disabled = !has || !!S.running;
+  $('tThreats').disabled = !has;
+}
+// While an arrow key is held down the keyboard repeats ~30 times a second; rendering every step would pile up work, so
+// repeats only update the state and one render per animation frame shows the latest position (without slide animation).
+const RENDER = { defer: false, raf: 0 };
+function renderAll(anim = null) {
+  if (!S.game) return;
+  if (RENDER.defer) {
+    if (!RENDER.raf) RENDER.raf = requestAnimationFrame(() => { RENDER.raf = 0; renderAll(null); });
+    return;
+  }
+  scheduleLines(); scheduleThreats();
+  renderBoard(anim); renderVarBar(); renderCoach(); renderLinesCard(); renderTools(); renderGameHead(); renderScoreboard(); drawGraph();
+  if (S.tab !== 'how' || !renderAll.howDone) { renderPanel(); renderAll.howDone = S.tab === 'how'; }
+}
+
+function bindReviewUi() {
+  bindBoardInput();
+  $('bFirst').onclick = () => { if (!S.retry) goto(0); }; $('bLast').onclick = () => { if (!S.retry) goto(1e9); };
+  $('bPrev').onclick = () => step(-1); $('bNext').onclick = () => step(1);
+  $('bFlip').onclick = () => { S.flip = !S.flip; renderAll(); };
+  $('bPlay').onclick = () => {
+    if (S.timer) { clearInterval(S.timer); S.timer = null; $('bPlay').textContent = '▶'; return; }
+    if (!S.game || S.retry) return;
+    $('bPlay').textContent = '⏸';
+    S.timer = setInterval(() => { if (S.v ? S.v.at >= S.v.moves.length : S.idx >= S.game.plies.length) { clearInterval(S.timer); S.timer = null; $('bPlay').textContent = '▶'; } else step(1); }, 900);
+  };
+  document.querySelectorAll('#rtabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderAll.howDone = false; renderPanel(); });
+  $('tThreats').onchange = e => toggleThreats(e.target.checked);
+  document.addEventListener('keydown', e => {
+    if (S.view !== 'review' || e.altKey || e.target.matches('input,textarea,select') || document.querySelector('dialog[open]')) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { RENDER.defer = e.repeat; try { step(e.key === 'ArrowLeft' ? -1 : 1); } finally { RENDER.defer = false; } }
+    else if (e.key === 'Home' && !S.retry) goto(0); else if (e.key === 'End' && !S.retry) goto(1e9);
+    else if (e.key === 'f' || e.key === 'F') { S.flip = !S.flip; renderAll(); }
+    else if (e.key === 't' || e.key === 'T') { if (S.game) toggleThreats(); }
+    else if (e.key === 'Escape') { if (S.retry) stopRetry(); else backToGame(); }
+    else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); }
+    else return;
+  });
+}

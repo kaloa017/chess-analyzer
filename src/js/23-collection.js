@@ -1,0 +1,236 @@
+/* "My Move Collection": every classified move of every analysed game (one row per game+ply, so re-analysing a game
+   replaces its rows instead of adding new ones), with category counts, filters, trends and saved-game management. */
+const C = { rows: null, games: new Map(), hist: null, cls: '', tab: 'moves', page: 1, f: { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: null } };
+const COL_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+const PAGE = 48;
+
+async function loadCollection() {
+  const host = $('colBody');
+  if (!(await Store.available())) { host.innerHTML = '<div class="empty">Saved data is unavailable: this browser blocks IndexedDB (for example in some private-browsing modes).</div>'; return; }
+  host.innerHTML = '<div class="empty"><span class="spin"></span> Loading your collection…</div>';
+  const [rows, games] = await Promise.all([Store.moves(), Store.allGames()]);
+  C.rows = rows; C.games = new Map(games.map(g => [g.id, g])); C.hist = null;
+  // rows saved by older versions carry no time of day (and could carry a stale date): take both from the saved game itself
+  for (const g of games) { const d = bestDate(headerTags(g.pgn)); if (d) g.date = d; }   // older saves forced an unknown day to the 1st
+  const tcache = new Map();
+  for (const r of rows) {
+    const g = C.games.get(r.gid); if (!g) continue;
+    if (!tcache.has(r.gid)) { const ts = pgnTimestamp(headerTags(g.pgn)); tcache.set(r.gid, { t: ts && ts.exact ? ts.t : null, date: g.date || '' }); }
+    const c = tcache.get(r.gid); r.t = c.t; if (c.date) r.date = c.date;
+  }
+  if (C.f.mine == null) C.f.mine = SET.collectOnlyMine && myNameSet(SET).size > 0;
+  renderCollection();
+}
+function colFiltered(ignoreCls = false) {
+  const f = C.f, mine = myNameSet(SET), opp = f.opp.trim().toLowerCase(), op = f.opening.trim().toLowerCase();
+  const lo = f.eloMin === '' ? null : +f.eloMin, hi = f.eloMax === '' ? null : +f.eloMax;
+  return C.rows.filter(r => {
+    if (!ignoreCls && C.cls && r.cls !== C.cls) return false;
+    if (f.mine && !mine.has(String(r.player).toLowerCase())) return false;
+    if (opp && !String(r.opp).toLowerCase().includes(opp)) return false;
+    if (op && !String(r.opening).toLowerCase().includes(op)) return false;
+    if (f.color && r.color !== f.color) return false;
+    if (f.source && r.source !== f.source) return false;
+    if (lo != null && !(r.oppElo >= lo)) return false;
+    if (hi != null && !(r.oppElo <= hi)) return false;
+    if (f.from && (!r.date || r.date < f.from)) return false;
+    if (f.to && (!r.date || r.date > f.to)) return false;
+    return true;
+  });
+}
+function renderCollection() {
+  const host = $('colBody');
+  document.querySelectorAll('#coltabs button').forEach(b => b.classList.toggle('on', b.dataset.ctab === C.tab));
+  if (!C.rows) return;
+  if (!C.games.size) {
+    host.innerHTML = '<div class="empty big"><div class="emoji">🏆</div><b>Your collection is empty.</b><p>Every game you analyse is added here automatically — each brilliant move, blunder and everything in between, counted once per game.</p><button class="btn" id="colImport">Import a game</button></div>';
+    $('colImport').onclick = () => openImport();
+    return;
+  }
+  if (C.tab === 'games') return renderSavedGames(host);
+  if (C.tab === 'stats') return renderLibraryStats(host);
+  const base = colFiltered(true), cnt = {};
+  base.forEach(r => { cnt[r.cls] = (cnt[r.cls] || 0) + 1; });
+  const gamesIn = new Set(base.map(r => r.gid)).size, mineN = myNameSet(SET).size;
+  const cards = COL_ORDER.map(k => `<button class="ccard${C.cls === k ? ' on' : ''}" data-cls="${k}" style="--c:${CLS[k].color}" aria-pressed="${C.cls === k}">${icon(k)}<b>${cnt[k] || 0}</b><span>${CLS[k].label}</span></button>`).join('');
+  const f = C.f, sel = (id, opts, v) => `<select id="${id}">${opts.map(([val, lab]) => `<option value="${val}"${val === v ? ' selected' : ''}>${lab}</option>`).join('')}</select>`;
+  host.innerHTML = `<div class="ccards">${cards}</div>
+    <p class="note" style="margin-top:4px">${base.length} moves from ${gamesIn} game${gamesIn === 1 ? '' : 's'}${C.cls ? ` · showing <b>${CLS[C.cls].label}</b> moves (<a href="#" id="clrCls">show all</a>)` : ' · click a category to list its moves'}.</p>
+    <details class="filters" ${Object.entries(f).some(([k, v]) => k !== 'mine' && v) ? 'open' : ''}><summary>Filters</summary><div class="fgrid">
+      <label>Classification ${sel('fCls', [['', 'Any'], ...COL_ORDER.map(k => [k, CLS[k].label])], C.cls)}</label>
+      <label>Opponent <input type="text" id="fOpp" value="${esc(f.opp)}" placeholder="name contains…"></label>
+      <label>Opponent rating <span class="pair"><input type="number" id="fLo" value="${esc(f.eloMin)}" placeholder="min" min="0" max="4000"><input type="number" id="fHi" value="${esc(f.eloMax)}" placeholder="max" min="0" max="4000"></span></label>
+      <label>Date <span class="pair"><input type="date" id="fFrom" value="${esc(f.from)}"><input type="date" id="fTo" value="${esc(f.to)}"></span></label>
+      <label>Opening <input type="text" id="fOpen" value="${esc(f.opening)}" placeholder="e.g. Sicilian"></label>
+      <label>Colour ${sel('fCol', [['', 'Both'], ['w', 'White'], ['b', 'Black']], f.color)}</label>
+      <label>Source ${sel('fSrc', [['', 'All'], ['chess.com', 'Chess.com'], ['lichess', 'Lichess'], ['pgn', 'Imported PGN']], f.source)}</label>
+      <label class="chk"><input type="checkbox" id="fMine" ${f.mine ? 'checked' : ''} ${mineN ? '' : 'disabled'}> Only my moves ${mineN ? '' : '<span class="mute sm">(set your usernames in Settings → General)</span>'}</label>
+      <button class="btn ghost sm" id="fReset">Reset filters</button></div></details>
+    <div class="sect">Move quality per day</div><div id="colTrend" class="chartbox"></div>
+    <div class="sect">${C.cls ? CLS[C.cls].label + ' moves' : 'All moves'} <span class="mute">(newest first)</span></div><div id="colList" class="mlist"></div>`;
+  host.querySelectorAll('.ccard').forEach(b => b.onclick = () => { C.cls = C.cls === b.dataset.cls ? '' : b.dataset.cls; C.page = 1; renderCollection(); });
+  const clr = $('clrCls'); if (clr) clr.onclick = e => { e.preventDefault(); C.cls = ''; renderCollection(); };
+  const bind = (id, key, ev = 'change') => { $(id)[ev === 'input' ? 'oninput' : 'onchange'] = e => { C.f[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; C.page = 1; clearTimeout(bind.t); bind.t = setTimeout(renderColResults, ev === 'input' ? 250 : 0); }; };
+  bind('fOpp', 'opp', 'input'); bind('fLo', 'eloMin', 'input'); bind('fHi', 'eloMax', 'input'); bind('fFrom', 'from'); bind('fTo', 'to');
+  bind('fOpen', 'opening', 'input'); bind('fCol', 'color'); bind('fSrc', 'source'); bind('fMine', 'mine');
+  $('fCls').onchange = e => { C.cls = e.target.value; C.page = 1; renderCollection(); };
+  $('fReset').onclick = () => { C.f = { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: false }; C.cls = ''; renderCollection(); };
+  renderColResults(true);
+}
+// re-render counts + trend + list (inputs keep focus because the filter form is not rebuilt)
+function renderColResults(first) {
+  if (!first) {
+    const base = colFiltered(true), cnt = {};
+    base.forEach(r => { cnt[r.cls] = (cnt[r.cls] || 0) + 1; });
+    document.querySelectorAll('.ccard').forEach(b => { b.querySelector('b').textContent = cnt[b.dataset.cls] || 0; });
+  }
+  drawTrend(colFiltered(true));
+  const list = colFiltered().sort((a, b) => (b.t != null && a.t != null ? b.t - a.t : (b.date || '').localeCompare(a.date || '')) || (a.gid < b.gid ? -1 : a.gid > b.gid ? 1 : a.ply - b.ply));
+  const host = $('colList');
+  if (!list.length) { host.innerHTML = '<div class="empty sm">No moves match these filters.</div>'; return; }
+  const shown = list.slice(0, C.page * PAGE);
+  host.innerHTML = shown.map((r, k) => {
+    const g = C.games.get(r.gid), title = g ? `${g.white || '?'} – ${g.black || '?'}` : r.gid;
+    return `<button class="mcard" data-k="${k}" title="Open this move in the game review">
+      <canvas width="132" height="132" data-k="${k}" aria-hidden="true"></canvas>
+      <div class="mtx"><div class="mhd">${icon(r.cls)}<b>${r.n}${r.color === 'w' ? '.' : '…'} ${esc(r.san)}</b> <span class="mute">${CLS[r.cls].label}${r.kind ? ' · ' + esc(r.kind) : ''}</span></div>
+      <div class="sm">${esc(title)}${g && g.result ? ' · ' + esc(g.result) : ''}</div>
+      <div class="sm mute">vs ${esc(r.opp || '?')}${r.oppElo ? ' (' + r.oppElo + ')' : ''} · ${r.t != null ? esc(fmtDate(r.t)) : esc(r.date || 'undated')} · ${esc(r.source)}</div>
+      ${r.opening ? `<div class="sm mute">${esc(r.opening)}</div>` : ''}
+      ${r.ex ? `<div class="sm ex">${esc(r.ex)}</div>` : ''}</div></button>`;
+  }).join('') + (list.length > shown.length ? `<button class="btn ghost" id="colMore">Show more (${list.length - shown.length} left)</button>` : '');
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    io.unobserve(e.target);
+    const r = shown[+e.target.dataset.k], p = parseFen(r.fen), m = parseUci(p, r.uci);
+    if (m) makeMove(p, m);
+    drawBoardCanvas(e.target, toFen(p), { hl: m ? [m.from, m.to] : [], hlColor: CLS[r.cls].color, flip: r.color === 'b' });
+  }), { rootMargin: '200px' });
+  host.querySelectorAll('canvas').forEach(c => io.observe(c));
+  host.querySelectorAll('.mcard').forEach(b => b.onclick = () => { const r = shown[+b.dataset.k]; openSaved(r.gid, { ply: r.ply }); });
+  const more = $('colMore'); if (more) more.onclick = () => { C.page++; renderColResults(); };
+}
+// move quality per day (share of each group among all non-book, non-forced moves of that day; one point per local day)
+const rowDay = r => (r.t != null ? localDay(r.t).key : /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') ? r.date : null);   // a month-only date has no day to plot
+function drawTrend(rows) {
+  const by = new Map();
+  for (const r of rows) {
+    const k = rowDay(r);
+    if (!k || r.cls === 'book' || r.cls === 'forced') continue;
+    if (!by.has(k)) by.set(k, { n: 0 });
+    const e = by.get(k); e.n++; e[r.cls] = (e[r.cls] || 0) + 1;
+  }
+  const days = [...by.keys()].sort();
+  const ser = (name, color, keys) => ({ name, color, points: days.map(k => { const e = by.get(k), v = keys.reduce((a, c) => a + (e[c] || 0), 0); return { x: dateDay(k).x, day: k, y: (100 * v) / e.n, n: e.n, v }; }) });
+  timeChart($('colTrend'), { daily: true, h: 220, yHardMin: 0, yFmt: v => Math.round(v) + '%', empty: 'The chart appears once games with a known date are in the collection.', legend: true,
+    series: [ser('Best + excellent', CLS.best.color, ['best', 'excellent']), ser('Brilliant + great', CLS.great.color, ['brilliant', 'great']), ser('Inaccuracies', CLS.inaccuracy.color, ['inaccuracy']), ser('Mistakes + misses', CLS.mistake.color, ['mistake', 'miss']), ser('Blunders', CLS.blunder.color, ['blunder'])],
+    tip: (p, s) => [`${s.name}: ${p.y.toFixed(1)}%`] });
+}
+
+/* ---------- Library statistics: accuracy over time, results, from saved reviews ----------
+   Accuracy is recomputed from each game's saved engine data with the CURRENT accuracy model, so a model change never
+   mixes two scales in one chart. One record per game; the daily view averages a day's games, the per-game view keeps
+   every game at its timestamp (UTCDate/UTCTime tags; games with only a date are placed at 12:00 UTC). */
+async function loadLibraryHistory() {
+  const reviews = await Store.allReviews().catch(() => []);
+  const latest = new Map();
+  for (const r of reviews) if (r.data && r.data.moves && (!latest.has(r.gid) || latest.get(r.gid).saved < r.saved)) latest.set(r.gid, r);
+  const model = SET.accuracyModel, out = [];
+  for (const [gid, rv] of latest) {
+    const g = C.games.get(gid); if (!g) continue;
+    let acc = null;
+    try {
+      const game = parsePgn(g.pgn);
+      if (game.plies.length === rv.data.moves.length) {
+        const f = rv.data.features || accuracyFeatures(game, rv.data);
+        const sc = scoreAccuracy(f, model); acc = { w: sc.w, b: sc.b };
+      }
+    } catch (e) { acc = null; }
+    if (!acc) continue;
+    const ts = pgnTimestamp(headerTags(g.pgn)) || (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') ? { t: Date.UTC(+g.date.slice(0, 4), +g.date.slice(5, 7) - 1, +g.date.slice(8, 10), 12), exact: false } : null);
+    out.push({ gid, g, acc, t: ts ? ts.t : null, exact: !!(ts && ts.exact), day: g.date || null });
+  }
+  C.hist = { model, rows: out };
+}
+async function renderLibraryStats(host) {
+  if (!C.hist || C.hist.model !== SET.accuracyModel) { host.innerHTML = '<div class="empty"><span class="spin"></span> Computing statistics…</div>'; await loadLibraryHistory(); if (C.tab !== 'stats') return; }
+  const mine = myNameSet(SET), rows = C.hist.rows;
+  const mySide = g => (mine.has(String(g.white).toLowerCase()) ? 'w' : mine.has(String(g.black).toLowerCase()) ? 'b' : null);
+  const useMine = mine.size > 0 && rows.some(r => mySide(r.g));
+  const pt = (r, side) => ({ t: r.t, day: r.exact ? null : r.day, y: r.acc[side], gid: r.gid, exact: r.exact, label: `${r.g.white} – ${r.g.black} ${r.g.result}` });
+  let series;
+  if (useMine) {
+    const my = rows.filter(r => mySide(r.g));
+    series = [{ name: 'Me', color: '#d4a24c', pts: my.map(r => pt(r, mySide(r.g))) }, { name: 'Opponents', color: '#8a8c92', dashed: true, thin: true, pts: my.map(r => pt(r, mySide(r.g) === 'w' ? 'b' : 'w')) }];
+  } else series = [{ name: 'White', color: '#e7e5e0', pts: rows.map(r => pt(r, 'w')) }, { name: 'Black', color: '#8a8c92', pts: rows.map(r => pt(r, 'b')) }];
+  const daily = true;
+  const tsSeries = series.map(s => ({ ...s, points: dailySeries(s.pts.filter(p => p.y != null), 'mean') }));
+  // results (my perspective) per month
+  const res = useMine ? rows.filter(r => mySide(r.g) && r.t != null).map(r => { const side = mySide(r.g), res = r.g.result; return { t: r.t, k: res === '1/2-1/2' ? 'draw' : (res === '1-0') === (side === 'w') ? 'win' : res === '*' ? null : 'loss' }; }).filter(x => x.k) : [];
+  const months = bucketSeries(res, x => monthKey(x.t), key => ({ key, win: 0, draw: 0, loss: 0 }), (e, x) => { e[x.k]++; });
+  const allAcc = series[0].pts.filter(p => p.y != null).map(p => p.y), avg = allAcc.length ? allAcc.reduce((a, b) => a + b, 0) / allAcc.length : null;
+  host.innerHTML = `<div class="stats">
+      <div class="stat"><div class="k">Analysed games</div><div class="v">${rows.length}</div><div class="s">${C.games.size} saved</div></div>
+      <div class="stat"><div class="k">${useMine ? 'My' : 'White’s'} mean accuracy</div><div class="v">${avg == null ? '–' : avg.toFixed(1)}</div><div class="s">${esc((ACCURACY_MODELS[SET.accuracyModel] || ACCURACY_MODELS.caps2).name)}</div></div>
+      ${useMine ? `<div class="stat"><div class="k">Results</div><div class="v">${res.length}</div><div class="s"><span class="res-w">${res.filter(x => x.k === 'win').length}W</span> <span class="res-d">${res.filter(x => x.k === 'draw').length}D</span> <span class="res-l">${res.filter(x => x.k === 'loss').length}L</span></div></div>` : ''}
+    </div>
+    <div class="funs" id="libFun"></div>
+    ${useMine ? '' : '<div class="warnbox info">Set your player names in Settings → General to see your own accuracy and results instead of White and Black.</div>'}
+    <div class="panel"><div class="panelhd">Accuracy over time<span class="sp"></span><span class="mute sm">daily average</span></div>
+      <div class="body"><div id="libAcc" class="chartbox"></div></div></div>
+    ${useMine ? '<div class="panel"><div class="panelhd">Results per month</div><div class="body"><div id="libRes" class="chartbox"></div></div></div>' : ''}`;
+  libFun(rows, useMine, mySide);
+  timeChart($('libAcc'), { series: tsSeries, daily, h: 250, yHardMax: 100, yFmt: v => Math.round(v), legend: true, empty: 'No analysed games with a date yet.',
+    tip: (p, s) => [`${s.name}: ${p.y.toFixed(1)}`] });
+  if (useMine) barChart($('libRes'), { labels: months.map(m => `${MONTHS[+m.key.slice(5) - 1]} ${m.key.slice(2, 4)}`), h: 200, stacks: [{ name: 'Wins', color: '#86b54f', values: months.map(m => m.win) }, { name: 'Draws', color: '#9a988f', values: months.map(m => m.draw) }, { name: 'Losses', color: '#d9594c', values: months.map(m => m.loss) }] });
+}
+// a few extra numbers from the saved games and the move catalogue
+function libFun(rows, useMine, mySide) {
+  const el = $('libFun'); if (!el) return;
+  const mine = myNameSet(SET), mv = C.rows.filter(r => !useMine || mine.has(String(r.player).toLowerCase()));
+  const n = (c) => mv.filter(r => r.cls === c).length, played = mv.filter(r => r.cls !== 'book' && r.cls !== 'forced').length;
+  const card = (k, v, s) => `<div class="fun"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || ''}</div></div>`;
+  const out = [card(useMine ? 'My moves analysed' : 'Moves analysed', mv.length, `${C.games.size} games`), card('Brilliant + great', n('brilliant') + n('great'), `${n('brilliant')} brilliant`), card('Blunders', n('blunder'), played ? `${(100 * n('blunder') / played).toFixed(1)} per 100 moves` : '')];
+  const games = [...C.games.values()];
+  const op = new Map(); for (const g of games) if (g.opening) op.set(g.opening, (op.get(g.opening) || 0) + 1);
+  const top = [...op.entries()].sort((a, b) => b[1] - a[1])[0]; if (top) out.push(card('Most played opening', esc(top[0]), `${top[1]} game${top[1] > 1 ? 's' : ''}`));
+  const longest = games.slice().sort((a, b) => (b.plies || 0) - (a.plies || 0))[0]; if (longest && longest.plies) out.push(card('Longest game', `${Math.ceil(longest.plies / 2)} moves`, `${esc(longest.white)} – ${esc(longest.black)}`));
+  const best = rows.map(r => ({ r, a: useMine ? (mySide(r.g) ? r.acc[mySide(r.g)] : null) : Math.max(r.acc.w, r.acc.b) })).filter(x => x.a != null).sort((a, b) => b.a - a.a)[0];
+  if (best) out.push(card('Most accurate game', best.a.toFixed(1), `${esc(best.r.g.white)} – ${esc(best.r.g.black)}`));
+  el.innerHTML = out.join('');
+}
+function renderSavedGames(host) {
+  const games = [...C.games.values()].sort((a, b) => (b.t != null && a.t != null ? b.t - a.t : (b.date || '').localeCompare(a.date || '')) || b.added - a.added);
+  host.innerHTML = `<div class="row"><span class="note" style="margin:0">${games.length} saved game${games.length === 1 ? '' : 's'}. Each game is stored once; re-analysing updates it.</span><span class="sp" style="flex:1"></span>
+    <button class="btn ghost sm" id="gExport">Export collection</button><label class="btn ghost sm filebtn">Import…<input type="file" id="gImport" accept=".json,application/json" hidden></label></div>
+    <table class="glist"><thead><tr><th>Date</th><th>White</th><th>Black</th><th>Result</th><th>Opening</th><th>Accuracy</th><th>Source</th><th></th></tr></thead><tbody>${games.map(g => `<tr>
+      <td>${esc(g.date || '–')}</td><td>${esc(g.white)}${g.whiteElo ? ` <span class="mute">${g.whiteElo}</span>` : ''}</td><td>${esc(g.black)}${g.blackElo ? ` <span class="mute">${g.blackElo}</span>` : ''}</td>
+      <td>${esc(g.result)}</td><td class="sm">${esc(g.opening || '')}</td><td class="sm">${g.acc && g.acc.w != null ? `${g.acc.w.toFixed(0)} / ${g.acc.b.toFixed(0)}` : '–'}</td><td class="sm">${esc(g.source)}</td>
+      <td class="nowrap"><button class="btn ghost xs" data-open="${esc(g.id)}">Open</button> <button class="btn ghost xs danger" data-del="${esc(g.id)}" title="Delete this game, its saved reviews and its moves">Delete</button></td></tr>`).join('')}</tbody></table>`;
+  host.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openSaved(b.dataset.open, {}));
+  host.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const g = C.games.get(b.dataset.del);
+    if (!confirm(`Delete ${g.white} – ${g.black} (${g.date || 'undated'}) and its moves from your collection?`)) return;
+    await Store.deleteGame(g.id); toast('Game deleted.'); loadCollection();
+  });
+  $('gExport').onclick = exportData;
+  $('gImport').onchange = e => importData(e.target.files[0]);
+}
+async function exportData() {
+  const data = await Store.exportAll();
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `chess-analyzer-collection-${new Date().toISOString().slice(0, 10)}.json`);
+  toast(`Exported ${data.games.length} games and ${data.moves.length} moves.`);
+}
+async function importData(file) {
+  if (!file) return;
+  try {
+    if (file.size > 200e6) throw new Error('That file is too large.');
+    const r = await Store.importAll(JSON.parse(await file.text()));
+    toast(`Imported ${r.games} games and ${r.moves} moves (existing entries were updated, not duplicated).`, 'ok');
+    if (S.view === 'collection') loadCollection();
+  } catch (e) { toast('Import failed: ' + (e instanceof SyntaxError ? 'the file is not valid JSON.' : e.message), 'err', 7000); }
+}
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name.replace(/[\\/:*?"<>|]+/g, '_');
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}

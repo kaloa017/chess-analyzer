@@ -1,0 +1,256 @@
+/* Settings page. Every control writes straight to SET, is saved to localStorage and applied immediately. */
+const SETTINGS_SCHEMA = [
+  { id: 'analysis', title: 'Analysis', desc: 'Engine, depth and how reviews are produced.', kw: 'engine stockfish depth accuracy speed time limit', preset: true, items: [
+    { k: 'engine', type: 'engine', label: 'Engine' },
+    { k: 'depth', type: 'range', min: 8, max: 24, step: 1, label: 'Analysis depth', hint: v => `Depth ${v}. Higher is more accurate but slower (16 is a good balance; 20+ for careful reviews).` },
+    { k: 'accuracyModel', type: 'select', label: 'Accuracy model', opts: () => Object.entries(ACCURACY_MODELS).map(([k, m]) => [k, m.name]), hint: () => 'How accuracy percentages are computed. “CAPS2 fit” is calibrated against Chess.com’s accuracy (see the Accuracy lab). Changing it re-scores reviews instantly; no re-analysis is needed.' },
+    { k: 'budgetSec', type: 'select', label: 'Time limit per game', opts: [[0, 'No limit'], [30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes']], hint: () => 'When the limit is reached, remaining positions are searched less deeply instead of being skipped.' },
+    { k: 'ratingAware', type: 'bool', label: 'Rating-aware move labels', hint: () => 'Judge moves relative to the players’ ratings (from the PGN Elo tags), like Chess.com does.' },
+    { k: 'deep', type: 'bool', label: 'Verify critical moves with a deeper search', hint: () => 'Re-checks blunders, brilliant candidates and key moments at extra depth. Slower but fewer false labels.' },
+    { k: 'selective', type: 'bool', label: 'Fast first pass', hint: () => 'Shows a quick review first and refines it in the background.' },
+    { k: 'autoAnalyse', type: 'bool', label: 'Analyse games automatically after importing' },
+    { k: 'reuseReviews', type: 'bool', label: 'Reuse saved reviews', hint: () => 'Opening a game you already analysed with the same settings loads the saved review instantly.' },
+  ] },
+  { id: 'appearance', title: 'Appearance', desc: 'Colours and what is drawn on the board.', kw: 'theme dark light colour board arrows coordinates', items: [
+    { k: 'theme', type: 'select', label: 'Theme', opts: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match my system']] },
+    { k: 'accent', type: 'select', label: 'Accent colour', opts: [['brass', 'Brass'], ['green', 'Green'], ['blue', 'Blue'], ['violet', 'Violet'], ['red', 'Red']] },
+    { k: 'board', type: 'board', label: 'Board colours' },
+    { k: 'coords', type: 'bool', label: 'Show coordinates' },
+    { k: 'highlights', type: 'bool', label: 'Highlight the last move' },
+    { k: 'hlIntensity', type: 'range', min: 20, max: 100, step: 5, label: 'Highlight strength', hint: v => v + '%', dep: 'highlights' },
+    { k: 'badges', type: 'bool', label: 'Show move-quality badges on the board' },
+    { k: 'arrowBest', type: 'bool', label: 'Arrow for the best move' },
+    { k: 'arrowReply', type: 'bool', label: 'Arrow for the opponent’s best reply' },
+    { k: 'arrowAlt', type: 'bool', label: 'Arrows for alternative engine lines (on hover)' },
+    { k: 'arrowThreat', type: 'bool', label: 'Arrows for threats' },
+    { k: 'moveTimes', type: 'bool', label: 'Show time spent per move in the move list', hint: () => 'Read from the clock tags in the PGN (Chess.com and Lichess games have them).' },
+    { k: 'evalBar', type: 'bool', label: 'Show the evaluation bar' },
+    { k: 'evalBarNumbers', type: 'bool', label: 'Show numbers on the evaluation bar', dep: 'evalBar' },
+  ] },
+  { id: 'display', title: 'Display & layout', desc: 'Everything is sized from the window; these let you tune it.', kw: 'size scale zoom text font density compact board start page motion', items: [
+    { k: 'uiScale', type: 'select', label: 'Interface size', opts: [['auto', 'Auto (fit to this window)'], ['80', '80%'], ['90', '90%'], ['100', '100%'], ['110', '110%'], ['125', '125%'], ['150', '150%']], hint: () => 'Auto enlarges the interface on big or high-resolution screens. Your window size always decides the layout.' },
+    { k: 'boardMax', type: 'select', label: 'Largest board', opts: [[0, 'As large as fits'], [480, '480 px'], [560, '560 px'], [640, '640 px'], [720, '720 px'], [800, '800 px'], [960, '960 px']], hint: () => 'Caps the board size; the side panel and graphs use the freed space.' },
+    { k: 'textSize', type: 'select', label: 'Text size', opts: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
+    { k: 'density', type: 'select', label: 'Density', opts: [['comfortable', 'Comfortable'], ['compact', 'Compact']], hint: () => 'Compact tightens rows and padding to show more at once.' },
+    { k: 'reduceMotion', type: 'bool', label: 'Reduce motion', hint: () => 'Turns off all transitions and animations (also followed automatically if your system asks for it).' },
+    { k: 'startView', type: 'select', label: 'Open on', opts: [['review', 'Review'], ['collection', 'Library'], ['chesscom', 'Chess.com'], ['puzzles', 'Puzzles']], hint: () => 'The page shown when the app starts. “Review” opens the import window when no game is loaded.' },
+  ] },
+  { id: 'sound', title: 'Sound & animation', desc: 'Move sounds and board animation.', kw: 'volume sound animation speed celebrate', items: [
+    { k: 'sound', type: 'bool', label: 'Sound effects', hint: () => (Object.keys(sndEmbedded()).length ? 'Chess.com default sounds (built in).' : 'Chess.com default sounds, loaded from chess.com (needs internet). Run “npm run sounds” and rebuild to build them in for offline use.') },
+    { k: 'soundMove', type: 'bool', label: 'Move sound', dep: 'sound' },
+    { k: 'soundCapture', type: 'bool', label: 'Capture sound', dep: 'sound' },
+    { k: 'soundCheck', type: 'bool', label: 'Check sound', dep: 'sound' },
+    { k: 'volume', type: 'range', min: 0, max: 100, step: 5, label: 'Volume', hint: v => v + '%', dep: 'sound', test: true },
+    { k: 'animate', type: 'bool', label: 'Animate moves' },
+    { k: 'animMs', type: 'range', min: 60, max: 500, step: 20, label: 'Animation speed', hint: v => v + ' ms', dep: 'animate' },
+    { k: 'animCapture', type: 'bool', label: 'Animate captured pieces', dep: 'animate' },
+    { k: 'celebrate', type: 'bool', label: 'Celebrate brilliant moves' },
+  ] },
+  { id: 'training', title: 'Training & puzzles', desc: 'Retry mistakes and the Puzzles page.', kw: 'retry hints puzzles reply next', items: [
+    { k: 'retryHints', type: 'bool', label: 'Allow hints in “Retry mistakes”' },
+    { k: 'retryAttempts', type: 'select', label: 'Attempts before the answer is shown', opts: [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [0, 'Unlimited']] },
+    { k: 'pzHints', type: 'bool', label: 'Allow hints in puzzles', hint: () => 'Shows the Hint button (and the H key). Using a hint halves the rating you gain.' },
+    { k: 'pzAutoNext', type: 'bool', label: 'Next puzzle automatically after a clean solve', hint: () => 'Moves on about a second and a half after you solve one without mistakes or hints.' },
+    { k: 'pzReplyMs', type: 'range', min: 100, max: 1500, step: 50, label: 'Opponent reply delay in puzzles', hint: v => v + ' ms' },
+    { k: 'pzPrefetch', type: 'bool', label: 'Prepare puzzles in the background', hint: () => 'Keeps a few puzzles ready while you solve one. Turn off to save CPU and battery.' },
+  ] },
+  { id: 'general', title: 'Library & accounts', desc: 'Who you are, for filtering and for the Chess.com page.', kw: 'name username chess.com collection mine', items: [
+    { k: 'myNames', type: 'text', label: 'My player names', ph: 'e.g. kasper, kasper_l', hint: () => 'Comma separated. Used to show your side first, to retry only your own mistakes, and to filter your collection.' },
+    { k: 'ccUser', type: 'text', label: 'My Chess.com username', ph: 'username' },
+    { k: 'collectOnlyMine', type: 'bool', label: 'Collection: show only my own moves by default' },
+  ] },
+];
+
+
+/* ---------- the page ---------- */
+const SET_PRESETS = {
+  fast: ['Fast', { depth: 12, deep: false, selective: true, budgetSec: 30 }, 'Quick look: depth 12, 30 s per game'],
+  balanced: ['Balanced', { depth: 16, deep: true, selective: true, budgetSec: 0 }, 'Depth 16 with deeper checks on key moves'],
+  thorough: ['Thorough', { depth: 22, deep: true, selective: false, budgetSec: 0 }, 'Depth 22, no shortcuts: slow but careful'],
+};
+const SET_SHORTCUTS = [['← →', 'Previous / next move'], ['Home / End', 'First / last move'], ['Space', 'Play or pause'], ['F', 'Flip the board'], ['T', 'Show threats'], ['Esc', 'Back to the game (leave a variation or Retry)'], ['Alt + ←', 'Go back to the previous page'], ['H / S / N', 'Puzzles: hint / show solution / next puzzle']];
+const SET_EXTRA = [   // sections that are not plain settings; they are listed in the sidebar after the schema groups
+  { id: 'keys', title: 'Keyboard shortcuts', desc: 'Everything can be done from the keyboard.', kw: 'keys keyboard hotkeys shortcut' },
+  { id: 'data', title: 'Data & storage', desc: 'What is stored on this computer.', kw: 'storage delete clear export games collection reviews' },
+  { id: 'backup', title: 'Back up settings', desc: 'Move your settings to another computer or browser.', kw: 'backup export import restore reset settings file' },
+  { id: 'about', title: 'About & updates', desc: 'Version and updating.', kw: 'version update about' },
+];
+const SETQ = { q: '' };
+const setItems = () => SETTINGS_SCHEMA.flatMap(g => g.items);
+
+function setControl(it) {
+  const v = SET[it.k], dis = it.dep && !SET[it.dep] ? ' disabled' : '', id = 'set_' + it.k;
+  const hint = it.hint ? `<div class="sm mute" data-hint="${it.k}">${esc(it.hint(v))}</div>` : '';
+  if (it.type === 'bool') return `<label class="srow tog${dis ? ' dis' : ''}"><span>${esc(it.label)}${hint}</span><input type="checkbox" id="${id}" data-k="${it.k}" ${v ? 'checked' : ''}${dis}><i class="sw"></i></label>`;
+  if (it.type === 'range') return `<div class="srow${dis ? ' dis' : ''}"><label for="${id}">${esc(it.label)}${hint}</label><span class="row tight"><input type="range" id="${id}" data-k="${it.k}" min="${it.min}" max="${it.max}" step="${it.step}" value="${v}"${dis}>${it.test ? `<button class="btn ghost xs" id="sndTest"${dis}>Test</button>` : ''}</span></div>`;
+  if (it.type === 'select') return `<div class="srow"><label for="${id}">${esc(it.label)}${hint}</label><select id="${id}" data-k="${it.k}" data-num="${typeof DEFAULT_SETTINGS[it.k] === 'number' ? 1 : ''}">${(typeof it.opts === 'function' ? it.opts() : it.opts).map(([o, l]) => `<option value="${o}"${String(o) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  if (it.type === 'text') return `<div class="srow"><label for="${id}">${esc(it.label)}${hint}</label><input type="text" id="${id}" data-k="${it.k}" value="${esc(v)}" placeholder="${esc(it.ph || '')}" spellcheck="false"></div>`;
+  if (it.type === 'board') return `<div class="srow"><span>${esc(it.label)}</span><span class="row tight">${Object.entries(BOARD_THEMES).map(([k, [light, dark, name]]) => `<button class="bsw${k === v ? ' on' : ''}" data-board="${k}" title="${esc(name)}" aria-label="${esc(name)} board"><i style="background:${light}"></i><i style="background:${dark}"></i></button>`).join('')}</span></div>`;
+  if (it.type === 'engine') return `<div class="srow col"><span>${esc(it.label)}</span>${Object.values(ENGINES).map(e => {
+    const ok = engineAvailable(e.id), st = e.id === 'stockfish' ? ENGINE_STATUS.stockfish : true;
+    const state = !ok ? `<span class="chip bad">unavailable${typeof st === 'string' ? ': ' + esc(st) : ''}</span>` : ENGINE && ENGINE.id === e.id ? '<span class="chip okc">running</span>' : '';
+    return `<label class="eng${ok ? '' : ' dis'}"><input type="radio" name="engine" value="${e.id}" ${v === e.id ? 'checked' : ''}${ok ? '' : ' disabled'}><span><b>${esc(e.name)}</b> ${state}<br><span class="sm mute">${esc(e.version)}</span><br><span class="sm">${esc(e.notes)}</span></span></label>`;
+  }).join('')}</div>`;
+  return '';
+}
+const setMatches = (text, q) => q.split(/\s+/).filter(Boolean).every(w => text.includes(w));
+const setText = (it, g) => [it.label, it.k, it.hint ? it.hint(SET[it.k]) : '', g.title, g.kw || ''].join(' ').toLowerCase();
+
+function renderSettings() {
+  const host = $('setBody');
+  host.innerHTML = `<div class="setlay">
+    <aside class="setnav" aria-label="Settings sections">
+      <input type="search" id="setSearch" placeholder="Search settings…" value="${esc(SETQ.q)}" aria-label="Search settings" autocomplete="off" spellcheck="false">
+      <nav id="setNavList"></nav>
+    </aside>
+    <div class="setmain"><div id="setMsg" class="sm mute" hidden></div><div class="setcols" id="setSections"></div></div></div>`;
+  $('setSearch').oninput = e => { SETQ.q = e.target.value.toLowerCase().trim(); renderSetSections(); };
+  $('setSearch').onkeydown = e => { if (e.key === 'Escape' && SETQ.q) { e.stopPropagation(); e.target.value = ''; SETQ.q = ''; renderSetSections(); } };
+  renderSetSections();
+}
+
+function renderSetSections() {
+  const host = $('setSections'), q = SETQ.q, out = [], nav = [];
+  for (const g of SETTINGS_SCHEMA) {
+    const items = g.items.filter(it => !q || setMatches(setText(it, g), q));
+    if (!items.length) continue;
+    const resettable = g.items.some(it => SET[it.k] !== DEFAULT_SETTINGS[it.k]);
+    const presets = g.preset && !q ? `<div class="srow col"><span>Quick setup</span><span class="row tight">${Object.entries(SET_PRESETS).map(([k, [n, , tip]]) => `<button class="btn ghost sm preset${Object.entries(SET_PRESETS[k][1]).every(([a, b]) => SET[a] === b) ? ' on' : ''}" data-preset="${k}" title="${esc(tip)}">${n}</button>`).join('')}</span></div>` : '';
+    out.push(`<section class="card pad sgroup" id="sg_${g.id}"><h3><span>${esc(g.title)}</span><button class="btn ghost xs" data-greset="${g.id}" ${resettable ? '' : 'disabled'} title="Put this section back to its defaults">Reset</button></h3>${g.desc && !q ? `<p class="sm mute sdesc">${esc(g.desc)}</p>` : ''}${presets}${items.map(setControl).join('')}</section>`);
+    nav.push([g.id, g.title]);
+  }
+  for (const g of SET_EXTRA) {
+    if (q && !setMatches((g.title + ' ' + g.kw + ' ' + g.desc).toLowerCase(), q)) continue;
+    out.push(`<section class="card pad sgroup" id="sg_${g.id}"><h3><span>${esc(g.title)}</span></h3>${g.desc && !q ? `<p class="sm mute sdesc">${esc(g.desc)}</p>` : ''}<div class="sbody" id="sb_${g.id}"></div></section>`);
+    nav.push([g.id, g.title]);
+  }
+  host.innerHTML = out.join('');
+  $('setNavList').innerHTML = nav.map(([id, t]) => `<button data-go="${id}">${esc(t)}</button>`).join('');
+  const msg = $('setMsg'); msg.hidden = !q; msg.textContent = q ? (nav.length ? `Showing settings that match “${SETQ.q}”.` : `Nothing matches “${SETQ.q}”.`) : '';
+  $('setNavList').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const el = $('sg_' + b.dataset.go); if (el) el.scrollIntoView({ behavior: SET.reduceMotion ? 'auto' : 'smooth', block: 'start' }); });
+  fillSetExtras(); bindSetControls();
+}
+
+function fillSetExtras() {
+  const put = (id, html) => { const el = $('sb_' + id); if (el) el.innerHTML = html; };
+  put('keys', `<table class="keys">${SET_SHORTCUTS.map(([k, d]) => `<tr><td>${k.split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(d)}</td></tr>`).join('')}</table>`);
+  if ($('sb_data')) { $('sb_data').innerHTML = '<div id="setData" class="sm"><span class="spin"></span> Reading storage…</div>'; renderDataSettings(); }
+  put('backup', `<p class="sm mute" style="margin-top:0">Settings only: your games, reviews and puzzles are not included (use <b>Data &amp; storage → Export</b> for those).</p>
+    <div class="row"><button class="btn ghost sm" id="setBackup">Download settings</button><label class="btn ghost sm">Restore from file…<input type="file" id="setRestore" accept=".json,application/json" hidden></label><button class="btn ghost sm danger" id="setReset">Reset everything to defaults</button><span id="setBackMsg" class="sm"></span></div>`);
+  put('about', `<div class="srow col" style="border:0"><span><b>Version <span id="appVer">${esc(APP_VERSION)}</span></b> <span class="sm mute">${window.desktop ? '(desktop app)' : '(browser)'}</span></span>
+    <span class="sm mute">Chess Analyzer runs completely on this computer. Games, reviews and your collection are stored locally (IndexedDB); nothing is uploaded. Chess.com data is fetched from its public API only when you use the Chess.com page. Updating never touches your data: it lives in this app's local storage, not in the program file.</span>
+    <label class="srow" style="padding:0;border:0"><span class="sm">Update source (GitHub repo or address)</span><input type="text" id="set_updateUrl" value="${esc(SET.updateUrl || '')}" placeholder="owner/repo  or  https://…/version.json" spellcheck="false"></label>
+    <div class="row"><button class="btn sm" id="updCheck">Check for updates</button>${window.desktop ? '<button class="btn ghost sm" id="updFile">Update from file…</button>' : ''}<span id="updMsg" class="sm"></span></div></div>`);
+}
+
+function bindSetControls() {
+  const host = $('setSections');
+  const commit = (k, v) => {
+    SET[k] = v; saveSettings(SET);
+    if (k === 'accuracyModel' && S.res && S.game) { S.res = rescoreAccuracy(S.game, S.res, v); C.hist = null; }
+    applySettings();
+    const it = setItems().find(x => x.k === k);
+    const h = host.querySelector(`[data-hint="${k}"]`); if (h && it && it.hint) h.textContent = it.hint(v);
+    host.querySelectorAll('[data-greset]').forEach(b => { const g = SETTINGS_SCHEMA.find(x => x.id === b.dataset.greset); b.disabled = !g.items.some(x => SET[x.k] !== DEFAULT_SETTINGS[x.k]); });
+    host.querySelectorAll('.preset').forEach(b => b.classList.toggle('on', Object.entries(SET_PRESETS[b.dataset.preset][1]).every(([a, c]) => SET[a] === c)));
+    if (setItems().some(x => x.dep === k)) { const y = window.scrollY; renderSetSections(); window.scrollTo(0, y); }
+    if (S.game) renderAll(false);
+  };
+  host.querySelectorAll('input[type=checkbox][data-k]').forEach(el => el.onchange = () => commit(el.dataset.k, el.checked));
+  host.querySelectorAll('input[type=range][data-k]').forEach(el => { el.oninput = () => commit(el.dataset.k, +el.value); });
+  host.querySelectorAll('select[data-k]').forEach(el => el.onchange = () => commit(el.dataset.k, el.dataset.num ? +el.value : el.value));
+  host.querySelectorAll('input[type=text][data-k]').forEach(el => el.onchange = () => commit(el.dataset.k, el.value.trim()));
+  host.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { commit('board', b.dataset.board); host.querySelectorAll('[data-board]').forEach(x => x.classList.toggle('on', x === b)); });
+  host.querySelectorAll('input[name=engine]').forEach(el => el.onchange = () => {
+    SET.engine = el.value; saveSettings(SET);
+    if (ENGINE && ENGINE.id !== el.value) resetEngine();
+    toast(`Engine set to ${ENGINES[el.value].name}. New analyses will use it.`, 'ok');
+    const y = window.scrollY; renderSetSections(); window.scrollTo(0, y);
+  });
+  host.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => { Object.assign(SET, SET_PRESETS[b.dataset.preset][1]); saveSettings(SET); applySettings(); const y = window.scrollY; renderSetSections(); window.scrollTo(0, y); toast(`${SET_PRESETS[b.dataset.preset][0]} analysis settings applied.`, 'ok'); });
+  host.querySelectorAll('[data-greset]').forEach(b => b.onclick = () => {
+    const g = SETTINGS_SCHEMA.find(x => x.id === b.dataset.greset);
+    for (const it of g.items) SET[it.k] = DEFAULT_SETTINGS[it.k];
+    saveSettings(SET); applySettings(); const y = window.scrollY; renderSetSections(); window.scrollTo(0, y); toast(`${g.title} reset to defaults.`, 'ok');
+  });
+  const snd = $('sndTest'); if (snd) snd.onclick = () => { const was = SET.sound; SET.sound = true; preloadSounds(); playSound('move'); setTimeout(() => playSound('capture'), 260); setTimeout(() => playSound('check'), 520); SET.sound = was; };
+  if ($('set_updateUrl')) $('set_updateUrl').onchange = e => { SET.updateUrl = e.target.value.trim(); saveSettings(SET); };
+  if ($('updCheck')) $('updCheck').onclick = checkForUpdates;
+  if ($('updFile')) $('updFile').onclick = async () => { const r = await window.desktop.updateFromFile(); $('updMsg').textContent = r && r.message || ''; };
+  if ($('setReset')) $('setReset').onclick = () => { if (!confirm('Reset all settings to their defaults? Your games and collection are kept.')) return; Object.assign(SET, DEFAULT_SETTINGS); saveSettings(SET); applySettings(); renderSettings(); if (S.game) renderAll(false); toast('Settings reset.', 'ok'); };
+  if ($('setBackup')) $('setBackup').onclick = () => {
+    const a = document.createElement('a'); a.download = 'chess-analyzer-settings.json';
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'chess-analyzer', kind: 'settings', version: APP_VERSION, settings: SET }, null, 2)], { type: 'application/json' }));
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  if ($('setRestore')) $('setRestore').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; const m = $('setBackMsg');
+    try {
+      const j = JSON.parse(await f.text()); if (!j || j.kind !== 'settings' || typeof j.settings !== 'object') throw new Error('not a settings file');
+      const clean = cleanSettings(j.settings), n = Object.keys(clean).filter(k => clean[k] !== SET[k]).length;
+      Object.assign(SET, clean); saveSettings(SET); applySettings(); if (S.game) renderAll(false); renderSettings(); toast(`Restored settings (${n} changed).`, 'ok');
+    } catch (err) { m.textContent = 'Could not restore: ' + err.message; }
+  };
+}
+
+async function renderDataSettings() {
+  const host = $('setData'); if (!host) return;
+  const ok = await Store.available();
+  if (!host.isConnected) return;           // the page was re-rendered while we waited: that render starts its own
+  if (!ok) { host.innerHTML = '<div class="warnbox">Local storage (IndexedDB) is not available in this browser, so reviews and the collection cannot be saved. Private windows often disable it.</div>'; return; }
+  const u = await Store.usage().catch(() => null);
+  if (!host.isConnected) return;
+  if (!u) { host.textContent = 'Could not read storage usage.'; return; }
+  const mb = b => (b == null ? '–' : (b / 1048576).toFixed(b > 1048576 * 10 ? 0 : 1) + ' MB'), c = u.counts;
+  host.innerHTML = `<table class="cnt"><tr><td>Saved games</td><td class="n">${c.games ?? '–'}</td><td><button class="btn ghost xs" data-go="collection">Manage</button></td></tr>
+    <tr><td>Saved reviews</td><td class="n">${c.reviews ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="reviews">Clear</button></td></tr>
+    <tr><td>Moves in collection</td><td class="n">${c.moves ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="collection">Delete collection</button></td></tr>
+    <tr><td>Cached engine evaluations</td><td class="n">${c.evals ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="evals">Clear</button></td></tr>
+    <tr><td>Cached Chess.com responses</td><td class="n">${c.http ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="http">Clear</button></td></tr></table>
+    <p>Storage used: <b>${mb(u.usage)}</b>${u.quota ? ` of ${mb(u.quota)} available` : ''}.</p>
+    <div class="row"><button class="btn ghost sm" id="setExport">Export games &amp; collection</button><label class="btn ghost sm">Import…<input type="file" id="setImport" accept=".json,application/json" hidden></label></div>`;
+  const what = { reviews: 'all saved reviews (games will be re-analysed when opened)', collection: 'all saved games, reviews and your whole move collection', evals: 'the engine evaluation cache', http: 'cached Chess.com data' };
+  host.querySelectorAll('[data-clr]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.clr;
+    if (!confirm(`Delete ${what[k]}? This cannot be undone.`)) return;
+    try {
+      if (k === 'collection') { for (const n of ['games', 'reviews', 'moves']) await Store.clear(n); }
+      else await Store.clear(k);
+      if (k === 'evals') EVAL_CACHE.clear();
+      toast('Deleted.', 'ok');
+    } catch (e) { toast('Could not delete: ' + e.message, 'err'); }
+    if (host.isConnected) renderDataSettings();
+  });
+  host.querySelector('[data-go]').onclick = () => { showView('collection'); C.tab = 'games'; renderCollection(); };
+  host.querySelector('#setExport').onclick = exportData;
+  host.querySelector('#setImport').onchange = async e => { if (e.target.files[0]) { await importData(e.target.files[0]); renderDataSettings(); } };
+}
+
+
+// ---- updates -------------------------------------------------------------------------------------------------------
+const APP_VERSION = (() => { try { return JSON.parse(document.getElementById('app-version').textContent); } catch { return '?'; } })();
+const cmpVersion = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+// The update address can be: a GitHub repository ("owner/repo" or its URL: the newest *release* is used, its chess-analyzer.html
+// asset is installed), or a version.json: { "version": "3.2.0", "url": "https://…/chess-analyzer.html", "notes": "…" }
+const githubRepo = u => { const m = /^(?:https?:\/\/github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?(?:releases.*)?$/i.exec(String(u).trim()); return m && !/\.json$/i.test(u) ? m[1] + '/' + m[2] : null; };
+async function fetchUpdateInfo(addr) {
+  const repo = githubRepo(addr);
+  if (!repo) { const r = await fetch(addr, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+  const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  if (r.status === 404) throw new Error('no release published yet in ' + repo);
+  if (!r.ok) throw new Error('GitHub answered HTTP ' + r.status);
+  const j = await r.json(), asset = (j.assets || []).find(a => /chess-analyzer.*\.html?$/i.test(a.name));
+  return { version: String(j.tag_name || '').replace(/^v/i, ''), url: asset ? asset.browser_download_url : j.html_url, notes: (j.name || '').slice(0, 120), page: j.html_url };
+}
+async function checkForUpdates() {
+  const msg = $('updMsg'), url = (SET.updateUrl || '').trim();
+  if (!url) { msg.textContent = window.desktop ? 'Enter your GitHub repository (owner/repo) or an update address, or use “Update from file…”.' : 'Enter your GitHub repository (owner/repo) or an update address, or just open the newer chess-analyzer.html: your data is kept.'; return; }
+  msg.innerHTML = '<span class="spin"></span> Checking…';
+  try {
+    const j = await fetchUpdateInfo(url);
+    if (!j.version || cmpVersion(j.version, APP_VERSION) <= 0) { msg.textContent = `You are up to date (${APP_VERSION}).`; return; }
+    msg.innerHTML = `Version <b>${esc(j.version)}</b> is available${j.notes ? ': ' + esc(j.notes) : ''}. `;
+    if (j.url && window.desktop && /\.html?(\?|$)/i.test(j.url)) { const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Install now'; b.onclick = async () => { msg.textContent = 'Downloading…'; const x = await window.desktop.installUpdate(j.url, j.version); msg.textContent = x && x.message || ''; }; msg.appendChild(b); }
+    else if (j.url || j.page) { const a = document.createElement('a'); a.href = j.url || j.page; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Download'; msg.appendChild(a); }
+  } catch (e) { msg.textContent = 'Could not check: ' + e.message; }
+}

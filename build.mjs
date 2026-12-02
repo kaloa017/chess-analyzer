@@ -1,0 +1,50 @@
+// Assembles the single-file, offline chess-analyzer.html from src/.
+// Usage: node build.mjs [--out path]
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const src = p => join(root, 'src', p);
+const read = p => readFileSync(src(p), 'utf8').replace(/^\uFEFF/, '');
+const b64 = p => readFileSync(src(p)).toString('base64');
+
+export function jsModules() {
+  return readdirSync(src('js')).filter(f => f.endsWith('.js')).sort();
+}
+
+export function build(out = join(root, 'chess-analyzer.html')) {
+  const scripts = jsModules().map(f => `/* ===== ${f} ===== */\n${read('js/' + f)}`).join('\n');
+  if (scripts.includes('</script')) throw new Error('A source file contains "</script", which would break the inline script.');
+  const chartJs = read('assets/chart-4.6.2.umd.min.js');
+  if (chartJs.includes('</script')) throw new Error('chart.js contains "</script"');
+  // Chess.com default sounds, if fetched with `npm run sounds` (embedded as base64 so the file works offline)
+  const sndDir = src('assets/sounds'), sounds = {};
+  if (existsSync(sndDir)) for (const f of readdirSync(sndDir).filter(f => f.endsWith('.mp3'))) sounds[f.slice(0, -4)] = 'data:audio/mpeg;base64,' + readFileSync(join(sndDir, f)).toString('base64');
+  const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+  const assets = [
+    `<script type="application/json" id="app-version">${JSON.stringify(version)}</script>`,
+    `<script type="application/json" id="snd-data">${JSON.stringify(sounds)}</script>`,
+    '<!-- Chart.js 4.6.2 (MIT License, https://www.chartjs.org) -->',
+    `<script>${chartJs}</script>`,
+    `<script type="application/json" id="puz-seed">${existsSync(src('data/puzzles-seed.json')) ? read('data/puzzles-seed.json').trim() : '{"puzzles":[]}'}</script>`,
+    `<script type="application/json" id="cal-ref">${read('data/caps2-reference.json').trim()}</script>`,
+    '<!-- Chess.com Neo pieces embedded from assets-themes.chess.com for this local analyzer. -->',
+    `<script type="application/json" id="chesscom-pieces">${read('assets/pieces.json').trim()}</script>`,
+    read('assets/stockfish-NOTICE.txt').trim(),
+    `<script type="application/octet-stream" id="sf19-js">${b64('assets/stockfish-19-lite.js')}</script>`,
+    `<script type="application/octet-stream" id="sf19-wasm">${b64('assets/stockfish-19-lite.wasm')}</script>`,
+  ].join('\n');
+  const html = read('index.html')
+    .replace('/*STYLES*/', () => read('styles.css'))
+    .replace('<!--ASSETS-->', () => assets)
+    .replace('/*SCRIPTS*/', () => scripts);
+  writeFileSync(out, html);
+  return { out, bytes: Buffer.byteLength(html) };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const i = process.argv.indexOf('--out');
+  const r = build(i > 0 ? process.argv[i + 1] : undefined);
+  console.log(`built ${r.out} (${(r.bytes / 1024 / 1024).toFixed(2)} MB)`);
+}
