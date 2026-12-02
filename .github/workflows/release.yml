@@ -1,11 +1,32 @@
 name: Release
+# Publishes a GitHub release (chess-analyzer.html + the Windows .exe) for the version in package.json.
+# Runs when a v* tag is pushed, and on every push to main: if the release v<version> does not exist yet, it is created
+# (so bumping "version" in package.json and pushing is enough). The in-app updater reads these releases.
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      needed: ${{ steps.v.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "needed=false" >> "$GITHUB_OUTPUT"; else echo "needed=true" >> "$GITHUB_OUTPUT"; fi
   release:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,7 +38,11 @@ jobs:
       - run: npm run exe
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ needs.check.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Chess Analyzer ${{ needs.check.outputs.version }}
           generate_release_notes: true
+          make_latest: true
           files: |
             chess-analyzer.html
             dist/ChessAnalyzer-*.exe
