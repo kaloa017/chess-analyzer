@@ -63,7 +63,7 @@ Your data lives in `%APPDATA%\Chess Analyzer` and survives updates.
 
 ### From source
 ```bash
-git clone https://github.com/<you>/chess-analyzer.git
+git clone https://github.com/kaloa017/chess-analyzer.git
 cd chess-analyzer
 npm install
 npm run build          # writes chess-analyzer.html
