@@ -128,3 +128,48 @@ function slimFacts(f) {
   return { side: f.side, result: f.result, timeClass: f.timeClass, acc: f.acc, phaseAcc: f.phaseAcc, opening: f.opening, moves: f.moves, errors: f.errors, blunders: f.blunders,
     misses: n(f.misses), peak: f.peak, low: f.low, underPressure: n(f.underPressure), pressureErrors: n(f.pressureErrors), calmMoves: f.calmMoves, calmErrors: f.calmErrors, fastErrors: n(f.fastErrors) };
 }
+
+/* Opening tree of one player's games. items = [{ sans: [...], side: 'w'|'b' (the player), result: 'win'|'draw'|'loss',
+   cls: [classification per ply or null], gid }]. Every node counts the games that reached it, the player's results,
+   and — where it was the player's turn — how the player's moves there were classified. */
+function openingTree(items, maxPly = 24) {
+  const mk = (san, ply) => ({ san, ply, n: 0, win: 0, draw: 0, loss: 0, kids: new Map(), my: {}, games: [] });
+  const root = mk(null, 0);
+  for (const it of items) {
+    let node = root;
+    const add = nd => { nd.n++; nd[it.result]++; if (nd.games.length < 50) nd.games.push(it.gid); };
+    add(root);
+    for (let i = 0; i < Math.min(maxPly, it.sans.length); i++) {
+      const san = it.sans[i], mover = i % 2 === 0 ? 'w' : 'b';
+      if (!node.kids.has(san)) node.kids.set(san, mk(san, i + 1));
+      const kid = node.kids.get(san);
+      add(kid);
+      if (mover === it.side && it.cls && it.cls[i]) kid.my[it.cls[i]] = (kid.my[it.cls[i]] || 0) + 1;
+      node = kid;
+    }
+  }
+  return root;
+}
+const treeScore = nd => (nd.n ? (nd.win + nd.draw / 2) / nd.n : null);
+// share of the player's moves into this node that were an inaccuracy or worse
+const treeErrRate = nd => { const t = Object.values(nd.my).reduce((a, b) => a + b, 0); if (!t) return null; return ['inaccuracy', 'mistake', 'miss', 'blunder'].reduce((a, k) => a + (nd.my[k] || 0), 0) / t; };
+/* Weak spots: positions reached in at least `min` games where the player scores badly, or where the player's own move
+   there usually goes wrong. Returns [{ path: [san...], node, why }] worst first. */
+function treeWeakSpots(root, min = 3) {
+  const out = [];
+  const walk = (nd, path) => {
+    for (const kid of nd.kids.values()) {
+      const p = [...path, kid.san];
+      if (kid.n >= min) {
+        const sc = treeScore(kid), er = treeErrRate(kid);
+        if (sc != null && sc <= 0.35) out.push({ path: p, node: kid, why: 'score', v: sc });
+        else if (er != null && er >= 0.5 && Object.values(kid.my).reduce((a, b) => a + b, 0) >= min) out.push({ path: p, node: kid, why: 'errors', v: 1 - er });
+      }
+      if (kid.n >= min) walk(kid, p);
+    }
+  };
+  walk(root, []);
+  // a chain of moves played in exactly the same games is one spot: keep only its deepest position
+  const deeper = (a, b) => b.path.length > a.path.length && b.node.n === a.node.n && a.path.every((s, i) => b.path[i] === s);
+  return out.filter(a => !out.some(b => deeper(a, b))).sort((a, b) => a.v - b.v || b.node.n - a.node.n);
+}

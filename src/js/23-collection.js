@@ -83,6 +83,7 @@ function renderCollection() {
   }
   if (C.tab === 'games') return renderSavedGames(host);
   if (C.tab === 'stats') return renderLibraryStats(host);
+  if (C.tab === 'openings') return renderOpenings(host);
   const base = colFiltered(true), cnt = {};
   base.forEach(r => { cnt[r.cls] = (cnt[r.cls] || 0) + 1; });
   const gamesIn = new Set(base.map(r => r.gid)).size, mineN = myNameSet(SET).size;
@@ -279,4 +280,62 @@ async function importData(file) {
 function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name.replace(/[\\/:*?"<>|]+/g, '_');
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/* ---------- Openings: a tree of the chosen player's games ----------
+   Pick a colour, then click through the moves; every row shows how often the position was reached, the player's score
+   from there, and how the player's own move there tends to go (share of inaccuracies or worse). Weak spots lists the
+   positions that most often go wrong. */
+const OT = { color: 'w', path: [], tree: null, key: '' };
+function otItems(color) {
+  const who = colWho() || myNameSet(SET), out = [];
+  const clsBy = new Map(); for (const r of C.rows) { if (!clsBy.has(r.gid)) clsBy.set(r.gid, []); clsBy.get(r.gid)[r.ply - 1] = r.cls; }
+  for (const g of C.games.values()) {
+    const side = who.has(String(g.white).toLowerCase()) ? 'w' : who.has(String(g.black).toLowerCase()) ? 'b' : null;
+    if (side !== color) continue;
+    const res = g.result === '1/2-1/2' ? 'draw' : g.result === '1-0' ? (side === 'w' ? 'win' : 'loss') : g.result === '0-1' ? (side === 'b' ? 'win' : 'loss') : null;
+    if (!res) continue;
+    if (!g._sans) { try { const game = parsePgn(g.pgn); g._sans = game.startFen === START_FEN || !game.headers.FEN ? game.plies.slice(0, 24).map(p => p.san) : []; } catch (e) { g._sans = []; } }
+    if (!g._sans.length) continue;
+    out.push({ sans: g._sans, side, result: res, cls: clsBy.get(g.id) || [], gid: g.id });
+  }
+  return out;
+}
+function renderOpenings(host) {
+  const key = OT.color + '|' + C.f.account + '|' + C.f.mine + '|' + C.games.size + '|' + C.rows.length;
+  if (OT.key !== key) { OT.tree = openingTree(otItems(OT.color)); OT.key = key; OT.path = OT.path.filter(Boolean); }
+  let node = OT.tree; const nodes = [node];
+  for (const san of OT.path) { const k = node.kids.get(san); if (!k) { OT.path = OT.path.slice(0, nodes.length - 1); break; } node = k; nodes.push(k); }
+  const fen = (() => { const p = parseFen(START_FEN); for (const san of OT.path) { const m = legalMoves(p).find(x => moveToSan(p, x) === san); if (!m) break; makeMove(p, m); } return toFen(p); })();
+  const pct = v => (v == null ? '–' : Math.round(v * 100) + '%');
+  const bar = nd => { const t = nd.n || 1; return `<span class="wdl" title="${nd.win} won · ${nd.draw} drawn · ${nd.loss} lost"><i class="w" style="width:${100 * nd.win / t}%"></i><i class="d" style="width:${100 * nd.draw / t}%"></i><i class="l" style="width:${100 * nd.loss / t}%"></i></span>`; };
+  const myTurnNext = (OT.path.length % 2 === 0) === (OT.color === 'w');
+  const kids = [...node.kids.values()].sort((a, b) => b.n - a.n);
+  const name = bookName(fen);
+  const crumbs = `<button class="link" data-ot="-1">Start</button>${OT.path.map((s, i) => ` <span class="mute">${i % 2 === 0 ? Math.floor(i / 2) + 1 + '.' : ''}</span><button class="link" data-ot="${i}">${esc(s)}</button>`).join('')}`;
+  const weak = treeWeakSpots(OT.tree).slice(0, 8);
+  const who = C.f.account.trim();
+  host.innerHTML = `${colAcctBar()}<div class="otlay">
+    <div class="otleft"><div class="seg" id="otCol"><button data-c="w" class="${OT.color === 'w' ? 'on' : ''}">As White</button><button data-c="b" class="${OT.color === 'b' ? 'on' : ''}">As Black</button></div>
+      <canvas id="otBoard" width="480" height="480"></canvas>
+      <div class="sm" style="margin-top:6px">${name ? `<b>${esc(name)}</b>` : '<span class="mute">Out of the opening book</span>'}</div></div>
+    <div class="otright">
+      <div class="otcrumbs">${crumbs}</div>
+      <div class="sm mute" style="margin:2px 0 8px">${node.n} game${node.n === 1 ? '' : 's'} ${who ? 'of ' + esc(who) + ' ' : ''}reached this position · score ${pct(treeScore(node))} ${node.n ? bar(node) : ''}</div>
+      ${kids.length ? `<table class="glist ottab"><thead><tr><th>Move</th><th>Games</th><th>Result</th><th>Score</th><th title="${myTurnNext ? 'How your own move here was classified' : 'How your reply after this move went'}">${myTurnNext ? 'Your move' : 'Their move'}</th></tr></thead><tbody>${kids.map(k => {
+        const er = treeErrRate(k), t = Object.values(k.my).reduce((a, b) => a + b, 0), sc = treeScore(k);
+        return `<tr class="g" data-mv="${esc(k.san)}"><td><b>${esc(k.san)}</b></td><td class="n">${k.n}</td><td>${bar(k)}</td><td class="n ${sc != null && sc <= 0.35 && k.n >= 3 ? 'res-l' : sc >= 0.65 && k.n >= 3 ? 'res-w' : ''}">${pct(sc)}</td>
+          <td class="sm">${t ? `${er >= 0.5 ? '<span class="res-l">' : '<span>'}${pct(er)} inaccurate or worse</span>` : '<span class="mute">–</span>'}</td></tr>`;
+      }).join('')}</tbody></table>` : '<div class="empty sm">No game continues from here (within the first 12 moves).</div>'}
+      ${node.games.length && OT.path.length ? `<div class="sm" style="margin-top:8px"><button class="btn ghost xs" id="otGame">Open a game from here</button></div>` : ''}
+      <div class="sect">Weak spots</div>
+      ${weak.length ? `<div class="otweak">${weak.map((w, i) => `<button class="kmom" data-wk="${i}"><span><b>${esc(w.path.map((s, j) => (j % 2 === 0 ? Math.floor(j / 2) + 1 + '.' : '') + s).join(' '))}</b><br><span class="mute">${w.why === 'score' ? `you score ${pct(w.v)} in ${w.node.n} games after this` : `your move here goes wrong ${pct(1 - w.v)} of the time (${w.node.n} games)`}</span></span></button>`).join('')}</div>` : '<div class="sm mute">No clear weak spot yet (a position needs at least 3 games).</div>'}
+    </div></div>`;
+  bindAcctBar(host);
+  drawBoardCanvas($('otBoard'), fen, { flip: OT.color === 'b' });
+  host.querySelectorAll('#otCol button').forEach(b => b.onclick = () => { OT.color = b.dataset.c; OT.path = []; renderCollection(); });
+  host.querySelectorAll('[data-ot]').forEach(b => b.onclick = () => { OT.path = OT.path.slice(0, +b.dataset.ot + 1); renderCollection(); });
+  host.querySelectorAll('tr[data-mv]').forEach(tr => tr.onclick = () => { OT.path = [...OT.path, tr.dataset.mv]; renderCollection(); });
+  host.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => { OT.path = weak[+b.dataset.wk].path; renderCollection(); });
+  const og = $('otGame'); if (og) og.onclick = () => openSaved(node.games[node.games.length - 1], { ply: OT.path.length });
 }

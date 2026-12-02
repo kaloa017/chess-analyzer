@@ -8,7 +8,7 @@ Paste a game, get move-by-move coaching, accuracy, a game rating, puzzles from y
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Engine](https://img.shields.io/badge/engine-Stockfish%2019%20Lite%20(WASM)-green)
 ![Offline](https://img.shields.io/badge/works-100%25%20offline-brightgreen)
-![Tests](https://img.shields.io/badge/tests-49%20unit%20%2B%2031%20browser-success)
+![Tests](https://img.shields.io/badge/tests-51%20unit%20%2B%2032%20browser-success)
 
 <img src="docs/screenshots/review.png" alt="Game review: board, coach explanation, engine lines and move list" width="900">
 
@@ -33,17 +33,18 @@ Game-review tools are great, but they live on someone else's server, hide the go
 - Opening recognition (Lichess chess-openings database), PDF export, share links that carry only the moves.
 
 ### Library, Chess.com & statistics
-- **Library** of every analysed game with a *move quality per day* chart, filters, and statistics: blunders per 100 moves, most played opening, most accurate game, insights (trend, colour, time control, phases, conversion, time trouble, best/worst openings)… Switch to **any account's moves** with one click (recently viewed profiles are offered).
+- **Library** of every analysed game with a *move quality per day* chart, filters, and statistics: blunders per 100 moves, most played opening, most accurate game, insights (trend, colour, time control, phases, conversion, time trouble, best/worst openings)… An **Openings** tree of your games with your score and weak spots. Switch to **any account's moves** with one click (recently viewed profiles are offered).
 - **Batch analysis** of hundreds of games, picked by number and period (from/to dates, older months are downloaded automatically), with an estimate before you start and the **time left** while it runs; it learns how fast your computer is.
 - **Chess.com profile page** (public API): ratings graph, your **puzzle rating** (card + line in the rating graph), recent games to open and analyse, **last online in your own timezone**, and a **Fun statistics** panel (streaks, favourite hours and weekdays, time at the board, upsets, peaks, finishes…).
 - A **Back button** (also <kbd>Alt</kbd>+<kbd>←</kbd> and the mouse back button) that returns to exactly where you were, including the game, move and scroll position.
 
 ### Play
 - **Free play** where every move is labelled live by Stockfish (Best, Inaccuracy, Blunder…), a **position editor** (any position, or a FEN), hints and undo.
-- **Play the bot** at 10 levels (≈ 400 to 3000+), running locally; statistics per session, all time and per bot level.
+- **Play the bot** at 10 levels (≈ 400 to 3000+), running locally, with a chosen opening or your own repertoire; statistics per session, all time and per bot level.
 
 ### Puzzles
-- Three sources: **randomly generated**, **from your own games**, or **from any analysed game**. Difficulty **1-10**, an Elo-style puzzle rating, hints, streaks and statistics.
+- **Review mistakes**: your own mistakes come back on a spaced-repetition schedule until you get them right.
+- Three more sources: **randomly generated**, **from your own games**, or **from any analysed game**. Difficulty **1-10**, an Elo-style puzzle rating, hints, streaks and statistics.
 - Every puzzle is verified with the engine (a unique, clearly winning solution; mate-in-N handled), and a pre-generated pool ships inside the app.
 - Difficulty is this app's own estimate (how deep the engine has to look and how clear the win is), **not** a Chess.com/Lichess puzzle rating.
 
@@ -59,13 +60,16 @@ Game-review tools are great, but they live on someone else's server, hide the go
 
 ## Quick start
 
+### On a phone
+Open **https://kaloa017.github.io/chess-analyzer/** in Safari (iPhone) or Chrome (Android) and choose *Add to Home Screen*. It runs full-screen, offline after the first visit, with Stockfish on the phone itself.
+
 ### Just use it
 1. Download **`chess-analyzer.html`** from the [latest release](../../releases/latest).
 2. Open it in Chrome, Edge, Brave or Firefox. That is the whole installation.
 3. Click **Import game**, paste a PGN (or pick a game from a Chess.com archive), and wait a few seconds.
 
 ### Windows app (`.exe`)
-Download `ChessAnalyzer-x.y.z.exe` from the release page. It is a portable, self-contained app: no installer, nothing else needed. Windows SmartScreen may warn about an unsigned app ("More info → Run anyway").
+Download `ChessAnalyzer.exe` from the release page. It is a portable, self-contained app: no installer, nothing else needed. Windows SmartScreen may warn about an unsigned app ("More info → Run anyway").
 Your data lives in `%APPDATA%\Chess Analyzer` and survives updates.
 
 ### From source

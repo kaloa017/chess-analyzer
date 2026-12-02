@@ -15,7 +15,7 @@ const valid = file => { try { const t = fs.readFileSync(file, 'utf8'); return /i
 
 let win;
 function open() {
-  win = new BrowserWindow({ width: 1400, height: 900, backgroundColor: '#262421', autoHideMenuBar: true, title: 'Chess Analyzer',
+  win = new BrowserWindow({ width: 1400, height: 900, backgroundColor: '#262421', autoHideMenuBar: true, title: 'Chess Analyzer', icon: path.join(__dirname, 'icon.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.loadFile(pageFile());
   // Electron on Windows can leave text fields unable to receive typing after a reload or a native dialog until the

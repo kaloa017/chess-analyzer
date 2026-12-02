@@ -38,3 +38,28 @@ test('library insights: trend, colours, conversion, openings', () => {
   assert.match(txt, /blunders per 100 moves/);
   assert.equal(L.libraryInsights([]).length, 0);
 });
+
+test('opening tree: counts, scores, own-move errors, weak spots', () => {
+  const it = (sans, result, cls = []) => ({ sans: sans.split(' '), side: 'w', result, cls, gid: sans + result });
+  const items = [it('e4 e5 Nf3 Nc6 Bc4 Nd4', 'loss', [null, null, null, null, 'mistake']), it('e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5', 'loss', [null, null, null, null, 'blunder']),
+    it('e4 e5 Nf3 Nc6 Bc4 Nd4 c3', 'loss', [null, null, null, null, 'inaccuracy']), it('e4 c5 Nf3', 'win', ['best'])];
+  const root = L.openingTree(items);
+  assert.equal(root.n, 4);
+  const e4 = root.kids.get('e4');
+  assert.equal(e4.n, 4); assert.equal(e4.win, 1); assert.equal(e4.my.best, 1);
+  const bc4 = e4.kids.get('e5').kids.get('Nf3').kids.get('Nc6').kids.get('Bc4');
+  assert.equal(L.treeScore(bc4), 0); assert.equal(L.treeErrRate(bc4), 1);
+  const spots = L.treeWeakSpots(root);
+  assert.ok(spots.length >= 1);
+  assert.deepEqual([...spots[0].path], ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nd4'], 'the deepest position of the losing chain');
+});
+
+test('spaced repetition: boxes move up on success, back to 0 on a miss', () => {
+  const now = Date.UTC(2026, 0, 1);
+  let s = L.srsNext(null, true, now);
+  assert.equal(s.box, 1); assert.equal(s.due, now + 864e5);
+  s = L.srsNext(s, true, now); assert.equal(s.box, 2); assert.equal(s.due, now + 3 * 864e5);
+  s = L.srsNext(s, false, now); assert.equal(s.box, 0); assert.equal(s.due, now + 600e3);
+  const q = L.srsQueue([{ id: 'a', srs: { due: now - 5 } }, { id: 'b' }, { id: 'c', srs: { due: now + 1e9 } }, { id: 'd', srs: { due: now - 50 } }], now);
+  assert.deepEqual(q.map(p => p.id), ['d', 'a', 'b']);
+});

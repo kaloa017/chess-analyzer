@@ -2,7 +2,12 @@
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121315">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Analyzer">
 <title>Chess Analyzer</title>
 <style>
 /*STYLES*/
@@ -35,6 +40,7 @@
         <button class="btn ghost sm" id="bRetry" title="Replay your mistakes and find the better move">Retry mistakes</button>
         <button class="btn ghost sm" id="bShare" title="Copy a link that opens this review">Share</button>
         <button class="btn ghost sm" id="bPdf" title="Download the review as a PDF">PDF</button>
+        <button class="btn ghost sm" id="bPgn" title="Download the game as PGN with the move labels and evaluations (also copied to the clipboard)">PGN</button>
         <button class="btn ghost sm" id="bReanalyse" title="Analyse again with the current settings">Re-analyse</button>
       </div>
     </div>
@@ -54,7 +60,7 @@
 </main>
 
 <section id="view-collection" class="page" hidden>
-  <div class="pagehd"><h2>Library</h2><div class="tabs inline" id="coltabs" role="tablist"><button data-ctab="games" role="tab">Games</button><button data-ctab="stats" role="tab">Statistics</button><button data-ctab="moves" class="on" role="tab">Move catalogue</button></div></div>
+  <div class="pagehd"><h2>Library</h2><div class="tabs inline" id="coltabs" role="tablist"><button data-ctab="games" role="tab">Games</button><button data-ctab="stats" role="tab">Statistics</button><button data-ctab="openings" role="tab">Openings</button><button data-ctab="moves" class="on" role="tab">Move catalogue</button></div></div>
   <div id="colBody"></div>
 </section>
 

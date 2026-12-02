@@ -165,3 +165,55 @@ test('Play page: live labels, bot replies at different levels, position editor, 
     assert.deepEqual(p.errors, []);
   } finally { await ctx.browser.close(); }
 });
+
+test('3.4: promotion picker, bot follows a named opening, PGN from Play and review, import many games, Openings tab', { timeout: 400000 }, async () => {
+  const ctx = await launch(); await setFast(ctx.context);
+  try {
+    await ctx.context.addInitScript(() => { const s = JSON.parse(localStorage.getItem('ca.settings') || '{}'); s.myNames = 'me'; localStorage.setItem('ca.settings', JSON.stringify(s)); });
+    const p = await openApp(ctx.context);
+    await p.keyboard.press('Escape');
+    // promotion picker
+    await p.click('#nav [data-view="play"]'); await p.waitForSelector('#plBoard');
+    await p.click('#plEdit'); await p.click('#plEdClear');
+    await p.evaluate(() => { PL.edit.b[sqFrom('a1')] = 'K'; PL.edit.b[sqFrom('h8')] = 'k'; PL.edit.b[sqFrom('b7')] = 'P'; });
+    await p.click('#plEdDone');
+    await p.evaluate(() => plTry(sqFrom('b7'), sqFrom('b8')));
+    assert.equal(await p.locator('#plPromo').isVisible(), true);
+    await p.click('#plPromo [data-pr="n"]');
+    assert.equal(await p.evaluate(() => PL.hist[0].san), 'b8=N');
+    // the bot follows a named opening (it plays White: the first move comes from the line)
+    await p.click('#plEdit'); await p.click('#plEdStart'); await p.click('#plEdDone');
+    await p.click('[data-m="bot"]'); await p.selectOption('#plSide', 'b'); await p.selectOption('#plOpen', 'line');
+    const label = await p.evaluate(() => lineLabel(openingLines().find(l => l.name === 'Ruy Lopez')));
+    await p.fill('#plLine', label); await p.locator('#plLine').dispatchEvent('change');
+    await p.click('#plNewB');
+    await p.waitForFunction(() => PL.hist.length === 1, null, { timeout: 30000 });
+    await p.evaluate(() => plTry(sqFrom('e7'), sqFrom('e5')));
+    await p.waitForFunction(() => PL.hist.length === 3, null, { timeout: 30000 });
+    await p.evaluate(() => plTry(sqFrom('b8'), sqFrom('c6')));
+    await p.waitForFunction(() => PL.hist.length === 5, null, { timeout: 30000 });
+    assert.deepEqual(await p.evaluate(() => PL.hist.filter(h => h.by === 'bot').map(h => h.san)), ['e4', 'Nf3', 'Bb5']);
+    const dl = p.waitForEvent('download'); await p.click('#plPgnB'); const f = await dl;
+    assert.match(f.suggestedFilename(), /\.pgn$/);
+    // import a file with several games and analyse them all into the Library
+    const pgns = ['1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1', '1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 1-0', '1. d4 d5 2. c4 e6 3. Nc3 Nf6 1/2-1/2']
+      .map((m, i) => `[White "me"][Black "opp${i}"][Result "${m.split(' ').pop()}"]\n\n${m}`).join('\n\n');
+    await p.click('#btnImport'); await p.fill('#pgnText', pgns); await p.click('#pgnGo');
+    await p.waitForSelector('#pgnAll');
+    await p.click('#pgnAll');
+    await p.waitForFunction(async () => !JOB.run && (await Store.count('games')) === 3, null, { timeout: 240000 });
+    // Openings tab: my games as White
+    await p.click('#nav [data-view="collection"]'); await p.click('#coltabs [data-ctab="openings"]');
+    await p.waitForSelector('.ottab tr[data-mv="e4"]');
+    assert.match(await p.locator('.ottab tr[data-mv="e4"]').innerText(), /e4\s+2/);
+    await p.click('.ottab tr[data-mv="e4"]');
+    assert.match(await p.locator('.otcrumbs').innerText(), /e4/);
+    // annotated PGN from the review
+    await p.evaluate(async () => { const g = (await Store.allGames())[0]; await openSaved(g.id, {}); });
+    await p.waitForFunction(() => S.res && !S.res.partial && !S.running, null, { timeout: 120000 });
+    const dl2 = p.waitForEvent('download'); await p.click('#bPgn'); const f2 = await dl2; const path = await f2.path();
+    const txt = (await import('node:fs')).readFileSync(path, 'utf8');
+    assert.match(txt, /\[Annotator "Chess Analyzer/); assert.match(txt, /\[%eval /);
+    assert.deepEqual(p.errors, []);
+  } finally { await ctx.browser.close(); }
+});

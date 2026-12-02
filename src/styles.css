@@ -548,3 +548,25 @@ details.rsec[open]{padding-bottom:8px}
 .plcnt span{display:inline-flex;align-items:center}
 .plcnt span.z{opacity:.45}
 .plcnt .ico{width:15px;height:15px;font-size:8.5px;margin-right:4px}
+.cvframe{position:relative}
+.plpromo{position:absolute;left:16px;right:0;top:0;bottom:16px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);z-index:5}
+.plpromo .box{background:var(--panel);border:1px solid var(--line2);padding:10px 12px;border-radius:6px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.plpromo button[data-pr]:not(.link){width:64px;height:64px;border:1px solid var(--line);background:var(--panel2);border-radius:4px;padding:4px}
+.plpromo button img{width:100%;height:100%}
+.plpromo button:hover{border-color:var(--accent)}
+/* home-screen web app on phones with a notch / home indicator */
+@supports (padding: env(safe-area-inset-top)) {
+  .topbar{padding-top:env(safe-area-inset-top);height:calc(46px + env(safe-area-inset-top))}
+  body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom)}
+}
+#pzSrc .due{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:var(--bad);color:#fff;font-size:10.5px;font-weight:700;line-height:16px;margin-left:3px}
+.otlay{display:grid;grid-template-columns:minmax(220px,340px) minmax(0,1fr);gap:20px;align-items:start}
+.otleft canvas{width:100%;aspect-ratio:1;display:block;margin-top:8px;border-radius:4px}
+.otcrumbs{font-size:14px;line-height:1.7}
+.otcrumbs .link{font-weight:600}
+.ottab tr.g{cursor:pointer}
+.wdl{display:inline-flex;width:110px;height:8px;border-radius:2px;overflow:hidden;vertical-align:middle;background:var(--line)}
+.wdl i{display:block;height:100%}.wdl .w{background:#86b54f}.wdl .d{background:#9a988f}.wdl .l{background:#d9594c}
+.otweak{display:grid;gap:0}
+html:is([data-w=narrow],[data-w=phone]) .otlay{grid-template-columns:minmax(0,1fr)}
+.jobpanel{position:fixed;right:16px;bottom:16px;z-index:70;width:min(380px,calc(100vw - 32px));background:var(--raise);border:1px solid var(--line2);padding:10px 12px;box-shadow:0 10px 36px rgba(0,0,0,.4);border-radius:4px}

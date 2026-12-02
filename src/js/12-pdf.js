@@ -73,6 +73,12 @@ class PdfDoc {
     else this.cur.push(`${pdfRgb(o.color || '#333333')} RG ${pdfNum(o.width || 1)} w ${path} S`);
     return this;
   }
+  circle(cx, cy, r, o = {}) {
+    const k = 0.5523 * r, X = cx, Y = this._y(cy), n = pdfNum;
+    const path = `${n(X + r)} ${n(Y)} m ${n(X + r)} ${n(Y + k)} ${n(X + k)} ${n(Y + r)} ${n(X)} ${n(Y + r)} c ${n(X - k)} ${n(Y + r)} ${n(X - r)} ${n(Y + k)} ${n(X - r)} ${n(Y)} c ${n(X - r)} ${n(Y - k)} ${n(X - k)} ${n(Y - r)} ${n(X)} ${n(Y - r)} c ${n(X + k)} ${n(Y - r)} ${n(X + r)} ${n(Y - k)} ${n(X + r)} ${n(Y)} c`;
+    this.cur.push(o.fill ? `${pdfRgb(o.fill)} rg ${path} f` : `${pdfRgb(o.color || '#333333')} RG ${n(o.width || 1)} w ${path} S`);
+    return this;
+  }
   // jpeg: Uint8Array with the JPEG file, pw/ph its pixel size
   image(jpeg, pw, ph, x, y, w, h) {
     let idx = this.images.findIndex(im => im.data === jpeg);
@@ -116,81 +122,93 @@ class PdfDoc {
   }
 }
 
-/* ---------- the game-review report ---------- */
-const PDF_SYM = { brilliant: '!!', great: '!', best: '*', excellent: '+', good: 'ok', book: 'bk', forced: '>', inaccuracy: '?!', mistake: '?', miss: 'x', blunder: '??' };
+/* ---------- the game-review report ----------
+   Styled after the app: a dark header in the app's panel colour with the brass accent, the side panel's scoreboard
+   (accuracy, game rating, counts behind the same coloured round icons), the evaluation graph in the app's colours, and
+   the compact move list (move · label · evaluation change) with each explanation. Pages stay white for printing. */
+const PDF_SYM = { brilliant: '!!', great: '!', best: '*', excellent: '+', good: 'v', book: 'B', forced: '>', inaccuracy: '?!', mistake: '?', miss: 'x', blunder: '??' };
+const PDF_UI = { ink: '#18191c', panel: '#1e1f23', line: '#2a2c31', text: '#e8e6e0', mute: '#9a988f', accent: '#d4a24c', paper: '#ffffff', zebra: '#f5f4f1', dark: '#222222', gray: '#6b6a66' };
 /* game, res: a finished review. o.boardImage(fen, uci, cls) -> { jpeg, w, h } | null renders diagrams (browser only). */
 function reviewPdf(game, res, o = {}) {
-  const h = game.headers, M = 40, pdf = new PdfDoc({ title: `${h.White || 'White'} vs ${h.Black || 'Black'} - Game Review`, author: 'Chess Analyzer' });
+  const h = game.headers, M = 40, U = PDF_UI, pdf = new PdfDoc({ title: `${h.White || 'White'} vs ${h.Black || 'Black'} - Game Review`, author: 'Chess Analyzer' });
   const W = pdf.W - 2 * M;
   let y = 0;
   const need = hgt => { if (y + hgt > pdf.H - 40) { pdf.addPage(); y = 40; } };
   const para = (t, size = 9.5, bold = false, color = '#333333', x = M, w = W, lead = 1.35) => {
     for (const ln of pdf.wrap(t, size, bold, w)) { need(size * lead); pdf.text(x, y + size, ln, { size, bold, color }); y += size * lead; }
   };
-  const badge = (x, yy, cls) => { pdf.rect(x, yy, 18, 11, { fill: CLS[cls].color }); pdf.text(x + 9, yy + 8.3, PDF_SYM[cls], { size: 7, bold: true, color: '#ffffff', align: 'center' }); };
-  const section = t => { need(34); y += 10; pdf.text(M, y + 12, t, { size: 13, bold: true, color: '#262421' }); y += 18; pdf.line(M, y, M + W, y, { color: '#81b64c', width: 1.2 }); y += 8; };
+  // the app's round classification icon
+  const badge = (cx, cy, cls, r = 6.5) => { pdf.circle(cx, cy, r, { fill: CLS[cls].color }); const t = PDF_SYM[cls]; pdf.text(cx, cy + r * 0.42, t, { size: t.length > 1 ? r * 1.05 : r * 1.3, bold: true, color: '#ffffff', align: 'center' }); };
+  const section = t => { need(34); y += 12; pdf.rect(M, y + 2, 3, 13, { fill: U.accent }); pdf.text(M + 9, y + 13, t.toUpperCase(), { size: 10, bold: true, color: U.dark }); y += 22; };
   const name = c => (h[c === 'w' ? 'White' : 'Black'] || (c === 'w' ? 'White' : 'Black'));
   const elo = c => { const e = parseElo(h[(c === 'w' ? 'White' : 'Black') + 'Elo']); return e ? ` (${e})` : ''; };
   const moveNo = i => `${Math.ceil(game.plies[i].ply / 2)}${game.plies[i].color === 'w' ? '.' : '...'}`;
 
-  // header band
-  pdf.rect(0, 0, pdf.W, 92, { fill: '#262421' });
-  pdf.text(M, 34, 'Game Review', { size: 22, bold: true, color: '#ffffff' });
-  pdf.text(M, 56, `${name('w')}${elo('w')}  vs  ${name('b')}${elo('b')}`, { size: 13, bold: true, color: '#e8e6e3' });
-  pdf.text(M, 76, [h.Event, h.Site && !/^https?:/.test(h.Site) ? h.Site : '', h.Date, h.TimeControl ? 'TC ' + h.TimeControl : ''].filter(x => x && x !== '?' && !/\?\?\?\?/.test(x)).join('  ·  '), { size: 9, color: '#bdbab6' });
-  pdf.text(pdf.W - M, 40, game.result || '*', { size: 22, bold: true, color: '#81b64c', align: 'right' });
-  y = 108;
+  // header: the app's top bar (mark + name), then the game
+  pdf.rect(0, 0, pdf.W, 104, { fill: U.ink });
+  pdf.rect(0, 104, pdf.W, 3, { fill: U.accent });
+  const mk = (x, yy, s2) => { pdf.rect(x, yy, s2, s2, { fill: U.accent }); pdf.rect(x + s2 + 2, yy + s2 + 2, s2, s2, { fill: U.accent }); pdf.rect(x + s2 + 2, yy, s2, s2, { fill: '#5a4a2c' }); pdf.rect(x, yy + s2 + 2, s2, s2, { fill: '#5a4a2c' }); };
+  mk(M, 16, 5); pdf.text(M + 18, 25, 'Analyzer', { size: 10, bold: true, color: U.text });
+  pdf.text(pdf.W - M, 25, 'Game Review', { size: 9, color: U.mute, align: 'right' });
+  pdf.text(M, 58, `${name('w')}${elo('w')}`, { size: 15, bold: true, color: U.text });
+  const wW = pdf.textWidth(`${name('w')}${elo('w')}`, 15, true);
+  pdf.text(M + wW + 8, 58, 'vs', { size: 11, color: U.mute });
+  pdf.text(M + wW + 26, 58, `${name('b')}${elo('b')}`, { size: 15, bold: true, color: U.text });
+  pdf.text(M, 78, [h.Event, h.Site && !/^https?:/.test(h.Site) ? h.Site : '', h.Date, h.TimeControl && h.TimeControl !== '-' ? 'TC ' + h.TimeControl : '', `${Math.ceil(game.plies.length / 2)} moves`].filter(x => x && x !== '?' && !/\?\?\?\?/.test(x)).join('   '), { size: 9, color: U.mute });
+  if (res.opening) pdf.text(M, 93, `${res.opening.eco} ${res.opening.name}`, { size: 9, bold: true, color: '#c9c6bd' });
+  pdf.text(pdf.W - M, 62, game.result || '*', { size: 22, bold: true, color: U.text, align: 'right' });
+  y = 122;
 
-  // summary
-  const rows = [
-    ['Opening', res.opening ? `${res.opening.eco} ${res.opening.name}` : 'Unknown'],
-    ['Result', `${game.result || '*'}${res.endText ? ' - ' + res.endText : ''}`],
-    ['Analysis', `${res.engine}, depth ${res.depth}${res.deepDepth ? `, ${res.verified} critical positions re-checked at depth ${res.deepDepth}` : ''}${res.ratingAware ? ', rating-aware classification' : ''}`],
-  ];
-  for (const [k, v] of rows) { const top = y; pdf.text(M, y + 10, k, { size: 9.5, bold: true, color: '#666666' }); para(v, 9.5, false, '#222222', M + 70, W - 70); y = Math.max(y, top + 14); }
-  y += 6;
-  // accuracy boxes
-  const bw = (W - 12) / 2;
-  for (const [k, c] of [[0, 'w'], [1, 'b']]) {
-    const x = M + k * (bw + 12), e = res.reliable ? res.elo[c] : null, a = res.accuracy[c];
-    pdf.rect(x, y, bw, 58, { fill: c === 'w' ? '#f3f2f0' : '#3a3835' });
-    const fg = c === 'w' ? '#222222' : '#f0f0f0';
-    pdf.text(x + 12, y + 18, name(c) + elo(c), { size: 10.5, bold: true, color: fg });
-    pdf.text(x + 12, y + 46, a == null ? '-' : a.toFixed(1) + '%', { size: 22, bold: true, color: fg });
-    pdf.text(x + bw - 12, y + 32, 'Accuracy', { size: 8.5, color: '#888888', align: 'right' });
-    if (e) pdf.text(x + bw - 12, y + 46, `Est. performance ${e.elo} (+/-${e.margin})`, { size: 8.5, color: fg, align: 'right' });
-  }
-  y += 70;
+  // scoreboard: the side panel's table (accuracy, game rating, notable counts)
+  const SC = ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+  const rowH = 26, tbH = 22 + 2 * rowH;
+  pdf.rect(M, y, W, tbH, { fill: U.panel });
+  const cAcc = M + 250, cRat = M + 310, c0 = M + 350, step = (W - 350 - 10) / SC.length;
+  pdf.text(cAcc, y + 14, 'ACC.', { size: 7.5, bold: true, color: U.mute, align: 'right' });
+  pdf.text(cRat + 4, y + 14, 'RATING', { size: 7.5, bold: true, color: U.mute, align: 'right' });
+  SC.forEach((k, i) => badge(c0 + step * i + step / 2, y + 11, k, 5.5));
+  ['w', 'b'].forEach((c, r) => {
+    const ry = y + 22 + r * rowH, a = res.accuracy[c], g = res.reliable && res.gameRating ? res.gameRating[c] : null;
+    if (r) pdf.line(M + 8, ry, M + W - 8, ry, { color: U.line, width: 0.6 });
+    pdf.rect(M + 12, ry + 9, 8, 8, { fill: c === 'w' ? '#f2f0ea' : '#26272b', stroke: '#55575e', width: 0.5 });
+    pdf.text(M + 28, ry + 17, name(c), { size: 10, bold: true, color: U.text });
+    pdf.text(cAcc, ry + 18, a == null ? '-' : a.toFixed(1), { size: 14, bold: true, color: '#ffffff', align: 'right' });
+    pdf.text(cRat + 4, ry + 17, g ? String(g.rating) : '-', { size: 9, color: U.mute, align: 'right' });
+    SC.forEach((k, i) => { const v = res.counts[c][k] || 0; pdf.text(c0 + step * i + step / 2, ry + 17, String(v), { size: 9.5, bold: !!v, color: v ? U.text : '#55575e', align: 'center' }); });
+  });
+  y += tbH + 8;
+  const meta = `${res.engine} · depth ${res.depth}${res.deepDepth ? ` · ${res.verified} critical positions re-checked at depth ${res.deepDepth}` : ''}${res.ratingAware ? ' · rating-aware labels' : ''}${res.endText ? ' · ' + res.endText : ''}`;
+  para(meta, 8, false, U.gray);
 
-  // evaluation graph
+  // evaluation graph in the app's colours
   section('Evaluation');
   const gx = M, gw = W, gh = 90, n = Math.max(1, res.winsWhite.length - 1), gy = y;
-  pdf.rect(gx, gy, gw, gh, { fill: '#403d39' });
-  pdf.poly([[gx, gy + gh], ...res.winsWhite.map((v, i) => [gx + (i / n) * gw, gy + gh - (v / 100) * gh]), [gx + gw, gy + gh]], { fill: '#f0f0f0' });
+  pdf.rect(gx, gy, gw, gh, { fill: '#26272b' });
+  pdf.poly([[gx, gy + gh], ...res.winsWhite.map((v, i) => [gx + (i / n) * gw, gy + gh - (v / 100) * gh]), [gx + gw, gy + gh]], { fill: '#ecebe7' });
   pdf.line(gx, gy + gh / 2, gx + gw, gy + gh / 2, { color: '#8a8a8a', width: 0.5, dash: [3, 3] });
   for (const k of res.keyMoments || []) {
     const r = res.moves[k - 1], v = res.winsWhite[k];
-    pdf.rect(gx + (k / n) * gw - 2.5, gy + gh - (v / 100) * gh - 2.5, 5, 5, { fill: CLS[r.cls].color });
+    pdf.circle(gx + (k / n) * gw, gy + gh - (v / 100) * gh, 3.2, { fill: CLS[r.cls].color });
   }
   y += gh + 12;
 
-  // classification counts
+  // classification counts + accuracy by phase
   section('Move quality');
   const order = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
   const colW = W / 2;
-  pdf.text(M + 150, y + 9, name('w'), { size: 8.5, bold: true, color: '#666666', align: 'right' });
-  pdf.text(M + 200, y + 9, name('b'), { size: 8.5, bold: true, color: '#666666', align: 'left' });
+  pdf.text(M + 150, y + 9, name('w'), { size: 8.5, bold: true, color: U.gray, align: 'right' });
+  pdf.text(M + 200, y + 9, name('b'), { size: 8.5, bold: true, color: U.gray, align: 'left' });
   y += 14;
   const startY = y;
-  order.forEach(k => {
-    badge(M, y, k); pdf.text(M + 24, y + 9, CLS[k].label, { size: 9.5, color: '#222222' });
-    pdf.text(M + 150, y + 9, String(res.counts.w[k] || 0), { size: 9.5, bold: true, align: 'right' });
-    pdf.text(M + 200, y + 9, String(res.counts.b[k] || 0), { size: 9.5, bold: true });
+  order.forEach((k, i) => {
+    if (i % 2 === 0) pdf.rect(M, y - 1, 230, 15, { fill: U.zebra });
+    badge(M + 9, y + 6.5, k, 5.5); pdf.text(M + 22, y + 10, CLS[k].label, { size: 9.5, color: U.dark });
+    pdf.text(M + 150, y + 10, String(res.counts.w[k] || 0), { size: 9.5, bold: true, align: 'right' });
+    pdf.text(M + 200, y + 10, String(res.counts.b[k] || 0), { size: 9.5, bold: true });
     y += 15;
   });
-  // accuracy by phase beside the counts
   let py = startY;
-  pdf.text(M + colW, py + 9, 'Accuracy by phase', { size: 9.5, bold: true, color: '#666666' }); py += 16;
+  pdf.text(M + colW, py + 9, 'Accuracy by phase', { size: 9.5, bold: true, color: U.gray }); py += 16;
   for (const ph of ['opening', 'middlegame', 'endgame']) {
     const f = c => (res.phaseAcc[c][ph] == null ? '-' : res.phaseAcc[c][ph].toFixed(0) + '%');
     pdf.text(M + colW, py + 9, ph[0].toUpperCase() + ph.slice(1), { size: 9.5 });
@@ -212,31 +230,43 @@ function reviewPdf(game, res, o = {}) {
       need(Math.max(img ? 140 : 0, est));
       const top = y;
       if (img) pdf.image(img.jpeg, img.w, img.h, M, y, 136, 136);
-      badge(textX, y + 2, r.cls);
-      pdf.text(textX + 24, y + 11, `${moveNo(i)} ${pl.san}  -  ${CLS[r.cls].label}${BAD.includes(r.cls) ? ` (-${Math.round(r.loss * 100)}% winning chances)` : ''}`, { size: 11, bold: true, color: '#222222' });
-      y += 18;
-      para(`${name(pl.color)} · evaluation ${fmtEval(r.evBefore)} -> ${fmtEval(r.evAfter)}${r.bestSan && r.bestSan !== pl.san ? ` · engine preferred ${r.bestSan}` : ''}`, 8.5, false, '#777777', textX, textW);
+      badge(textX + 8, y + 8, r.cls, 7.5);
+      pdf.text(textX + 22, y + 12, `${moveNo(i)} ${pl.san} — ${CLS[r.cls].label}`, { size: 11.5, bold: true, color: CLS[r.cls].color });
+      y += 20;
+      para(`${name(pl.color)} · ${fmtEval(r.evBefore)} -> ${fmtEval(r.evAfter)}${BAD.includes(r.cls) ? ` · -${Math.round(r.loss * 100)}% winning chances` : ''}${r.bestSan && r.bestSan !== pl.san ? ` · best was ${r.bestSan}` : ''}`, 8.5, false, U.gray, textX, textW);
       y += 2;
       for (const t of ex.slice(0, 3)) { para(t, 9, false, '#333333', textX, textW, 1.35); y += 3; }
       y = Math.max(y, img ? top + 142 : y) + 8;
     }
   }
 
-  // complete move list with classifications, evaluations and explanations
+  // every move, like the compact move list: number · icon · move · label · evaluation change, then the explanation
   section('All moves');
+  const delta = (r, pl) => {
+    if (r.cls === 'book' || r.cls === 'forced' || !r.evBefore || !r.evAfter) return '';
+    if (r.evAfter.mate != null || r.evBefore.mate != null) return fmtEval(r.evAfter);
+    const d = Math.round(((r.evAfter.cp - r.evBefore.cp) / 100) * (pl.color === 'w' ? 1 : -1) * 100) / 100;
+    return d === 0 ? '0.00' : (d > 0 ? '+' : '-') + Math.abs(d).toFixed(2);
+  };
   for (let i = 0; i < res.moves.length; i++) {
-    const r = res.moves[i], pl = game.plies[i];
+    const r = res.moves[i], pl = game.plies[i], notable = ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'].includes(r.cls);
     const ex = r.cls === 'book' ? (r.opening ? `Book move (${r.opening}).` : 'Book move.') : ((r.explain && r.explain.paras) || []).join(' ');
-    const lines = pdf.wrap(ex, 8, false, W - 150);
-    need(Math.max(14, lines.length * 10.5 + 4));
-    badge(M, y, r.cls);
-    pdf.text(M + 24, y + 9, `${moveNo(i)} ${pl.san}`, { size: 9.5, bold: true, color: '#222222' });
-    pdf.text(M + 128, y + 9, fmtEval(r.evAfter), { size: 8, color: '#777777', align: 'right' });
+    const lines = pdf.wrap(ex, 7.8, false, W - 205);
+    const rh = Math.max(15, lines.length * 10 + 5);
+    need(rh);
+    if (i % 2 === 0) pdf.rect(M, y, W, rh, { fill: U.zebra });
+    pdf.text(M + 26, y + 10.5, pl.color === 'w' ? moveNo(i) : '', { size: 8, color: '#9a988f', align: 'right' });
+    badge(M + 37, y + 7.5, r.cls, 5.5);
+    pdf.text(M + 48, y + 10.5, pl.san, { size: 9.5, bold: true, color: notable ? CLS[r.cls].color : U.dark });
+    pdf.text(M + 92, y + 10.5, CLS[r.cls].label, { size: 8, color: notable ? CLS[r.cls].color : U.gray });
+    const dv = delta(r, pl);
+    pdf.text(M + 192, y + 10.5, dv, { size: 8, bold: BAD.includes(r.cls), color: BAD.includes(r.cls) ? '#c03a2e' : U.gray, align: 'right' });
     let ly = y;
-    for (const ln of lines) { pdf.text(M + 150, ly + 8.5, ln, { size: 8, color: '#444444' }); ly += 10.5; }
-    y = Math.max(y + 14, ly + 4);
+    for (const ln of lines) { pdf.text(M + 205, ly + 10, ln, { size: 7.8, color: '#444444' }); ly += 10; }
+    y += rh;
   }
   // footer on every page
-  pdf.pages.forEach((pg, k) => { pdf.cur = pg; pdf.text(pdf.W / 2, pdf.H - 20, `Chess Analyzer · ${res.engine} · page ${k + 1} of ${pdf.pages.length}`, { size: 7.5, color: '#999999', align: 'center' }); });
+  pdf.pages.forEach((pg, k) => { pdf.cur = pg; pdf.line(M, pdf.H - 30, pdf.W - M, pdf.H - 30, { color: '#e2e0db', width: 0.5 }); pdf.text(M, pdf.H - 18, 'Chess Analyzer', { size: 7.5, bold: true, color: '#b08636' }); pdf.text(pdf.W - M, pdf.H - 18, `${res.engine} · page ${k + 1} of ${pdf.pages.length}`, { size: 7.5, color: '#999999', align: 'right' }); });
   return pdf.output();
+
 }

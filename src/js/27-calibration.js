@@ -63,6 +63,14 @@ async function renderCalibration() {
         <div id="calFitOut">${calFitHtml()}</div></div></div>
     </div>
     <div class="grid2">
+      <div class="panel"><div class="panelhd">Collect reference games from Chess.com</div><div class="body">
+        <p class="sm" style="margin-top:0">Fetches games that have Chess.com’s own accuracy (games opened in Game Review), adds them here and analyses them. More games — especially across different ratings — make <i>Fit on this set</i> more reliable.</p>
+        <label class="sm">Usernames <input type="text" id="calUsers" value="${esc(CAL.users != null ? CAL.users : [SET.ccUser, ...recentProfiles().map(r => r.u)].filter(Boolean).filter((u, i, a) => a.findIndex(x => x.toLowerCase() === u.toLowerCase()) === i).slice(0, 6).join(', '))}" placeholder="e.g. hikaru, magnuscarlsen" spellcheck="false"></label>
+        <div class="row tight" style="margin-top:6px"><label class="sm">Months <select id="calMonths">${[1, 3, 6, 12].map(m => `<option${m === (CAL.months || 3) ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
+          <label class="sm">At most <select id="calMax">${[50, 150, 400, 1000].map(m => `<option${m === (CAL.max || 150) ? ' selected' : ''}>${m}</option>`).join('')}</select> games</label>
+          <label class="chk sm"><input type="checkbox" id="calOpp" ${CAL.opp ? 'checked' : ''}> also their recent opponents (wider rating range)</label></div>
+        <div class="row" style="margin-top:6px"><button class="btn sm" id="calCollect" ${CAL.busy ? 'disabled' : ''}>Collect and analyse</button></div>
+        <p class="note" style="margin:4px 0 0">Analysis is at depth ${CAL_DEPTH}, about half a minute per game on a typical PC; you can stop and continue later.</p></div></div>
       <div class="panel"><div class="panelhd">Add a reference game</div><div class="body">
         <textarea id="calPgn" placeholder="PGN of a game you reviewed on Chess.com…" style="height:110px"></textarea>
         <div class="row"><label class="sm">White accuracy <input type="number" id="calW" min="0" max="100" step="0.1" style="width:90px"></label><label class="sm">Black accuracy <input type="number" id="calB" min="0" max="100" step="0.1" style="width:90px"></label><button class="btn sm" id="calAdd">Add</button></div>
@@ -76,6 +84,7 @@ async function renderCalibration() {
   if ($('calStop')) $('calStop').onclick = () => { if (CAL.busy) CAL.busy.sig.stop = true; };
   $('calFit').onclick = () => calFit(refs);
   $('calAdd').onclick = calAddManual;
+  $('calCollect').onclick = () => { CAL.users = $('calUsers').value; CAL.months = +$('calMonths').value; CAL.max = +$('calMax').value; CAL.opp = $('calOpp').checked; calCollect(); };
   if ($('calRun')) $('calRun').onclick = calAnalysePending;
   if ($('calUseFit')) $('calUseFit').onclick = () => { SET.customAcc = JSON.stringify(CAL.cv.params); SET.accuracyModel = 'custom'; saveSettings(SET); registerCustomModel(); if (S.res && S.game) S.res = rescoreAccuracy(S.game, S.res, 'custom'); C.hist = null; toast('Your fitted model is now in use.', 'ok'); renderCalibration(); };
   // scatter
@@ -177,4 +186,35 @@ async function calAnalysePending() {
     }
   } catch (e) { if (e.name !== 'AbortError') toast('Analysis failed: ' + e.message, 'err'); }
   CAL.busy = null; await calLoadRefs(); renderCalibration();
+}
+
+/* Collect reference games from Chess.com for the given usernames (and optionally their recent opponents): only games
+   that carry Chess.com's accuracies, newest first, up to CAL.max, then analyse them. */
+async function calCollect() {
+  if (CAL.busy) return;
+  let users = String(CAL.users || '').split(/[,\s]+/).map(u => u.trim()).filter(u => ccUserOk(u));
+  if (!users.length) { toast('Enter at least one Chess.com username.', 'err'); return; }
+  const sig = { stop: false }, from = Date.now() - (CAL.months || 3) * 30.44 * 864e5, max = CAL.max || 150, found = [], seenUrl = new Set();
+  CAL.busy = { sig, msg: 'Contacting Chess.com…' }; renderCalibration();
+  const say = m => { CAL.busy.msg = m; if ($('calBusyMsg')) $('calBusyMsg').textContent = m; };
+  const take = (gs, user) => { for (const g of gs) if (g.pgn && g.accuracies && g.accuracies.white != null && g.accuracies.black != null && (g.rules || 'chess') === 'chess' && !seenUrl.has(g.url)) { seenUrl.add(g.url); found.push(g); } };
+  const fetchUser = async (u, months) => {
+    const arch = await ccClient.archives(u).catch(() => []);
+    for (const m of ccMonthsInRange(arch, months).slice().reverse()) { if (sig.stop || found.length >= max) break; say(`Fetching ${u} ${m.split('/').slice(-2).join('-')} · ${found.length} games with accuracies so far…`); take(await ccClient.month(m).catch(() => []), u); }
+  };
+  try {
+    for (const u of users) { if (sig.stop || found.length >= max) break; await fetchUser(u, from); }
+    if (CAL.opp && !sig.stop && found.length < max) {
+      const opps = new Map();
+      for (const g of found) for (const side of ['white', 'black']) { const n = g[side] && g[side].username; if (n && !users.some(u => u.toLowerCase() === n.toLowerCase())) opps.set(n.toLowerCase(), n); }
+      for (const n of [...opps.values()].slice(0, 25)) { if (sig.stop || found.length >= max) break; await fetchUser(n, Date.now() - 30.44 * 864e5); }
+    }
+  } catch (e) { toast('Chess.com: ' + e.message, 'err'); }
+  const list = found.sort((a, b) => b.end_time - a.end_time).slice(0, max);
+  let n = 0;
+  for (const g of list) { try { const r = refFromPgn(g.pgn, g.accuracies.white, g.accuracies.black, 'chess.com', { timeClass: g.time_class }); if (!(await Store.getRef(r.id).catch(() => null))) { await Store.putRef(r); n++; } } catch (e) { /* unreadable game */ } }
+  CAL.busy = null; await calLoadRefs();
+  toast(`${n} new reference game${n === 1 ? '' : 's'} with Chess.com accuracies${list.length - n ? ` (${list.length - n} were already here)` : ''}.${n ? ' Analysing them now.' : ''}`, 'ok', 7000);
+  renderCalibration();
+  if (n && !sig.stop) { await calAnalysePending(); toast('Reference games analysed. Press “Fit on this set” to refit the accuracy model on them.', 'ok', 9000); }
 }

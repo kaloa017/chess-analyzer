@@ -508,7 +508,7 @@ function renderPanel() {
 function renderTools() {
   const has = !!(S.game && S.game.plies.length), done = !!(S.res && !S.res.partial);
   $('bRetry').disabled = !done || !S.res.moves.some(m => BAD.includes(m.cls));
-  $('bShare').disabled = !has; $('bPdf').disabled = !done; $('bReanalyse').disabled = !has || !!S.running;
+  $('bShare').disabled = !has; $('bPdf').disabled = !done; $('bPgn').disabled = !has; $('bReanalyse').disabled = !has || !!S.running;
   $('tThreats').disabled = !has;
 }
 // While an arrow key is held down the keyboard repeats ~30 times a second; rendering every step would pile up work, so

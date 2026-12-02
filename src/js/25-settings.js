@@ -320,6 +320,7 @@ function whatsNewOnStart() {
 async function autoUpdate() {
   if (!SET.autoUpdate) return null;
   if (navigator.webdriver && !window.__testAutoUpdate) return null;      // automated test runs never reach out to GitHub on their own
+  if (location.protocol === 'https:' && !window.desktop) return null;      // the web version (GitHub Pages) updates itself through its service worker
   const src = (SET.updateUrl || '').trim() || DEFAULT_UPDATE_REPO;
   let j; try { j = await fetchUpdateInfo(src); } catch (e) { return null; }
   if (!j || !j.version || cmpVersion(j.version, APP_VERSION) <= 0 || SET.skipVersion === j.version) return null;

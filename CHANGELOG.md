@@ -1,5 +1,31 @@
 # Changelog
 
+## 3.4.0
+**Training**
+- **Review mistakes** (Puzzles): your own mistakes from analysed games come back on a spaced-repetition schedule — after 1, 3, 7, 14, 30 and 60 days while you keep solving them, ten minutes after a miss. The button shows how many are due.
+- **More hard puzzles**: the built-in pool has more level 6–10 puzzles.
+- **The bot plays openings** (Play): its own choice, any book opening for variety, a named opening from the full list (e.g. *Ruy Lopez*, it follows the line), or **your repertoire** — the moves your opponents actually played against you, as often as they played them.
+- **Promotion choice** on the Play board: queen, rook, bishop or knight.
+
+**Library**
+- **Openings** tab: a tree of your games as White or Black. Click through the moves to see how often you reached each position, your score from there and how often your move there was an inaccuracy or worse. **Weak spots** lists the positions that go wrong most.
+
+**PGN**
+- **PGN** button in the review: downloads the game with the move labels (!!, !, ?!, ?, ??), evaluations (`[%eval]`), clocks (`[%clk]`) and the better move for every error, readable by Chess.com, Lichess and ChessBase (also copied to the clipboard).
+- **PGN** button on the Play page.
+- A PGN file with many games: **Analyse all into the Library**, with an estimate, progress, time left and Stop.
+
+**Accuracy**
+- **Collect reference games from Chess.com** (Accuracy lab): enter usernames (yours and recently viewed are filled in), optionally their opponents, and the app fetches games that have Chess.com's own accuracy, analyses them and lets you refit the accuracy model on them.
+
+**Look & feel**
+- **PDF report** restyled like the app: dark header with the brass accent, the side panel's scoreboard, round classification icons, the app's graph colours and the compact move list.
+- **App icon** for the Windows program, and the download is now simply `ChessAnalyzer.exe`.
+- The *Excellent* thumbs-up fits inside its circle.
+
+**Phone (iPhone / Android)**
+- The app is published as a web page at **https://kaloa017.github.io/chess-analyzer/** (once GitHub Pages is switched on): open it in Safari and use *Share → Add to Home Screen*. It starts full-screen, works offline after the first visit and updates itself.
+
 ## 3.3.1
 - The capture ring now hugs the edges of the square (like Chess.com), so the piece standing there no longer hides part of it. Same on the Puzzles and Play boards.
 

@@ -146,3 +146,41 @@ function pgnClocks(text, n, headers) {
 const fmtMoveTime = t => (t == null ? '' : t < 10 ? t.toFixed(1) + 's' : t < 60 ? Math.round(t) + 's' : `${Math.floor(t / 60)}m ${String(Math.round(t % 60)).padStart(2, '0')}s`);
 const fmtClock = c => { c = Math.max(0, Math.round(c)); return c >= 3600 ? `${Math.floor(c / 3600)}:${String(Math.floor(c % 3600 / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}` : `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`; };
 
+
+/* Annotated PGN of a reviewed game: the original tags (plus annotator and accuracy), every move with a NAG for its
+   classification (!! ! ?! ? ??), and a comment with the engine evaluation ([%eval]), the label, the better move for
+   errors and the clock ([%clk]) when the game had one. Readable by Chess.com, Lichess, ChessBase and others. */
+const PGN_NAG = { brilliant: '$3', great: '$1', inaccuracy: '$6', mistake: '$2', miss: '$2', blunder: '$4' };
+function annotatedPgn(game, res, o = {}) {
+  const h = { ...game.headers };
+  for (const k of Object.keys(h)) if (h[k] == null || h[k] === '') delete h[k];
+  h.Annotator = h.Annotator || 'Chess Analyzer (Stockfish 19 Lite)';
+  if (res && res.accuracy && res.accuracy.w != null) { h.WhiteAccuracy = res.accuracy.w.toFixed(1); h.BlackAccuracy = res.accuracy.b.toFixed(1); }
+  const seven = ['Event', 'Site', 'Date', 'Round', 'White', 'Black', 'Result'];
+  for (const k of seven) if (!(k in h)) h[k] = k === 'Result' ? game.result || '*' : k === 'Date' ? '????.??.??' : '?';
+  const tagLine = k => `[${k} "${String(h[k]).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`;
+  const tags = [...seven, ...Object.keys(h).filter(k => !seven.includes(k))].map(tagLine).join('\n');
+  const ev = sc => (!sc ? null : sc.mate != null ? '#' + sc.mate : (sc.cp / 100).toFixed(2));
+  const clk = c => { if (c == null) return null; const t = Math.max(0, c), hh = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = t % 60; return `${hh}:${String(mm).padStart(2, '0')}:${(ss < 10 ? '0' : '') + ss.toFixed(ss % 1 ? 1 : 0)}`; };
+  const parts = [];
+  game.plies.forEach((pl, i) => {
+    const m = res && res.moves[i];
+    if (pl.color === 'w') parts.push(`${Math.ceil(pl.ply / 2)}.`); else if (i === 0 || /}$/.test(parts[parts.length - 1] || '')) parts.push(`${Math.ceil(pl.ply / 2)}...`);
+    parts.push(pl.san + (m && PGN_NAG[m.cls] ? ' ' + PGN_NAG[m.cls] : ''));
+    const bits = [];
+    if (m && res.evals && res.evals[i + 1]) bits.push(`[%eval ${ev(res.evals[i + 1])}]`);
+    if (pl.clk != null) bits.push(`[%clk ${clk(pl.clk)}]`);
+    if (m && o.labels !== false) {
+      let t = (CLS[m.cls] ? CLS[m.cls].label : m.cls) + '.';
+      if (BAD.includes(m.cls) && m.bestSan) t += ` ${m.bestSan} was better.`;
+      bits.push(t);
+    }
+    if (bits.length) parts.push(`{ ${bits.join(' ').replace(/[{}]/g, '')} }`);
+  });
+  parts.push(game.result || h.Result || '*');
+  // wrap at 80 characters like most PGN writers
+  const lines = []; let cur = '';
+  for (const w of parts.join(' ').split(' ')) { if ((cur + ' ' + w).trim().length > 80) { lines.push(cur.trim()); cur = w; } else cur += ' ' + w; }
+  if (cur.trim()) lines.push(cur.trim());
+  return tags + '\n\n' + lines.join('\n') + '\n';
+}

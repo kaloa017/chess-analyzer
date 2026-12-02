@@ -288,3 +288,17 @@ function puzzleRatingDelta(rating, diff, solved) {
   const exp = 1 / (1 + Math.pow(10, (diffRating(diff) - rating) / 400));
   return Math.round(24 * ((solved ? 1 : 0) - exp));
 }
+
+/* Spaced repetition for "Review mistakes" (Leitner boxes). A puzzle solved cleanly moves up a box and comes back after
+   1, 3, 7, 14, 30, 60 days; a miss sends it back to box 0 and it returns ten minutes later. New puzzles are due now. */
+const SRS_DAYS = [0, 1, 3, 7, 14, 30, 60];
+function srsNext(srs, ok, now = Date.now()) {
+  const box = ok ? Math.min(SRS_DAYS.length - 1, ((srs && srs.box) || 0) + 1) : 0;
+  const due = ok ? now + SRS_DAYS[box] * 864e5 : now + 10 * 60e3;
+  return { box, due, seen: ((srs && srs.seen) || 0) + 1, ok: ((srs && srs.ok) || 0) + (ok ? 1 : 0), last: now };
+}
+const srsDue = (p, now = Date.now()) => !p.srs || p.srs.due <= now;
+// the order to review in: the most overdue first, puzzles never seen last (so a backlog does not bury old ones)
+function srsQueue(list, now = Date.now()) {
+  return list.filter(p => srsDue(p, now)).sort((a, b) => (a.srs ? a.srs.due : now + 1) - (b.srs ? b.srs.due : now + 1));
+}

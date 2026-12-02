@@ -4,7 +4,7 @@
 const PZ = { cur: null, pos: null, idx: 0, sel: null, targets: [], flip: false, flash: null, hint: null, state: 'idle', wrong: 0, failed: false, usedHint: false,
   busy: null, bg: null, lastMove: null, msg: null, built: false, down: null, locked: false, stats: null, timers: [], repeat: false };
 const PZ_KEY = 'ca.puzzles';
-const PZ_SRC = { random: ['Random', 'Positions generated with Stockfish, found offline on this computer'], mine: ['My games', 'Mistakes you made in your analysed games: find the move you missed'], library: ['All analysed games', 'Mistakes by anyone in your Library, and how to punish them'] };
+const PZ_SRC = { random: ['Random', 'Positions generated with Stockfish, found offline on this computer'], mine: ['My games', 'Mistakes you made in your analysed games: find the move you missed'], review: ['Review mistakes', 'Your own mistakes again, spaced out over days until you get them right (spaced repetition)'], library: ['All analysed games', 'Mistakes by anyone in your Library, and how to punish them'] };
 const PZ_LEVELS = [['Beginner', 1, 2], ['Easy', 3, 4], ['Medium', 5, 6], ['Hard', 7, 8], ['Expert', 9, 10]];
 
 function pzStats() {
@@ -70,6 +70,8 @@ function renderPzControls() {
       <span class="pzlv">${PZ_LEVELS.map(([n, a, b]) => `<button class="chip lv${st.min === a && st.max === b ? ' on' : ''}" data-a="${a}" data-b="${b}" title="Levels ${a}–${b}">${n}</button>`).join('')}<button class="chip lv${st.min === 1 && st.max === 10 ? ' on' : ''}" data-a="1" data-b="10">Any</button></span></div>
     <p class="note" style="margin:6px 0 0">The 1–10 level is this app’s own estimate: how deep Stockfish must search before it settles on the move, how many moves you must find, and whether the first one gives something up. It is not a Chess.com or Lichess puzzle rating.</p>`;
   $('pzSrc').querySelectorAll('button').forEach(b => b.onclick = () => { st.src = b.dataset.v; pzSave(); renderPzControls(); pzNext({}); });
+  pzDueCount().then(n => { const b = el.querySelector('#pzSrc [data-v="review"]'); if (b && n) b.insertAdjacentHTML('beforeend', ` <span class="due" title="${n} due now">${n}</span>`); });
+  if (st.src === 'review') el.insertAdjacentHTML('beforeend', '<p class="note" style="margin:6px 0 0">Review mistakes ignores the difficulty range: every one of your mistakes comes back on its schedule (1, 3, 7, 14, 30, 60 days while you keep solving it; 10 minutes after a miss).</p>');
   const range = (a, b) => { st.min = Math.min(a, b); st.max = Math.max(a, b); pzSave(); renderPzControls(); };
   $('pzMin').onchange = e => { range(+e.target.value, Math.max(+e.target.value, st.max)); pzNext({}); };
   $('pzMax').onchange = e => { range(Math.min(+e.target.value, st.min), +e.target.value); pzNext({}); };
@@ -106,6 +108,7 @@ async function pzPick(o) {
   pzStopBg(); pzClearTimers();
   PZ.msg = null;
   const all = await Store.puzzles().catch(() => []);
+  if (want.src === 'review') return pzPickReview(all);
   const range = all.filter(p => pzInRange(p, want) && (!PZ.cur || p.id !== PZ.cur.id));
   const fresh = range.filter(p => !p.solved);
   if (fresh.length) return pzLoad(fresh[Math.floor(Math.random() * fresh.length)]);
@@ -118,6 +121,21 @@ async function pzPick(o) {
   if (near) { PZ.msg = `No level ${want.min === want.max ? want.min : want.min + '–' + want.max} puzzle was available${want.src === 'random' ? ' (the very hardest ones are rare)' : ''}, so here is the closest one: level ${near.diff}.`; return pzLoad(near); }
   PZ.cur = null; PZ.pos = null; PZ.state = 'none'; renderPzCard(); pzDraw();
 }
+/* Review mistakes: your own mistakes ("My games" puzzles) on a spaced-repetition schedule, at any level. When nothing
+   is due, new mistakes from recently analysed games are turned into puzzles; otherwise the next due time is shown. */
+async function pzPickReview(all) {
+  const deck = all.filter(p => p.src === 'mine' && (!PZ.cur || p.id !== PZ.cur.id)), q = srsQueue(deck);
+  if (q.length) return pzLoad(q[0]);
+  const hit = await pzGenerate({ src: 'mine', min: 1, max: 10 }, all);
+  if (hit) return pzLoad(hit);
+  const next = deck.filter(p => p.srs).sort((a, b) => a.srs.due - b.srs.due)[0];
+  PZ.msg = next ? `All caught up: nothing to review right now. The next mistake comes back ${agoText2(next.srs.due)}.` : (PZ.msg || 'No mistakes to review yet. Analyse some of your own games first.');
+  PZ.cur = null; PZ.pos = null; PZ.state = 'none'; renderPzCard(); pzDraw();
+}
+const agoText2 = t => { const m = Math.max(1, Math.round((t - Date.now()) / 60000)); return m < 60 ? `in ${m} min` : m < 1440 * 2 ? `in ${Math.round(m / 60)} h` : `in ${Math.round(m / 1440)} days`; };
+// how many review puzzles are due (shown on the source button)
+async function pzDueCount() { const all = await Store.puzzles().catch(() => []); return srsQueue(all.filter(p => p.src === 'mine')).length; }
+function pzSrsUpdate(p, ok) { if (p.src !== 'mine') return; p.srs = srsNext(p.srs, ok); Store.putPuzzles([p]).catch(() => {}); }
 function pzStopBg() { if (PZ.bg) { PZ.bg.stop = true; if (ENGINE && ENGINE.cancel) ENGINE.cancel(PZ.bg); PZ.bg = null; } }
 function puzzlePause() { pzStopBg(); if (PZ.busy) { PZ.busy.sig.stop = true; if (ENGINE && ENGINE.cancel) ENGINE.cancel(PZ.busy.sig); } }   // reply / solution timers are left running so a puzzle is never stuck half-way
 function pzProgress(txt) { if (PZ.busy) { PZ.busy.msg = txt; renderPzCard(); } }
@@ -187,7 +205,7 @@ async function pzMine(want, eng, sig, onFound, accept, stopNow, busy, existing) 
 /* keep a few puzzles in reserve while the user solves the current one */
 async function pzTopUp() {
   if (!SET.pzPrefetch || PZ.busy || PZ.bg || S.view !== 'puzzles') return;
-  const st = pzStats(), want = { src: st.src, min: st.min, max: st.max };
+  const st = pzStats(), want = { src: st.src === 'review' ? 'mine' : st.src, min: st.src === 'review' ? 1 : st.min, max: st.src === 'review' ? 10 : st.max };
   const all = await Store.puzzles().catch(() => []);
   if (all.filter(p => pzInRange(p, want) && !p.solved && (!PZ.cur || p.id !== PZ.cur.id)).length >= 3) return;
   const sig = PZ.bg = { stop: false };
@@ -289,6 +307,7 @@ function pzFail() {
   PZ.failed = true;
   const st = pzStats(); st.failed++; st.streak = 0; PZ.lastDelta = pzDelta(false); pzBump(false);
   PZ.cur.fails = (PZ.cur.fails || 0) + 1; pzSave(); renderPzStats();
+  pzSrsUpdate(PZ.cur, false);
 }
 function pzSolved() {
   const st = pzStats(), p = PZ.cur;
@@ -297,6 +316,7 @@ function pzSolved() {
   if (!PZ.failed) {
     st.solved++; st.streak++; st.best = Math.max(st.best, st.streak); PZ.lastDelta = pzDelta(true, PZ.usedHint ? 0.5 : 1); pzBump(true);
     p.solved = 1;
+    pzSrsUpdate(p, !PZ.usedHint);
   } else p.solved = 0;
   pzSave(); Store.putPuzzles([p]).catch(() => {});
   renderPzCard(); renderPzStats(); pzDraw();
@@ -370,7 +390,7 @@ function renderPzCard() {
     return;
   }
   const side = p.color === 'w' ? 'White' : 'Black', done = PZ.state === 'done' || PZ.state === 'shown';
-  const head = `<div class="row tight"><span class="chip diffchip d${p.diff}" title="This app's own difficulty estimate">Level ${p.diff}/10 · ${diffName(p.diff)}</span><span class="chip">${esc(PZ_SRC[p.src] ? PZ_SRC[p.src][0] : p.src)}</span>${PZ.repeat ? '<span class="chip" title="Every puzzle in this range has been solved">repeat</span>' : ''}</div>`;
+  const head = `<div class="row tight"><span class="chip diffchip d${p.diff}" title="This app's own difficulty estimate">Level ${p.diff}/10 · ${diffName(p.diff)}</span><span class="chip">${esc(PZ_SRC[p.src] ? PZ_SRC[p.src][0] : p.src)}</span>${PZ.repeat ? '<span class="chip" title="Every puzzle in this range has been solved">repeat</span>' : ''}${p.src === 'mine' && p.srs ? `<span class="chip" title="Spaced repetition: higher boxes come back less often">box ${p.srs.box} · seen ${p.srs.seen}×</span>` : ''}</div>`;
   const where = p.gid && p.note ? `<p class="sm mute" style="margin:4px 0">${esc(p.note)}${p.who ? ` · ${esc(p.who)} to find the move` : ''}</p>` : (p.note ? `<p class="sm mute" style="margin:4px 0">${esc(p.note)}</p>` : '');
   let fb = '';
   if (PZ.state === 'play') {

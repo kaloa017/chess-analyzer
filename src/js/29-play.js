@@ -4,7 +4,7 @@
 const PL = {
   built: false, pos: null, startFen: START_FEN, hist: [], mode: 'free', level: 5, side: 'w', me: 'w', flip: false,
   sel: null, targets: [], down: null, edit: null, hint: null, over: null, thinking: false, bot: null, botP: null, gen: 0,
-  showBotCls: true,
+  showBotCls: true, open: 'engine', line: '', rep: null,
 };
 const PLAY_KEY = 'ca.play';
 /* Bot levels. 1–5 use Stockfish's Skill Level with a shallow search (and, at the bottom, an occasional random move,
@@ -49,12 +49,59 @@ function plStats(hist, who) {
   return { counts, moves: mv.length, acc };
 }
 
+/* ---------- the bot's opening ----------
+   engine: Stockfish decides · book: a random book move while the game is in theory (variety) · line: a named opening
+   from the Lichess list, followed move by move (book moves after you leave it) · rep: the moves YOUR opponents played
+   against you in your analysed games, weighted by how often (practise your own repertoire). */
+let OPENING_LINES = null;
+function openingLines() {
+  if (OPENING_LINES) return OPENING_LINES;
+  const out = []; let ucis = [];
+  for (const rec of OPENINGS_DATA.split('\n')) {
+    const [eco, name, shared, moves] = rec.split('|');
+    ucis = ucis.slice(0, +shared).concat(moves ? moves.split(' ') : []);
+    if (name) out.push({ eco, name, ucis: ucis.slice() });
+  }
+  return (OPENING_LINES = out);
+}
+const lineLabel = l => `${l.eco} ${l.name}`;
+async function plLoadRepertoire() {
+  const games = await Store.allGames().catch(() => []), me = myNameSet(SET), items = [];
+  for (const g of games) {
+    const side = me.has(String(g.white).toLowerCase()) ? 'w' : me.has(String(g.black).toLowerCase()) ? 'b' : null;
+    if (!side) continue;
+    try { const game = parsePgn(g.pgn); if (game.headers.FEN) continue; items.push({ sans: game.plies.slice(0, 24).map(p => p.san), side, result: 'draw', cls: [], gid: g.id }); } catch (e) { /* skip */ }
+  }
+  PL.rep = { w: openingTree(items.filter(i => i.side === 'w')), b: openingTree(items.filter(i => i.side === 'b')), n: items.length };
+}
+function plOpeningMove() {
+  if (PL.open === 'engine' || PL.startFen !== START_FEN) return null;
+  const done = PL.hist.map(h => h.uci), fen = toFen(PL.pos);
+  if (PL.open === 'line') {
+    const l = openingLines().find(x => lineLabel(x) === PL.line);
+    if (l && done.length < l.ucis.length && done.every((u, i) => u === l.ucis[i])) return l.ucis[done.length];
+  }
+  if (PL.open === 'rep' && PL.rep) {
+    let nd = PL.rep[PL.me];
+    for (const h of PL.hist) { nd = nd && nd.kids.get(h.san); if (!nd) break; }
+    const kids = nd ? [...nd.kids.values()] : [];
+    if (kids.length) {
+      let r = Math.random() * kids.reduce((a, k) => a + k.n, 0);
+      const pick = kids.find(k => (r -= k.n) < 0) || kids[0];
+      const m = legalMoves(PL.pos).find(x => moveToSan(PL.pos, x) === pick.san);
+      if (m) return uciOf(m);
+    }
+  }
+  const next = bookIndex().next.get(posKey(fen)) || [];        // any book move: variety while the game is in theory
+  return next.length ? next[Math.floor(Math.random() * next.length)] : null;
+}
+
 /* ---------- page ---------- */
 function renderPlay() {
   const host = $('playBody');
   if (!PL.built) {
     host.innerHTML = `<div class="puzlay">
-      <div class="puzleft"><div class="puzwho" id="plTop"></div><div class="cvframe"><div class="rk" id="plBoardRk"></div><canvas id="plBoard" width="800" height="800" aria-label="Play board"></canvas><div class="fl" id="plBoardFl"></div></div><div class="puzwho" id="plBot"></div></div>
+      <div class="puzleft"><div class="puzwho" id="plTop"></div><div class="cvframe"><div class="rk" id="plBoardRk"></div><canvas id="plBoard" width="800" height="800" aria-label="Play board"></canvas><div class="fl" id="plBoardFl"></div><div id="plPromo" class="plpromo" hidden></div></div><div class="puzwho" id="plBot"></div></div>
       <div class="puzright">
         <div class="panel"><div class="body" id="plCtl"></div></div>
         <div class="panel"><div class="body" id="plCard"></div></div>
@@ -102,19 +149,26 @@ function plCtl() {
   el.innerHTML = `<div class="seg wide" id="plMode"><button data-m="free" class="${PL.mode === 'free' ? 'on' : ''}" title="Play both sides; every move is classified">Free play</button><button data-m="bot" class="${PL.mode === 'bot' ? 'on' : ''}" title="Play against Stockfish at a chosen level">Play the bot</button></div>
     ${PL.mode === 'bot' ? `<div class="bform" style="margin-top:8px"><label>Level <select id="plLevel">${BOT_LEVELS.map((l, i) => `<option value="${i + 1}"${PL.level === i + 1 ? ' selected' : ''}>${i + 1} · ${l.name} (${l.elo})</option>`).join('')}</select></label>
       <label>You play <select id="plSide"><option value="w"${PL.side === 'w' ? ' selected' : ''}>White</option><option value="b"${PL.side === 'b' ? ' selected' : ''}>Black</option><option value="r"${PL.side === 'r' ? ' selected' : ''}>Random</option></select></label></div>
+      <div class="bform" style="margin-top:6px"><label>The bot’s opening <select id="plOpen">${[['engine', 'Its own choice'], ['book', 'Any book opening (varied)'], ['line', 'A named opening…'], ['rep', 'My repertoire (what my opponents play)']].map(([v, l]) => `<option value="${v}"${PL.open === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        ${PL.open === 'line' ? `<label>Opening <input type="text" id="plLine" list="plLines" value="${esc(PL.line)}" placeholder="Type to search, e.g. Sicilian Najdorf" spellcheck="false"><datalist id="plLines">${openingLines().map(l => `<option value="${esc(lineLabel(l))}"></option>`).join('')}</datalist></label>` : ''}</div>
+      ${PL.open === 'rep' ? `<p class="note" style="margin:4px 0 0">${PL.rep ? `From ${PL.rep.n} of your analysed games: the bot answers with the moves your opponents actually played, as often as they played them.` : 'Reading your games…'}</p>` : ''}
+      ${PL.open === 'line' && PL.line && !openingLines().some(l => lineLabel(l) === PL.line) ? '<p class="note res-l" style="margin:4px 0 0">No opening with that name: pick one from the list.</p>' : ''}
       <label class="chk sm" style="margin-top:6px"><input type="checkbox" id="plBotCls" ${PL.showBotCls ? 'checked' : ''}> Classify the bot’s moves too</label>` : '<p class="sm mute" style="margin:8px 0 0">Move pieces for both sides. Each move is checked by Stockfish and labelled like in a game review.</p>'}
     <div class="row tight" style="margin-top:8px"><button class="btn sm" id="plNewB">${PL.mode === 'bot' ? 'New game' : 'Reset board'}</button><button class="btn ghost sm" id="plUndo" title="Take back (←)"${PL.hist.length ? '' : ' disabled'}>Undo</button>
       <button class="btn ghost sm" id="plHint" title="Show the engine’s best move (H)">Hint</button><button class="btn ghost sm" id="plFlip" title="Flip the board (F)">Flip</button>
-      <button class="btn ghost sm" id="plEdit" title="Set up any position">Edit position</button><button class="btn ghost sm" id="plAnalyse"${PL.hist.length ? '' : ' disabled'} title="Open this game in the review">Analyse game</button></div>
+      <button class="btn ghost sm" id="plEdit" title="Set up any position">Edit position</button><button class="btn ghost sm" id="plAnalyse"${PL.hist.length ? '' : ' disabled'} title="Open this game in the review">Analyse game</button><button class="btn ghost sm" id="plPgnB"${PL.hist.length ? '' : ' disabled'} title="Download the game as PGN (also copied)">PGN</button></div>
     ${PL.mode === 'bot' ? `<p class="note" style="margin:6px 0 0">Level ${PL.level}: ${esc(lv.name)}, roughly ${esc(lv.elo)}. Ratings are rough guides; the bot runs on this computer.</p>` : ''}`;
   el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if (PL.mode === b.dataset.m) return; PL.mode = b.dataset.m; plNew(); });
   if ($('plLevel')) $('plLevel').onchange = e => { PL.level = +e.target.value; plCtl(); };
   if ($('plSide')) $('plSide').onchange = e => { PL.side = e.target.value; };
   if ($('plBotCls')) $('plBotCls').onchange = e => { PL.showBotCls = e.target.checked; };
+  if ($('plOpen')) $('plOpen').onchange = e => { PL.open = e.target.value; if (PL.open === 'rep' && !PL.rep) plLoadRepertoire().then(plCtl); plCtl(); };
+  if ($('plLine')) $('plLine').onchange = e => { PL.line = e.target.value.trim(); plCtl(); };
   $('plNewB').onclick = () => plNew(PL.startFen);
   $('plUndo').onclick = plUndo; $('plHint').onclick = plHint; $('plFlip').onclick = () => { PL.flip = !PL.flip; plDraw(); };
   $('plEdit').onclick = () => { PL.gen++; PL.thinking = false; PL.edit = { ...clonePos(PL.pos), pick: 'Q' }; plRenderAll(); };
   $('plAnalyse').onclick = () => openGame(plPgn(), { flip: PL.flip });
+  $('plPgnB').onclick = () => savePgn(plPgn() + '\n', `play_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.pgn`);
 }
 function plEditDone() {
   const e = PL.edit, p = clonePos(e); p.turn = e.turn; p.castle = castlingFor(p.b); p.ep = -1; p.half = 0; p.full = 1;
@@ -140,7 +194,7 @@ function plSquareAt(e) {
   if (x < 0 || x > 7 || y < 0 || y > 7) return null;
   return PL.flip ? (y * 8 + (7 - x)) : ((7 - y) * 8 + x);
 }
-const plMyTurn = () => !PL.over && !PL.thinking && (PL.mode === 'free' || PL.pos.turn === PL.me);
+const plMyTurn = () => !PL.promo && !PL.over && !PL.thinking && (PL.mode === 'free' || PL.pos.turn === PL.me);
 function plDown(e) {
   if (e.button !== 0) return;
   const sq = plSquareAt(e); if (sq == null) return;
@@ -161,8 +215,21 @@ function plUp(e) {
 function plTry(from, to) {
   const cands = legalMoves(PL.pos).filter(m => m.from === from && m.to === to);
   if (!cands.length) return;
-  const m = cands.find(c => c.promo === 'q' || c.promo === 'Q') || cands[0];      // promotions become a queen
-  plPlay(m, 'me');
+  if (cands.length > 1 && cands.every(c => c.promo)) return plAskPromo(cands);
+  plPlay(cands[0], 'me');
+}
+// promotion: choose queen, rook, bishop or knight (Esc or a click outside cancels)
+function plAskPromo(cands) {
+  const el = $('plPromo'), white = PL.pos.turn === 'w';
+  PL.promo = cands;
+  el.innerHTML = `<div class="box"><div class="sm mute">Promote to</div><div class="row tight">${['q', 'r', 'b', 'n'].map(k => { const pc = white ? k.toUpperCase() : k; return `<button data-pr="${k}" title="${pname(pc)}"><img src="${pieceAsset(pc)}" alt="${pname(pc)}" draggable="false"></button>`; }).join('')}</div><button class="link sm" data-pr="">Cancel</button></div>`;
+  el.hidden = false;
+  el.querySelectorAll('[data-pr]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const k = b.dataset.pr, m = k && cands.find(c => c.promo.toLowerCase() === k);
+    el.hidden = true; PL.promo = null;
+    if (m) plPlay(m, 'me'); else { PL.sel = null; PL.targets = []; plDraw(); }
+  });
 }
 function plPlay(m, by) {
   const fenBefore = toFen(PL.pos), color = PL.pos.turn, san = moveToSan(PL.pos, m), uci = uciOf(m);
@@ -211,8 +278,9 @@ async function plBotMove() {
   const t0 = Date.now();
   let uci = null;
   try {
-    const legal = legalMoves(PL.pos);
-    if (lv.rand && Math.random() < lv.rand) uci = uciOf(legal[Math.floor(Math.random() * legal.length)]);
+    const legal = legalMoves(PL.pos), book = plOpeningMove();
+    if (book && legal.some(m => uciOf(m) === book)) uci = book;
+    else if (lv.rand && Math.random() < lv.rand) uci = uciOf(legal[Math.floor(Math.random() * legal.length)]);
     else {
       if (!PL.botP) PL.botP = createEngine(SET.engine).then(e => (PL.bot = e), err => { PL.botP = null; throw err; });
       const bot = await PL.botP;
@@ -352,6 +420,7 @@ document.addEventListener('keydown', e => {
   if (S.view !== 'play' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
   const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
   const k = e.key.toLowerCase();
+  if (PL.promo) { if (k === 'escape') { $('plPromo').hidden = true; PL.promo = null; } else { const b = $('plPromo').querySelector(`[data-pr="${k}"]`); if (b && k) b.click(); } return; }
   if (k === 'arrowleft' && !PL.edit) { e.preventDefault(); plUndo(); }
   else if (k === 'h') { e.preventDefault(); plHint(); }
   else if (k === 'f') { PL.flip = !PL.flip; plDraw(); }

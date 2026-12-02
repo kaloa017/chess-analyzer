@@ -1,6 +1,6 @@
 // Assembles the single-file, offline chess-analyzer.html from src/.
 // Usage: node build.mjs [--out path]
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,6 +42,7 @@ export function build(out = join(root, 'chess-analyzer.html')) {
     .replace('/*STYLES*/', () => read('styles.css'))
     .replace('<!--ASSETS-->', () => assets)
     .replace('/*SCRIPTS*/', () => scripts);
+  mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, html);
   return { out, bytes: Buffer.byteLength(html) };
 }

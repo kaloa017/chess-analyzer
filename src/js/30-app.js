@@ -100,7 +100,8 @@ function importText(text) {
     if (!g.plies.length) { msg.textContent = g.error || 'This PGN contains no moves.'; return; }
     $('dlg').close(); openGame(games[0]); return;
   }
-  msg.textContent = `${games.length} games found. Pick one to review:`;
+  msg.innerHTML = `${games.length} games found. Pick one to review, or <button class="btn sm" id="pgnAll">Analyse all ${games.length} into the Library</button> <span class="mute sm">(≈ ${fmtEta(games.reduce((a, t) => a + pgnPlyCount(t), 0) * batchSecPerPly((CCV.bopt && +CCV.bopt.depth) || 12, lsJson(BATCH_SPEED_KEY, {})))})</span>`;
+  $('pgnAll').onclick = () => { $('dlg').close(); analyseManyPgns(games); };
   host.innerHTML = '<table class="glist"><thead><tr><th>#</th><th>White</th><th>Black</th><th>Result</th><th>Date</th><th>Moves</th></tr></thead><tbody>' + games.map((t, i) => {
     const g = parsePgn(t), h = g.headers;
     return `<tr class="g" tabindex="0" data-i="${i}"><td>${i + 1}</td><td>${esc(h.White || '?')}</td><td>${esc(h.Black || '?')}</td><td>${esc(h.Result || '')}</td><td>${esc(h.Date || '')}</td><td>${Math.ceil(g.plies.length / 2)}</td></tr>`;
@@ -291,6 +292,55 @@ async function exportPdf() {
   btn.disabled = false;
 }
 
+/* ---------- PGN ---------- */
+// download a PGN file and put the text on the clipboard as well
+async function savePgn(text, name) {
+  download(new Blob([text], { type: 'application/x-chess-pgn' }), name);
+  let copied = false; try { if (navigator.clipboard && window.isSecureContext !== false) { await navigator.clipboard.writeText(text); copied = true; } } catch (e) { copied = false; }
+  toast(copied ? 'PGN downloaded and copied to the clipboard.' : 'PGN downloaded.', 'ok');
+}
+/* Analyse many games from one PGN file into the Library (import dialog → "Analyse all"). Progress, time left and a
+   Stop button float at the bottom of the window, so the rest of the app stays usable. */
+const JOB = { run: null };
+async function analyseManyPgns(texts) {
+  if (JOB.run) { toast('A batch is already running.'); return; }
+  const depth = (CCV.bopt && +CCV.bopt.depth) || 12, cfg = { ...analysisCfg(), depth, deep: false, budgetSec: 0 };
+  const list = texts.map(t => ({ t, plies: pgnPlyCount(t) })).filter(x => x.plies > 0);
+  const st = { pliesTotal: list.reduce((a, x) => a + x.plies, 0), pliesDone: 0, planSpp: batchSecPerPly(depth, lsJson(BATCH_SPEED_KEY, {})), elapsed: 0, curPlies: 0, curFrac: 0 };
+  const sig = { stop: false }, t0 = Date.now(), run = JOB.run = { sig };
+  let panel = $('jobPanel');
+  if (!panel) { panel = document.createElement('div'); panel.id = 'jobPanel'; panel.className = 'jobpanel'; document.body.appendChild(panel); }
+  const show = (msg, frac, eta) => { panel.innerHTML = `<div class="row tight"><b>Analysing imported games</b><span class="sp" style="flex:1"></span><button class="btn ghost xs" id="jobStop">Stop</button></div><div class="prog"><i style="width:${Math.round(frac * 100)}%"></i></div><div class="sm mute">${esc(msg)}${eta != null ? ` · ≈ ${fmtEta(eta)} left` : ''}</div>`; $('jobStop').onclick = () => { sig.stop = true; if (ENGINE && ENGINE.cancel) ENGINE.cancel(sig); }; };
+  show(`0 of ${list.length} games`, 0, st.pliesTotal * st.planSpp);
+  let done = 0, failed = 0, tick = 0;
+  try {
+    const eng = await getEngine(), key = analysisConfigKey(eng, cfg);
+    for (let i = 0; i < list.length && !sig.stop; i++) {
+      const { t, plies } = list[i], game = parsePgn(t);
+      st.curPlies = plies; st.curFrac = 0;
+      if (!game.plies.length) { failed++; st.pliesDone += plies; continue; }
+      try {
+        const id = gameIdentity(game).id, saved = await Store.getReview(id + '|' + key).catch(() => null);
+        if (!(saved && saved.data && saved.data.version === ANALYSIS_VERSION)) {
+          const g0 = Date.now();
+          const res = await analyseGame(game, eng, cfg, { signal: sig, store: EvalStore, onProgress: p => {
+            st.curFrac = p.frac; st.elapsed = (Date.now() - t0) / 1000;
+            if (Date.now() - tick > 500) { tick = Date.now(); show(`Game ${i + 1} of ${list.length}: ${game.headers.White || '?'} – ${game.headers.Black || '?'}`, (st.pliesDone + plies * p.frac) / st.pliesTotal, batchEta(st)); }
+          } });
+          lsPut(BATCH_SPEED_KEY, batchSpeedUpdate(lsJson(BATCH_SPEED_KEY, {}), depth, game.plies.length, (Date.now() - g0) / 1000));
+          await Store.saveAnalysis(t, game, res, key);
+        }
+        done++;
+      } catch (e) { if (e.name === 'AbortError') break; failed++; console.warn('import batch: game failed', e); }
+      st.pliesDone += plies; st.curFrac = 0; st.elapsed = (Date.now() - t0) / 1000;
+      show(`${done} of ${list.length} games analysed${failed ? ` · ${failed} failed` : ''}`, st.pliesDone / st.pliesTotal, batchEta(st));
+    }
+  } catch (e) { if (e.name !== 'AbortError') toast('Batch failed: ' + e.message, 'err'); }
+  JOB.run = null; panel.remove(); C.rows = null; C.hist = null;
+  toast(`${sig.stop ? 'Stopped' : 'Finished'}: ${done} game${done === 1 ? '' : 's'} added to your Library${failed ? `, ${failed} could not be read` : ''}.`, 'ok', 8000);
+  if (S.view === 'collection') loadCollection();
+}
+
 /* ---------- rule upgrades ----------
    When the move rules change (ANALYSIS_VERSION), every saved review is re-classified in the background from its stored
    engine evaluations, so the Library, the move catalogue and the statistics follow the new rules without re-analysis. */
@@ -320,7 +370,16 @@ async function upgradeSavedReviews() {
 }
 
 /* ---------- start-up ---------- */
+/* Web version (GitHub Pages, https): installable on a phone's home screen and usable offline. The manifest, icons and
+   service worker sit next to the page there; the offline file and the desktop app skip all of this. */
+function setupWebApp() {
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+  const add = (rel, href, extra = {}) => { const l = document.createElement('link'); l.rel = rel; l.href = href; Object.assign(l, extra); document.head.appendChild(l); };
+  add('manifest', 'manifest.webmanifest'); add('apple-touch-icon', 'apple-touch-icon.png'); add('icon', 'icon-192.png', { type: 'image/png' });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 async function init() {
+  setupWebApp();
   // desktop app: native confirm/alert dialogs that do not break typing afterwards (Electron on Windows)
   if (window.desktop && window.desktop.confirm) { window.confirm = m => window.desktop.confirm(String(m)); window.alert = m => { window.desktop.alert(String(m)); }; }
   // clicking a text field while the page has lost the keyboard: ask the window to give it back
@@ -348,6 +407,7 @@ async function init() {
   $('bRetry').onclick = () => startRetry();
   $('bShare').onclick = shareReview;
   $('bPdf').onclick = exportPdf;
+  $('bPgn').onclick = () => { if (!S.game) return; const h = S.game.headers, safe = x => String(x || '').replace(/[^\w.-]+/g, '_').slice(0, 30); savePgn(S.res && !S.res.partial ? annotatedPgn(S.game, S.res) : S.pgn, `${safe(h.White || 'White')}_vs_${safe(h.Black || 'Black')}${h.Date ? '_' + safe(h.Date) : ''}.pgn`); };
   $('bReanalyse').onclick = reanalyse;
   $('shareClose').onclick = () => $('shareDlg').close();
   $('shareCopy').onclick = async () => { $('shareUrl').select(); let ok = false; try { await navigator.clipboard.writeText($('shareUrl').value); ok = true; } catch (e) { try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } } $('shareMsg').textContent = ok ? 'Link copied to the clipboard.' : 'Select the link and copy it manually.'; };
