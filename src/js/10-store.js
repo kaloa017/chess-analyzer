@@ -85,10 +85,10 @@ const DEFAULT_SETTINGS = {
   theme: 'dark', board: 'green', highlights: true, hlIntensity: 70, badges: true, arrowBest: true, arrowReply: true, arrowAlt: true, arrowThreat: true,
   evalBar: true, evalBarNumbers: true, coords: true, moveTimes: true, uiScale: 'auto', boardMax: 0, textSize: 'normal', density: 'comfortable', accent: 'brass', reduceMotion: false, startView: 'review',
   pzHints: true, pzAutoNext: false, pzReplyMs: 480, pzPrefetch: true,
-  sound: false, soundMove: true, soundCapture: true, soundCheck: true, volume: 60, animate: true, animMs: 180, animCapture: true, celebrate: true,
+  sound: false, soundMove: true, soundCapture: true, soundCheck: true, volume: 60, animate: true, animMs: 180, animCapture: true,
   retryHints: true, retryAttempts: 3, threats: false, myNames: '', ccUser: '', updateUrl: '', collectOnlyMine: false, customAcc: '',
-  movesStyle: 'list', moveDetails: 'click', movesFocus: true, listValue: 'change', listLabels: true, collapsed: '', reportClosed: '', insights: true,
-  autoUpdate: true,
+  movesStyle: 'list', inlineDetails: false, listValue: 'change', listLabels: true, collapsed: 'lines', reportClosed: '', insights: true,
+  autoUpdate: true, skipVersion: '', whatsNew: 'update',
 };
 const DEFAULT_UPDATE_REPO = 'kaloa017/chess-analyzer';   // where updates come from when no other source is set
 function cleanSettings(s) {          // keep only known keys of the right type (also used when restoring a settings file)

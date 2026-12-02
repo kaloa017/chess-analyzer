@@ -48,14 +48,20 @@ function fitLayout() {
   // the board column's own chrome (player rows, graph, toolbar) is measured once it is on screen
   const left = $('left'), frame = $('boardFrame');
   if (left && frame && !$('view-review').hidden && frame.offsetHeight) UI.chrome = left.offsetHeight - frame.offsetHeight;
-  const chrome = UI.chrome || 200, freeH = H - topH - 40 - chrome;
+  const chrome = UI.chrome || 216, freeH = H - topH - 40 - chrome, crd = 16;   // crd: the coordinate strips outside the board
   const sideW = clamp(W * 0.28, 360, 520);
   let sq;
-  if (mode === 'wide') sq = Math.min(W - 36 - 22 - sideW - ev, freeH, cap);
-  else if (mode === 'narrow') sq = Math.min(W - 36 - ev, Math.max(340, freeH), cap);
-  else sq = W - 20 - ev;
+  if (mode === 'wide') sq = Math.min(W - 36 - 22 - sideW - ev - crd, freeH, cap);
+  else if (mode === 'narrow') sq = Math.min(W - 36 - ev - crd, Math.max(340, freeH), cap);
+  else sq = W - 20 - ev - crd;
   set('--sq', clamp(sq, 240, 4000)); set('--sidew', sideW);
   set('--pzw', clamp(W <= 860 ? Math.min(W - 40, Math.max(300, H - topH - 150)) : Math.min(W - 40 - 20 - 320, H - topH - 150, cap), 260, 4000));
+}
+// coordinate strips for the canvas boards (Puzzles, Play)
+function cvCoords(id, flip) {
+  const rk = $(id + 'Rk'), fl = $(id + 'Fl'); if (!rk || !fl) return;
+  rk.innerHTML = Array.from({ length: 8 }, (_, i) => `<span>${flip ? i + 1 : 8 - i}</span>`).join('');
+  fl.innerHTML = Array.from({ length: 8 }, (_, i) => `<span>${FILES[flip ? 7 - i : i]}</span>`).join('');
 }
 function fitSoon() { if (!UI.raf) UI.raf = requestAnimationFrame(fitLayout); }
 window.addEventListener('resize', fitSoon);
@@ -71,7 +77,6 @@ function applySettings() {
   root.style.setProperty('--hla', String(Math.max(0.15, Math.min(1, SET.hlIntensity / 100))));
   root.style.setProperty('--anim', SET.animate && !SET.reduceMotion ? SET.animMs + 'ms' : '0ms');
   document.body.classList.toggle('no-evalbar', !SET.evalBar);
-  document.body.classList.toggle('no-coords', !SET.coords);
   fitLayout();
   if (S.game) renderAll();
 }
@@ -200,8 +205,6 @@ function renderBoard(anim = null) {
     if (targets.some(m => m.to === s)) d.insertAdjacentHTML('beforeend', `<span class="${p ? 'tgt cap' : 'tgt'}"></span>`);
     if (lm && lm.cls && s === lm.to && SET.badges && !hideBadge) d.insertAdjacentHTML('beforeend', `<span class="badge" style="background:${CLS[lm.cls].color}">${CLS[lm.cls].sym}</span>`);
     // coordinates printed inside the edge squares (left file column: ranks; bottom row: files)
-    if ((i & 7) === 0) d.insertAdjacentHTML('beforeend', `<span class="crd r">${r + 1}</span>`);
-    if (i >> 3 === 7) d.insertAdjacentHTML('beforeend', `<span class="crd f">${FILES[f]}</span>`);
     frag.appendChild(d);
   }
   board.appendChild(frag);
@@ -359,24 +362,6 @@ function bindBoardInput() {
   };
   b.addEventListener('pointerup', end);
   b.addEventListener('pointercancel', e => { if (S.drag) { S.drag.img.remove(); S.drag = null; renderBoard(); } });
-}
-
-/* ---------- brilliant celebration ---------- */
-function celebrateBrilliant() {
-  if (!SET.celebrate) return;
-  const board = $('board'), coach = $('coach'), fx = $('brilliantFx');
-  const sparkles = Array.from({ length: 22 }, (_, i) => {
-    const angle = (i / 22) * Math.PI * 2 - Math.PI / 2;
-    const x = (50 + Math.cos(angle) * 43).toFixed(1), y = (50 + Math.sin(angle) * 43).toFixed(1);
-    const glyph = i % 4 === 0 ? '✦' : i % 3 === 0 ? '✧' : '·';
-    return `<i style="--x:${x}%;--y:${y}%;--turn:${100 + i * 37}deg;animation-delay:${(i % 4) * 28}ms">${glyph}</i>`;
-  }).join('');
-  board.classList.remove('brilliant-hit'); coach.classList.remove('brilliant-coach');
-  fx.innerHTML = sparkles;
-  void board.offsetWidth;
-  board.classList.add('brilliant-hit'); coach.classList.add('brilliant-coach');
-  clearTimeout(celebrateBrilliant.t);
-  celebrateBrilliant.t = setTimeout(() => { board.classList.remove('brilliant-hit'); coach.classList.remove('brilliant-coach'); fx.innerHTML = ''; }, 1350);
 }
 
 /* The correct (engine's best) move is always shown in green bold italics. bestMv: a move on its own; hiBest: marks the

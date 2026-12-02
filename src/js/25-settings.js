@@ -15,7 +15,6 @@ const SETTINGS_SCHEMA = [
     { k: 'theme', type: 'select', label: 'Theme', opts: [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match my system']] },
     { k: 'accent', type: 'select', label: 'Accent colour', opts: [['brass', 'Brass'], ['green', 'Green'], ['blue', 'Blue'], ['violet', 'Violet'], ['red', 'Red']] },
     { k: 'board', type: 'board', label: 'Board colours' },
-    { k: 'coords', type: 'bool', label: 'Show coordinates' },
     { k: 'highlights', type: 'bool', label: 'Highlight the last move' },
     { k: 'hlIntensity', type: 'range', min: 20, max: 100, step: 5, label: 'Highlight strength', hint: v => v + '%', dep: 'highlights' },
     { k: 'badges', type: 'bool', label: 'Show move-quality badges on the board' },
@@ -33,17 +32,16 @@ const SETTINGS_SCHEMA = [
     { k: 'textSize', type: 'select', label: 'Text size', opts: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
     { k: 'density', type: 'select', label: 'Density', opts: [['comfortable', 'Comfortable'], ['compact', 'Compact']], hint: () => 'Compact tightens rows and padding to show more at once.' },
     { k: 'reduceMotion', type: 'bool', label: 'Reduce motion', hint: () => 'Turns off all transitions and animations (also followed automatically if your system asks for it).' },
-    { k: 'startView', type: 'select', label: 'Open on', opts: [['review', 'Review'], ['collection', 'Library'], ['chesscom', 'Chess.com'], ['puzzles', 'Puzzles']], hint: () => 'The page shown when the app starts. “Review” opens the import window when no game is loaded.' },
+    { k: 'startView', type: 'select', label: 'Open on', opts: [['review', 'Review'], ['collection', 'Library'], ['chesscom', 'Chess.com'], ['puzzles', 'Puzzles'], ['play', 'Play']], hint: () => 'The page shown when the app starts. “Review” opens the import window when no game is loaded.' },
   ] },
-  { id: 'movelist', title: 'Move list & review panel', desc: 'How much the side panel shows, and what each move line says.', kw: 'moves list compact expand collapse explanation details panel focus coach visible', items: [
+  { id: 'movelist', title: 'Move list & review panel', desc: 'What each move line says and where explanations appear.', kw: 'moves list compact expand collapse explanation details panel focus coach visible', items: [
     { k: 'movesStyle', type: 'select', label: 'Move list style', opts: [['list', 'Compact list: one move per line (Nf5 · Blunder · −0.52)'], ['grid', 'Classic: two moves per line']] },
-    { k: 'moveDetails', type: 'select', label: 'Move explanations', opts: [['click', 'Expand when I click a move'], ['current', 'Always expanded under the current move'], ['none', 'Only in the card above the list']], hint: () => 'Clicking an open move again (or Esc) closes it. Enter toggles the current move.' },
-    { k: 'movesFocus', type: 'bool', label: 'Moves tab uses the whole panel', hint: () => 'On the Moves tab the explanation card is folded into the list and the engine lines and scoreboard shrink to one line (click ▸ to open them).' },
+    { k: 'inlineDetails', type: 'bool', label: 'Also unfold the explanation under a move when I click it', hint: () => 'Off: explanations are in the Explanation tab (E switches, double-click a move to open it). On: clicking a move also unfolds it in the list; click again or Esc to fold it.' },
     { k: 'listValue', type: 'select', label: 'Number next to each move', opts: [['change', 'Evaluation change for the mover (−0.52)'], ['eval', 'Evaluation after the move (+1.30)'], ['loss', 'Winning chances lost (−12%)'], ['none', 'Nothing']] },
     { k: 'listLabels', type: 'bool', label: 'Show the classification word (Best, Blunder…)' },
-    { k: 'insights', type: 'bool', label: 'Show insights in the game report', hint: () => 'Time use, conversion of winning positions, phases and more under Report.' },
+    { k: 'insights', type: 'bool', label: 'Show insights', hint: () => 'Time use, conversion of winning positions, phases and more: under the move list and in the Report.' },
   ] },
-  { id: 'sound', title: 'Sound & animation', desc: 'Move sounds and board animation.', kw: 'volume sound animation speed celebrate', items: [
+  { id: 'sound', title: 'Sound & animation', desc: 'Move sounds and board animation.', kw: 'volume sound animation speed', items: [
     { k: 'sound', type: 'bool', label: 'Sound effects', hint: () => (Object.keys(sndEmbedded()).length ? 'Chess.com default sounds (built in).' : 'Chess.com default sounds, loaded from chess.com (needs internet). Run “npm run sounds” and rebuild to build them in for offline use.') },
     { k: 'soundMove', type: 'bool', label: 'Move sound', dep: 'sound' },
     { k: 'soundCapture', type: 'bool', label: 'Capture sound', dep: 'sound' },
@@ -52,7 +50,6 @@ const SETTINGS_SCHEMA = [
     { k: 'animate', type: 'bool', label: 'Animate moves' },
     { k: 'animMs', type: 'range', min: 60, max: 500, step: 20, label: 'Animation speed', hint: v => v + ' ms', dep: 'animate' },
     { k: 'animCapture', type: 'bool', label: 'Animate captured pieces', dep: 'animate' },
-    { k: 'celebrate', type: 'bool', label: 'Celebrate brilliant moves' },
   ] },
   { id: 'training', title: 'Training & puzzles', desc: 'Retry mistakes and the Puzzles page.', kw: 'retry hints puzzles reply next', items: [
     { k: 'retryHints', type: 'bool', label: 'Allow hints in “Retry mistakes”' },
@@ -76,7 +73,7 @@ const SET_PRESETS = {
   balanced: ['Balanced', { depth: 16, deep: true, selective: true, budgetSec: 0 }, 'Depth 16 with deeper checks on key moves'],
   thorough: ['Thorough', { depth: 22, deep: true, selective: false, budgetSec: 0 }, 'Depth 22, no shortcuts: slow but careful'],
 };
-const SET_SHORTCUTS = [['← →', 'Previous / next move'], ['Home / End', 'First / last move'], ['Space', 'Play or pause'], ['F', 'Flip the board'], ['T', 'Show threats'], ['Esc', 'Back to the game (leave a variation or Retry)'], ['Alt + ←', 'Go back to the previous page'], ['H / S / N', 'Puzzles: hint / show solution / next puzzle']];
+const SET_SHORTCUTS = [['← →', 'Previous / next move'], ['Home / End', 'First / last move'], ['Space', 'Play or pause'], ['F', 'Flip the board'], ['T', 'Show threats'], ['A', 'Engine arrows on/off'], ['E', 'Moves / Explanation tab'], ['Esc', 'Back to the game (leave a variation or Retry)'], ['Alt + ←', 'Go back to the previous page'], ['H / S / N', 'Puzzles: hint / show solution / next puzzle'], ['← / H / F / N', 'Play: undo / hint / flip / new game']];
 const SET_EXTRA = [   // sections that are not plain settings; they are listed in the sidebar after the schema groups
   { id: 'keys', title: 'Keyboard shortcuts', desc: 'Everything can be done from the keyboard.', kw: 'keys keyboard hotkeys shortcut' },
   { id: 'data', title: 'Data & storage', desc: 'What is stored on this computer.', kw: 'storage delete clear export games collection reviews' },
@@ -147,9 +144,10 @@ function fillSetExtras() {
     <div class="row"><button class="btn ghost sm" id="setBackup">Download settings</button><label class="btn ghost sm">Restore from file…<input type="file" id="setRestore" accept=".json,application/json" hidden></label><button class="btn ghost sm danger" id="setReset">Reset everything to defaults</button><span id="setBackMsg" class="sm"></span></div>`);
   put('about', `<div class="srow col" style="border:0"><span><b>Version <span id="appVer">${esc(APP_VERSION)}</span></b> <span class="sm mute">${window.desktop ? '(desktop app)' : '(browser)'}</span></span>
     <span class="sm mute">Chess Analyzer runs completely on this computer. Games, reviews and your collection are stored locally (IndexedDB); nothing is uploaded. Chess.com data is fetched from its public API only when you use the Chess.com page. Updating never touches your data: it lives in this app's local storage, not in the program file.</span>
-    <label class="srow tog" style="padding:0;border:0"><span class="sm">Check for updates when the app starts${window.desktop ? ' and install them automatically' : ''}<div class="sm mute">${window.desktop ? 'A newer version is downloaded from GitHub, replaces the old program file and the app reloads (right away at start-up, or when you choose if a game is open). Old downloads are removed.' : 'In the browser the file cannot replace itself: you get a download link instead.'}</div></span><input type="checkbox" id="set_autoUpdate" data-k="autoUpdate" ${SET.autoUpdate ? 'checked' : ''}><i class="sw"></i></label>
+    <label class="srow tog" style="padding:0;border:0"><span class="sm">Check for updates when the app starts<div class="sm mute">When a newer version exists you are asked first; nothing is downloaded without your OK.${SET.skipVersion ? ` Skipped version: ${esc(SET.skipVersion)} <button class="link" id="updUnskip">offer it again</button>` : ''}</div></span><input type="checkbox" id="set_autoUpdate" data-k="autoUpdate" ${SET.autoUpdate ? 'checked' : ''}><i class="sw"></i></label>
+    <div class="srow" style="padding:0;border:0"><label class="sm" for="set_whatsNew">Show what's new at start-up</label><select id="set_whatsNew" data-k="whatsNew">${[['update', 'After an update'], ['always', 'Every time'], ['never', 'Never']].map(([v, l]) => `<option value="${v}"${SET.whatsNew === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     <label class="srow" style="padding:0;border:0"><span class="sm">Update source (GitHub repo or address)</span><input type="text" id="set_updateUrl" value="${esc(SET.updateUrl || '')}" placeholder="${DEFAULT_UPDATE_REPO} (default)" spellcheck="false"></label>
-    <div class="row"><button class="btn sm" id="updCheck">Check for updates</button>${window.desktop ? '<button class="btn ghost sm" id="updFile">Update from file…</button>' : ''}<span id="updMsg" class="sm"></span></div></div>`);
+    <div class="row"><button class="btn sm" id="updCheck">Check for updates</button>${window.desktop ? '<button class="btn ghost sm" id="updFile">Update from file…</button>' : ''}<button class="btn ghost sm" id="updLog">Changelog</button><span id="updMsg" class="sm"></span></div></div>`);
 }
 
 function bindSetControls() {
@@ -185,6 +183,8 @@ function bindSetControls() {
   const snd = $('sndTest'); if (snd) snd.onclick = () => { const was = SET.sound; SET.sound = true; preloadSounds(); playSound('move'); setTimeout(() => playSound('capture'), 260); setTimeout(() => playSound('check'), 520); SET.sound = was; };
   if ($('set_updateUrl')) $('set_updateUrl').onchange = e => { SET.updateUrl = e.target.value.trim(); saveSettings(SET); };
   if ($('updCheck')) $('updCheck').onclick = checkForUpdates;
+  if ($('updLog')) $('updLog').onclick = () => showNews('Changelog', changelogSections(embeddedChangelog()));
+  if ($('updUnskip')) $('updUnskip').onclick = e => { e.preventDefault(); SET.skipVersion = ''; saveSettings(SET); renderSettings(); };
   if ($('updFile')) $('updFile').onclick = async () => { const r = await window.desktop.updateFromFile(); $('updMsg').textContent = r && r.message || ''; };
   if ($('setReset')) $('setReset').onclick = () => { if (!confirm('Reset all settings to their defaults? Your games and collection are kept.')) return; Object.assign(SET, DEFAULT_SETTINGS); saveSettings(SET); applySettings(); renderSettings(); if (S.game) renderAll(false); toast('Settings reset.', 'ok'); };
   if ($('setBackup')) $('setBackup').onclick = () => {
@@ -265,28 +265,83 @@ async function checkForUpdates() {
   } catch (e) { if (tok === checkForUpdates.tok) msg.textContent = 'Could not check: ' + e.message; }
 }
 
-/* Start-up check (SET.autoUpdate). Desktop: download and install the newer page right away; reload at once if nothing
-   is going on, otherwise offer a restart. Browser: show where to download it. Silent when offline or up to date; a
-   version that failed to install is not retried for 12 hours (no update loops). */
+/* ---------- changelog ---------- */
+// sections of CHANGELOG.md: [{ v: '3.2.1', md: '...' }], newest first
+function changelogSections(text) {
+  const out = []; let cur = null;
+  for (const line of String(text || '').split('\n')) {
+    const m = /^##\s+v?(\d+\.\d+(?:\.\d+)?)/.exec(line);
+    if (m) { cur = { v: m[1], md: '' }; out.push(cur); } else if (cur) cur.md += line + '\n';
+  }
+  return out;
+}
+const embeddedChangelog = () => { try { return JSON.parse(document.getElementById('changelog-data').textContent); } catch (e) { return ''; } };
+// tiny Markdown for the changelog: **bold** lines as headings, "- " bullets, `code`, **bold**, *italics*
+function mdLite(md) {
+  const inline = t => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<i>$1</i>');
+  let html = '', inList = false;
+  for (const raw of md.split('\n')) {
+    const line = raw.trimEnd();
+    if (/^\s*-\s+/.test(line)) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${inline(line.replace(/^\s*-\s+/, ''))}</li>`; continue; }
+    if (inList) { html += '</ul>'; inList = false; }
+    if (!line.trim()) continue;
+    html += /^\*\*[^*]+\*\*$/.test(line.trim()) ? `<div class="sect">${inline(line.trim().slice(2, -2))}</div>` : `<p>${inline(line)}</p>`;
+  }
+  return html + (inList ? '</ul>' : '');
+}
+// changelog sections newer than `from` (exclusive) up to `to` (inclusive)
+const changesBetween = (text, from, to) => changelogSections(text).filter(x => (!from || cmpVersion(x.v, from) > 0) && (!to || cmpVersion(x.v, to) <= 0));
+function showNews(title, sections, actions = []) {
+  const d = $('newsDlg'); if (!d) return;
+  $('newsTitle').textContent = title;
+  $('newsBody').innerHTML = sections.length ? sections.map(x => `<h3>Version ${esc(x.v)}</h3>${mdLite(x.md)}`).join('') : '<p class="mute">No notes for this version.</p>';
+  const acts = $('newsActs'); acts.innerHTML = '';
+  for (const a of actions) { const b = document.createElement('button'); b.className = 'btn sm' + (a.ghost ? ' ghost' : ''); b.textContent = a.label; b.onclick = () => { d.close(); a.run(); }; acts.appendChild(b); }
+  acts.hidden = !actions.length;
+  $('newsClose').onclick = () => d.close();
+  if (!d.open) d.showModal();
+}
+// after an update (or always / never, Settings → About): what changed since the version seen last time
+function whatsNewOnStart() {
+  let seen = null; try { seen = localStorage.getItem('ca.seenVersion'); } catch (e) { /* ignore */ }
+  try { localStorage.setItem('ca.seenVersion', APP_VERSION); } catch (e) { /* ignore */ }
+  if (navigator.webdriver && !window.__testWhatsNew) return false;
+  const mode = SET.whatsNew;
+  if (mode === 'never' || (mode === 'update' && seen === APP_VERSION)) return false;
+  const secs = mode === 'always' || !seen || cmpVersion(seen, APP_VERSION) >= 0 ? changesBetween(embeddedChangelog(), null, APP_VERSION).slice(0, 1) : changesBetween(embeddedChangelog(), seen, APP_VERSION);
+  if (!secs.length) return false;
+  showNews(`What's new in Chess Analyzer ${APP_VERSION}`, secs);
+  return true;
+}
+
+/* Start-up check (SET.autoUpdate). A newer release is never installed without asking: a dialog shows what changed
+   (from the repository's CHANGELOG.md) with Download & install / Not now / Skip this version / Stop checking.
+   Silent when offline or up to date. */
 async function autoUpdate() {
   if (!SET.autoUpdate) return null;
   if (navigator.webdriver && !window.__testAutoUpdate) return null;      // automated test runs never reach out to GitHub on their own
   const src = (SET.updateUrl || '').trim() || DEFAULT_UPDATE_REPO;
   let j; try { j = await fetchUpdateInfo(src); } catch (e) { return null; }
-  if (!j || !j.version || cmpVersion(j.version, APP_VERSION) <= 0) return null;
-  let tried = null; try { tried = JSON.parse(localStorage.getItem('ca.updateTried') || 'null'); } catch (e) { tried = null; }
-  if (tried && tried.v === j.version && Date.now() - tried.t < 12 * 3600e3) return null;
-  try { localStorage.setItem('ca.updateTried', JSON.stringify({ v: j.version, t: Date.now() })); } catch (e) { /* ignore */ }
-  const busy = () => !!(S.running || CCV.batch || S.retry || (S.game && S.game.plies.length) || document.querySelector('dialog[open] textarea:not(:placeholder-shown)'));
-  if (window.desktop && j.url && /\.html?(\?|$)/i.test(j.url)) {
-    toast(`Downloading Chess Analyzer ${j.version}…`, 'ok', 4000);
-    const r = await window.desktop.installUpdate(j.url, j.version, { reload: !busy() }).catch(e => ({ ok: false, message: e.message }));
-    if (!r || !r.ok) { toast('Automatic update failed: ' + (r && r.message || 'unknown error') + '. You can try again in Settings → About & updates.', 'err', 8000); return r; }
-    if (busy()) updateBanner(`Chess Analyzer ${j.version} is installed.`, 'Restart now', () => window.desktop.reload());
-    return r;
-  }
-  updateBanner(`Chess Analyzer ${j.version} is available (you have ${APP_VERSION}).`, 'Download', () => window.open(j.url || j.page, '_blank', 'noopener'));
+  if (!j || !j.version || cmpVersion(j.version, APP_VERSION) <= 0 || SET.skipVersion === j.version) return null;
+  let notes = [];
+  const repo = githubRepo(src);
+  if (repo) { try { const r = await fetch(`https://raw.githubusercontent.com/${repo}/main/CHANGELOG.md`, { cache: 'no-store' }); if (r.ok) notes = changesBetween(await r.text(), APP_VERSION, j.version); } catch (e) { /* notes are optional */ } }
+  const desktop = !!(window.desktop && j.url && /\.html?(\?|$)/i.test(j.url));
+  showNews(`Update available: ${j.version} (you have ${APP_VERSION})`, notes, [
+    { label: desktop ? 'Download and install' : 'Download', run: () => installUpdateNow(j, desktop) },
+    { label: 'Not now', ghost: true, run: () => {} },
+    { label: 'Skip this version', ghost: true, run: () => { SET.skipVersion = j.version; saveSettings(SET); toast(`Version ${j.version} will not be offered again.`); } },
+    { label: 'Stop checking for updates', ghost: true, run: () => { SET.autoUpdate = false; saveSettings(SET); toast('Update checks at start-up are off. Turn them on again in Settings → About & updates.'); } },
+  ]);
   return j;
+}
+async function installUpdateNow(j, desktop) {
+  if (!desktop) { window.open(j.url || j.page, '_blank', 'noopener'); return; }
+  const busy = !!(S.running || CCV.batch);
+  toast(`Downloading Chess Analyzer ${j.version}…`, 'ok', 4000);
+  const r = await window.desktop.installUpdate(j.url, j.version, { reload: !busy }).catch(e => ({ ok: false, message: e.message }));
+  if (!r || !r.ok) { toast('Update failed: ' + (r && r.message || 'unknown error'), 'err', 8000); return; }
+  if (busy) updateBanner(`Chess Analyzer ${j.version} is installed.`, 'Restart now', () => window.desktop.reload());
 }
 function updateBanner(text, action, run) {
   let b = $('updBanner');

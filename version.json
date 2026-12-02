@@ -1,5 +1,5 @@
 {
-  "version": "3.2.1",
+  "version": "3.3.0",
   "url": "https://github.com/kaloa017/chess-analyzer/releases/latest/download/chess-analyzer.html",
-  "notes": "Fixes typing in search boxes in the desktop app; compact move list, stricter brilliant moves, auto-updates, batch analysis, insights"
+  "notes": "Play page (live move labels, position editor, bot levels 1-10), Explanation tab, update prompt, flags, outside coordinates"
 }

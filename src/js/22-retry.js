@@ -15,6 +15,7 @@ function startRetry(at = null) {
   if (!list.length) { toast('There are no mistakes or blunders to retry in this game.'); return; }
   if (S.timer) $('bPlay').click();
   S.retry = { list, k: at != null ? list.indexOf(at) : 0, flip0: S.flip, solved: 0, results: [] };
+  if (S.tab !== 'explain') { if (S.tabBack == null) S.tabBack = S.tab; S.tab = 'explain'; renderAll.howDone = false; }
   document.body.classList.add('retrying');
   retryLoad();
 }
@@ -27,7 +28,7 @@ function retryLoad() {
 }
 function stopRetry() {
   if (!S.retry) return;
-  S.flip = S.retry.flip0; S.retry = null; S.v = null;
+  S.flip = S.retry.flip0; S.retry = null; S.v = null; tabBack();
   document.body.classList.remove('retrying');
   renderAll();
 }

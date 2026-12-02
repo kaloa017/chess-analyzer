@@ -9,7 +9,7 @@ function goto(i, o = {}) {
   if (!S.game) return;
   const n = Math.max(0, Math.min(S.game.plies.length, i)), fwd = n === S.idx + 1 && !inVar();
   S.v = null; S.sel = null;
-  const was = S.idx; S.idx = n;
+  S.idx = n;
   let anim = null;
   if (fwd && !o.noAnim) { const p = S.game.plies[n - 1]; anim = { from: p.from, to: p.to, flag: p.flag, capPiece: p.cap }; }
   if (fwd) {
@@ -18,7 +18,6 @@ function goto(i, o = {}) {
     if (n === S.game.plies.length && /^(1-0|0-1|1\/2-1\/2)$/.test(S.game.result || '')) setTimeout(() => playSound('end'), 180);
   }
   renderAll(anim);
-  if (n !== was && fwd && curMove() && curMove().cls === 'brilliant' && !S.retry) celebrateBrilliant();
 }
 function step(d) {
   if (S.retry) return;
@@ -29,7 +28,7 @@ function step(d) {
   }
   goto(S.idx + d);
 }
-function backToGame() { if (!S.v) return; const b = S.v.base; S.v = null; S.idx = b; renderAll(); }
+function backToGame() { if (!S.v) return; const b = S.v.base; S.v = null; S.idx = b; tabBack(); renderAll(); }
 function startVar(label) { if (!S.v) S.v = { base: S.idx, at: 0, moves: [], label }; S.v.moves.length = S.v.at; if (label) S.v.label = label; }
 
 /* ---------- moves made on the board ---------- */
@@ -42,6 +41,7 @@ async function onBoardMove(uci, o = {}) {
   if (S.v && S.v.moves[S.v.at] && S.v.moves[S.v.at].uci === uci) { const mv = S.v.moves[S.v.at++]; moveSound(mv.san); renderAll(anim); return; }
   const hist = curHist(), prevRec = inVar() ? (S.v.moves[S.v.at - 1].evalr ? { ...S.v.moves[S.v.at - 1], ...S.v.moves[S.v.at - 1].evalr.rec } : null) : (S.idx ? plyRec(S.idx - 1) : null);
   startVar(inVar() && !S.v.moves.slice(0, S.v.at).some(x => x.user) ? S.v.label + ' + your moves' : (S.v && S.v.label) || 'Your moves');
+  if (S.tab !== 'explain') { if (S.tabBack == null) S.tabBack = S.tab; S.tab = 'explain'; renderAll.howDone = false; }   // the verdict on your move is shown there
   const mv = sanLine(fen, [uci], 1)[0];
   Object.assign(mv, { user: true, pending: true });
   S.v.moves.push(mv); S.v.at++;
@@ -149,6 +149,8 @@ function scheduleThreats() {
 function toggleThreats(on = !S.threats) {
   S.threats = on; SET.threats = on; saveSettings(SET);
   $('tThreats').checked = on;
+  if (on && S.game && S.game.plies.length && S.tab !== 'explain') { S.tabBack = S.tab; S.tab = 'explain'; renderAll.howDone = false; }
+  if (!on) tabBack();
   if (!on) { S.threatRes = null; if (threatSig) { threatSig.stop = true; if (ENGINE && ENGINE.cancel) ENGINE.cancel(threatSig); } }
   renderAll();
 }
@@ -167,8 +169,6 @@ function threatHtml() {
 /* ---------- coach card + move details ----------
    The explanation of a move is built by moveDetail(); the coach card shows it for the current move, and the compact
    move list can show the same details inline under any move (click to expand). */
-// is the coach card replaced by the inline details of the move list?
-const coachInList = () => !!(SET.movesFocus && S.tab === 'moves' && SET.moveDetails !== 'none' && SET.movesStyle === 'list' && S.game && S.game.plies.length && !S.retry && !inVar() && !S.threats);   // the threat view needs the card
 function moveDetail(idx, withThreats) {
   const pl = S.game.plies[idx - 1], mv = S.res ? S.res.moves[idx - 1] : null;
   if (!pl) return null;
@@ -193,10 +193,10 @@ function playBestAt(idx) {
   moveSound(seq[0].san);
   renderAll({ from: seq[0].from, to: seq[0].to, flag: seq[0].flag, capPiece: seq[0].cap });
 }
+/* The explanation lives in its own tab ("Explanation"); the card element only exists while that tab is shown. */
 function renderCoach() {
   const c = $('coach');
-  c.hidden = coachInList();
-  if (c.hidden) return;
+  if (!c) return;
   if (!S.game || !S.game.plies.length) { c.innerHTML = '<div class="cbody"><div class="ctitle">Welcome</div><p>Import a game to start: paste a PGN, upload a file, or pick a game from your Chess.com archive. Then step through the moves with the arrow keys, or play your own moves on the board.</p></div>'; return; }
   if (S.retry) { renderRetryCoach(c); return; }
   if (inVar()) { renderVarCoach(c); return; }
@@ -209,24 +209,27 @@ function renderCoach() {
     return;
   }
   const d = moveDetail(S.idx, true);
-  const collapsed = setHas('collapsed', 'coach');
-  c.classList.toggle('collapsed', collapsed);
-  c.innerHTML = `<div class="big" style="background:${d.color}">${d.sym}</div><div class="cbody">${d.html}</div><button class="colbtn" data-col="coach" title="${collapsed ? 'Show the explanation' : 'Show only the verdict'}" aria-expanded="${!collapsed}">${collapsed ? '▸' : '▾'}</button>`;
-  bindDetail(c); bindCollapse(c);
+  c.innerHTML = `<div class="big" style="background:${d.color}">${d.sym}</div><div class="cbody">${d.html}</div>`;
+  bindDetail(c);
 }
+/* Switch tabs. Retry, your own moves on the board and the threat view need the Explanation tab: they switch to it
+   (auto) and the previous tab comes back when they end. */
+function showTab(t, auto = false) {
+  if (auto) { if (S.tab !== t && S.tabBack == null) S.tabBack = S.tab; } else S.tabBack = null;
+  S.tab = t; renderAll.howDone = false;
+  if (S.game && S.game.plies.length) renderAll(false); else renderPanel();
+  fitSoon();
+}
+function tabBack() { if (S.tabBack != null) { const t = S.tabBack; S.tabBack = null; S.tab = t; renderAll.howDone = false; } }
 // small helpers for csv list settings (collapsed blocks, closed report sections)
 const setHas = (k, v) => String(SET[k] || '').split(',').includes(v);
 function setToggle(k, v) { const a = String(SET[k] || '').split(',').filter(Boolean), i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); SET[k] = a.join(','); saveSettings(SET); }
-/* Collapsible blocks. While the move list uses the whole panel (focus), the engine lines and the scoreboard start
-   collapsed; elsewhere they start open. Each mode remembers its own choice ("lines+" = opened in focus mode). */
-const colKey = b => (coachInList() ? b + '+' : b);
-const isCollapsed = b => (coachInList() ? !setHas('collapsed', b + '+') : setHas('collapsed', b));
+/* Collapsible blocks above the tabs (engine lines, scoreboard): the same on every tab, so nothing jumps around. */
+const colKey = b => b;
+const isCollapsed = b => setHas('collapsed', b);
 const linesCompact = () => isCollapsed('lines');
 function bindColKeys(host) {
   host.querySelectorAll('[data-colk]').forEach(b => b.onclick = e => { e.stopPropagation(); setToggle('collapsed', b.dataset.colk); renderAll.howDone = false; renderAll(false); fitSoon(); });
-}
-function bindCollapse(host) {
-  host.querySelectorAll('[data-col]').forEach(b => b.onclick = e => { e.stopPropagation(); setToggle('collapsed', b.dataset.col); renderAll.howDone = false; renderAll(false); fitSoon(); });
 }
 function renderVarCoach(c) {
   const m = S.v.moves[S.v.at - 1], back = '<button class="btn ghost sm" id="vBack" title="Return to the game (Esc)">↩ Back to game</button>';
@@ -406,11 +409,11 @@ function moveRow(j) {
   const ic = m ? icon(m.cls) : '<span class="ico pend" title="Not analysed yet"></span>', val = listValue(j);
   const tm = SET.moveTimes && pl.t != null ? `<span class="tm" title="Time spent · clock left ${fmtClock(pl.clk)}">${fmtMoveTime(pl.t)}</span>` : '';
   const lab = SET.listLabels && k ? `<span class="cl"${GLYPH[m.cls] ? ` style="color:${k.color}"` : ''}>${k.label}</span>` : '<span class="cl"></span>';
-  const exp = SET.moveDetails !== 'none' ? `<span class="chev" aria-hidden="true">▸</span>` : '';
+  const exp = SET.inlineDetails ? `<span class="chev" aria-hidden="true">▸</span>` : '';
   return `<button class="mr${S.idx === j + 1 && !inVar() ? ' cur' : ''}${pl.color === 'b' ? ' bl' : ''}" data-i="${j + 1}" aria-expanded="false"><span class="no">${pl.color === 'w' || j === 0 ? moveNum(pl.ply, pl.color) : ''}</span>${ic}<span class="san"${notable && GLYPH[m.cls] ? ` style="color:${k.color}"` : ''}>${esc(pl.san)}${m && GLYPH[m.cls] ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${lab}<span class="val ${val.c}">${esc(val.t)}</span>${tm}${exp}</button>`;
 }
 // which row's details are open: 'current' follows the shown move; 'click' keeps the clicked move open while stepping
-const openRow = () => (SET.moveDetails === 'none' || inVar() ? null : SET.moveDetails === 'current' ? (S.idx || null) : S.openRow != null ? S.idx || null : null);
+const openRow = () => (!SET.inlineDetails || inVar() ? null : S.openRow != null ? S.idx || null : null);
 function placeDetail(box) {
   const want = openRow(), old = box.querySelector('.mdetail');
   if (old && +old.dataset.i === want && old.dataset.sig === detailSig(want)) return;
@@ -427,19 +430,21 @@ function placeDetail(box) {
 const detailSig = i => (i && S.res && S.res.moves[i - 1] ? S.res.moves[i - 1].cls + (S.res.partial ? 'p' : 'f') + (S.threats && S.threatRes && S.threatRes.fen === curFen() ? (S.threatRes.pending ? 't…' : 't') : '') : '-');
 function renderMoves() {
   if (SET.movesStyle !== 'list') return renderMovesGrid();
-  const key = ['L', S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes, SET.listValue, SET.listLabels, SET.moveDetails].join('|');
+  const key = ['L', S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes, SET.listValue, SET.listLabels, SET.inlineDetails, SET.insights].join('|');
   let box = $('panel').firstElementChild;
   if (!(box && box.classList.contains('mlistc') && renderMoves.key === key)) {
     renderMoves.key = key;
     const pl = S.game.plies;
-    $('panel').innerHTML = `<div class="mlistc">${pl.map((_, j) => moveRow(j)).join('')}</div>`;
+    const ins = S.res && !S.res.partial && SET.insights ? `<div class="minsights"><div class="sect">Insights</div>${insightsHtml()}</div>` : '';
+    $('panel').innerHTML = `<div class="mlistc">${pl.map((_, j) => moveRow(j)).join('')}</div>${ins}`;
     box = $('panel').firstElementChild;
     box.onclick = e => {
       const r = e.target.closest('.mr'); if (!r || !box.contains(r)) return;
       const i = +r.dataset.i;
-      if (SET.moveDetails === 'click') S.openRow = S.idx === i && S.openRow != null ? null : i;   // a second click on the open move closes it
+      if (SET.inlineDetails) S.openRow = S.idx === i && S.openRow != null ? null : i;   // a second click on the open move closes it
       if (S.idx !== i || inVar()) goto(i); else placeDetail(box);
     };
+    box.ondblclick = e => { const r = e.target.closest('.mr'); if (r) showTab('explain'); };   // double-click: read the explanation
   } else {
     const old = box.querySelector('.mr.cur'); if (old) old.classList.remove('cur');
     const now = inVar() ? null : box.querySelector(`.mr[data-i="${S.idx}"]`); if (now) now.classList.add('cur');
@@ -491,10 +496,14 @@ function renderHow() {
   <p><b>Your data</b> stays in this browser (IndexedDB). Nothing is uploaded; share links contain only the moves and public game tags.</p>
   <p><b>Licenses.</b> Stockfish GPL-3.0 (<a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noreferrer">engine source</a>) · Chart.js MIT · opening names from the Lichess chess-openings database (CC0) · Chess.com Neo pieces.</p></div>`;
 }
+function renderExplainTab() {
+  if (!$('coach')) $('panel').innerHTML = '<div id="coach" class="coachtab"></div>';
+  renderCoach();
+}
 function renderPanel() {
   document.querySelectorAll('#rtabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === S.tab); b.setAttribute('aria-selected', b.dataset.tab === S.tab); });
   if (!S.game || !S.game.plies.length) { if (S.tab !== 'how') { $('panel').innerHTML = '<div class="empty">No game loaded.</div>'; return; } }
-  ({ review: renderReview, moves: renderMoves, how: renderHow })[S.tab]();
+  ({ review: renderReview, moves: renderMoves, explain: renderExplainTab, how: renderHow })[S.tab]();
 }
 function renderTools() {
   const has = !!(S.game && S.game.plies.length), done = !!(S.res && !S.res.partial);
@@ -512,8 +521,7 @@ function renderAll(anim = null) {
     return;
   }
   scheduleLines(); scheduleThreats();
-  $('right').classList.toggle('focus', coachInList());
-  renderBoard(anim); renderVarBar(); renderCoach(); renderLinesCard(); renderTools(); renderGameHead(); renderScoreboard(); drawGraph();
+  renderBoard(anim); renderVarBar(); renderLinesCard(); renderTools(); renderGameHead(); renderScoreboard(); drawGraph();
   if (S.tab !== 'how' || !renderAll.howDone) { renderPanel(); renderAll.howDone = S.tab === 'how'; }
 }
 
@@ -528,7 +536,7 @@ function bindReviewUi() {
     $('bPlay').textContent = '⏸';
     S.timer = setInterval(() => { if (S.v ? S.v.at >= S.v.moves.length : S.idx >= S.game.plies.length) { clearInterval(S.timer); S.timer = null; $('bPlay').textContent = '▶'; } else step(1); }, 900);
   };
-  document.querySelectorAll('#rtabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderAll.howDone = false; if (S.game && S.game.plies.length) renderAll(false); else renderPanel(); fitSoon(); });
+  document.querySelectorAll('#rtabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   $('tThreats').onchange = e => toggleThreats(e.target.checked);
   document.addEventListener('keydown', e => {
     if (S.view !== 'review' || e.altKey || e.target.matches('input,textarea,select') || document.querySelector('dialog[open]')) return;
@@ -537,7 +545,9 @@ function bindReviewUi() {
     else if (e.key === 'f' || e.key === 'F') { S.flip = !S.flip; renderAll(); }
     else if (e.key === 't' || e.key === 'T') { if (S.game) toggleThreats(); }
     else if (e.key === 'Escape') { if (S.retry) stopRetry(); else if (S.v) backToGame(); else if (S.openRow != null) { S.openRow = null; renderPanel(); } }
-    else if (e.key === 'Enter' && S.tab === 'moves' && SET.moveDetails === 'click' && S.idx) { S.openRow = S.openRow != null ? null : S.idx; renderPanel(); }
+    else if (e.key === 'Enter' && S.tab === 'moves' && SET.inlineDetails && S.idx) { S.openRow = S.openRow != null ? null : S.idx; renderPanel(); }
+    else if (e.key === 'e' || e.key === 'E') { if (S.game && S.game.plies.length) showTab(S.tab === 'explain' ? 'moves' : 'explain'); }
+    else if (e.key === 'a' || e.key === 'A') { S.altArrows = !S.altArrows; renderLinesCard(); renderArrows(); toast(S.altArrows ? 'Engine arrows on (A)' : 'Engine arrows off (A)', '', 1200); }
     else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); }
     else return;
   });

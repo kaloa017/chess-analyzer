@@ -18,9 +18,9 @@ const analysisCfg = () => ({ depth: SET.depth, selective: SET.selective, deep: S
    NAV.back is a stack of "where was I" descriptors. Every move to another page or game pushes the place being left;
    Back (button, Alt+←, mouse back button) pops it and restores it: the same view, Library tab, Chess.com profile or game
    (at the move that was shown). Restoring never pushes. */
-const VIEWS = ['review', 'collection', 'chesscom', 'puzzles', 'calibration', 'settings'];
+const VIEWS = ['review', 'collection', 'chesscom', 'puzzles', 'play', 'calibration', 'settings'];
 const NAV = { back: [], restoring: false };
-const VIEW_NAMES = { review: 'Review', collection: 'Library', chesscom: 'Chess.com', puzzles: 'Puzzles', calibration: 'Accuracy lab', settings: 'Settings' };
+const VIEW_NAMES = { review: 'Review', collection: 'Library', chesscom: 'Chess.com', puzzles: 'Puzzles', play: 'Play', calibration: 'Accuracy lab', settings: 'Settings' };
 function navHere() {
   const v = S.view, y = Math.round(window.scrollY || 0);
   if (v === 'review') return S.game && S.game.plies.length ? { k: 'game', pgn: S.pgn, ply: S.v ? S.v.base : S.idx, flip: S.flip, y } : { k: 'view', v, y: 0 };
@@ -71,6 +71,7 @@ function showView(v) {
   if (v !== S.view) navPush();
   if (S.retry && v !== 'review') stopRetry();
   if (S.view === 'puzzles' && v !== 'puzzles') puzzlePause();
+  if (S.view === 'play' && v !== 'play') playPause();
   S.view = v;
   for (const x of VIEWS) { $('view-' + x).hidden = x !== v; const b = document.querySelector(`#nav [data-view="${x}"]`); if (b) { b.classList.toggle('on', x === v); b.setAttribute('aria-current', x === v ? 'page' : 'false'); } }
   if (v === 'collection') loadCollection();
@@ -78,6 +79,7 @@ function showView(v) {
   else if (v === 'settings') renderSettings();
   else if (v === 'calibration') renderCalibration();
   else if (v === 'puzzles') renderPuzzles();
+  else if (v === 'play') renderPlay();
   else if (S.game) renderAll(false);
   fitSoon();
 }
@@ -360,7 +362,8 @@ async function init() {
   document.documentElement.dataset.ready = '1';      // start-up finished (the e2e tests wait for this)
   getEngine().catch(() => {});
   setTimeout(() => upgradeSavedReviews().catch(() => {}), 2500);
-  setTimeout(() => autoUpdate().catch(() => {}), 1500);
+  const news = whatsNewOnStart();
+  setTimeout(() => { if (!$('newsDlg').open) autoUpdate().catch(() => {}); }, news ? 4000 : 1500);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser not to evict saved games
 }
 document.addEventListener('DOMContentLoaded', init);

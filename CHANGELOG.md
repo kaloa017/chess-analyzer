@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.3.0
+**New: Play page**
+- **Free play** on a board where every move is checked by Stockfish and labelled like in a review (Book, Best, Inaccuracy, Blunder…), with a short explanation, the best move, a hint (H) and undo (←).
+- **Edit position**: place or remove any piece, choose who moves, start from the normal position, an empty board or a FEN; impossible positions are refused with a reason.
+- **Play the bot**: Stockfish on this computer at **10 levels** (≈ 400 to 3000+), as White, Black or random; optionally the bot's moves are labelled too. *Analyse game* opens the finished game in the review.
+- **Statistics**: per session (counts per label and an accuracy estimate for each side) and all time, including your results against every bot level.
+
+**Review**
+- The move explanation has its **own tab** (*Explanation*); the panel above the tabs no longer changes size when you switch, so nothing jumps around. **E** switches between Moves and Explanation, double-clicking a move opens its explanation. Retry, your own moves on the board and the threat view switch to it automatically and switch back afterwards.
+- **Insights** are shown under the move list too.
+- **A** turns the engine arrows on and off.
+- Board **coordinates are outside the board** and always visible (also on Puzzles and Play).
+- The ring that marks a capture square is centred inside the square (it used to spill over and get cut off).
+- The brilliant-move celebration (sparkles) is gone.
+- Unfolding explanations inside the move list is now optional (off by default).
+
+**Updates**
+- An update is **never downloaded without asking**: at start-up a dialog shows what changed and offers *Download and install*, *Not now*, *Skip this version* and *Stop checking for updates*.
+- **What's new** is shown at start-up after an update (or every time / never, Settings → About & updates), and the full changelog is one click away there.
+
+**Chess.com**
+- Profiles show the player's **country flag** next to the name, with the country name on hover.
+
 ## 3.2.1
 - Desktop app: text fields (Chess.com search, settings search, Library filters…) could stop accepting typing after a confirmation popup or after the app reloaded itself during an update. The popups are now native dialogs and the window gives the keyboard back to the page after reloads, dialogs and clicks into a text field.
 - Releases are now published automatically when the version changes (GitHub Actions on Node 22).

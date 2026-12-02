@@ -45,7 +45,7 @@ function renderPuzzles() {
   const host = $('puzBody'), st = pzStats();
   if (!PZ.built) {
     host.innerHTML = `<div class="puzlay">
-      <div class="puzleft"><div class="puzwho" id="puzTop"></div><canvas id="puzBoard" width="800" height="800" aria-label="Puzzle board"></canvas><div class="puzwho" id="puzBot"></div></div>
+      <div class="puzleft"><div class="puzwho" id="puzTop"></div><div class="cvframe"><div class="rk" id="puzBoardRk"></div><canvas id="puzBoard" width="800" height="800" aria-label="Puzzle board"></canvas><div class="fl" id="puzBoardFl"></div></div><div class="puzwho" id="puzBot"></div></div>
       <div class="puzright">
         <div class="panel"><div class="body" id="puzCtl"></div></div>
         <div class="panel"><div class="body" id="puzCard"></div></div>
@@ -345,17 +345,7 @@ function pzDraw() {
     if (PZ.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.46, 0, 7); ctx.arc(x + q / 2, y + q / 2, q * 0.36, 0, 7, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, 7);
     ctx.fill();
   }
-  // coordinates inside the board
-  ctx.font = `600 ${Math.round(q * 0.17)}px system-ui, sans-serif`;
-  const [l, d] = BOARD_THEMES[SET.board] || BOARD_THEMES.green;
-  for (let i = 0; i < 8; i++) {
-    ctx.fillStyle = (i + (PZ.flip ? 0 : 7)) % 2 ? d : l;
-    ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillText(String(8 - (PZ.flip ? 7 - i : i)), i === 0 ? 4 : -50, q * i + 3);
-  }
-  for (let i = 0; i < 8; i++) {
-    const f = PZ.flip ? 7 - i : i; ctx.fillStyle = (i + (PZ.flip ? 7 : 0)) % 2 ? l : d;
-    ctx.textBaseline = 'bottom'; ctx.textAlign = 'right'; ctx.fillText(FILES[f], q * (i + 1) - 4, cv.height - 3);
-  }
+  cvCoords('puzBoard', PZ.flip);
   const top = $('puzTop'), bot = $('puzBot');
   if (top && bot) {
     const p = PZ.cur, c = p ? p.color : 'w';

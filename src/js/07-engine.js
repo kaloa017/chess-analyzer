@@ -60,7 +60,7 @@ class WorkerTransport {
 class UciEngine {
   constructor(transport, meta = ENGINES.stockfish) {
     Object.assign(this, { t: transport, id: meta.id, name: meta.name, reliable: meta.reliable !== false });
-    this.queue = []; this.cur = null; this.seq = 0; this.listener = null; this._mpv = 0; this._dead = null;
+    this.queue = []; this.cur = null; this.seq = 0; this.listener = null; this._mpv = 0; this._dead = null; this._opt = {};
     transport.onLine = line => this.listener && this.listener(line);
     transport.onDead = err => { this._dead = err; if (this.listener) this.listener('__dead__'); };
   }
@@ -135,6 +135,22 @@ class UciEngine {
       this.t.send(`go depth ${depth} movetime ${cap}`);
     }), o);
   }
+  /* Choose a move to PLAY (the bot on the Play page), optionally at reduced strength:
+     o = { elo (1320–3190, UCI_LimitStrength) | skill (0–20), depth, movetime, moves }. Resolves the UCI move. */
+  play(fen, o = {}) {
+    return this._run(() => new Promise((resolve, reject) => {
+      if (this._dead) return reject(this._dead);
+      const opts = o.elo ? [['UCI_LimitStrength', 'true'], ['UCI_Elo', Math.max(1320, Math.min(3190, Math.round(o.elo)))], ['Skill Level', 20]] : [['UCI_LimitStrength', 'false'], ['Skill Level', o.skill == null ? 20 : o.skill]];
+      for (const [k, v] of opts) if (this._opt[k] !== String(v)) { this.t.send(`setoption name ${k} value ${v}`); this._opt[k] = String(v); }
+      if (this._mpv !== 1) { this.t.send('setoption name MultiPV value 1'); this._mpv = 1; }
+      this.listener = txt => {
+        if (txt === '__dead__') { this.listener = null; return reject(this._dead); }
+        if (txt.startsWith('bestmove')) { this.listener = null; const m = txt.split(/\s+/)[1]; resolve(m && m !== '(none)' ? m : null); }
+      };
+      this.t.send('position fen ' + fen + (o.moves && o.moves.length ? ' moves ' + o.moves.join(' ') : ''));
+      this.t.send(o.depth ? `go depth ${o.depth} movetime ${o.movetime || 3000}` : `go movetime ${o.movetime || 500}`);
+    }), o);
+  }
   destroy() { if (this.t.destroy) this.t.destroy(); }
 }
 class StockfishEngine extends UciEngine {
@@ -193,6 +209,7 @@ class MiniEngine {
     }
     return best;
   }
+  async play(fen, o = {}) { const r = await this.analyse(fen, o.depth || 8, { multipv: 1, moves: o.moves }); return r.lines[0] ? r.lines[0].pv[0] : null; }
   analyse(fen, depth, o = {}) {
     const run = async () => {
       if (o.signal && o.signal.stop) throw abortError();

@@ -8,7 +8,7 @@ Paste a game, get move-by-move coaching, accuracy, a game rating, puzzles from y
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Engine](https://img.shields.io/badge/engine-Stockfish%2019%20Lite%20(WASM)-green)
 ![Offline](https://img.shields.io/badge/works-100%25%20offline-brightgreen)
-![Tests](https://img.shields.io/badge/tests-49%20unit%20%2B%2030%20browser-success)
+![Tests](https://img.shields.io/badge/tests-49%20unit%20%2B%2031%20browser-success)
 
 <img src="docs/screenshots/review.png" alt="Game review: board, coach explanation, engine lines and move list" width="900">
 
@@ -26,7 +26,7 @@ Game-review tools are great, but they live on someone else's server, hide the go
 - **Stockfish 19 Lite (WebAssembly)**, bundled in the file; two-pass analysis (a quick pass shows labels in seconds, the deep pass refines them).
 - **Move labels** in the style of Chess.com's *Classification V2*: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder, with plain-English explanations ("*c6 protects the pawn on b7, which was under attack*") and the **correct move highlighted in green bold italics**.
 - **Accuracy** per player with a **CAPS2-style model fitted against real Chess.com accuracies** (cross-validated, see [`calibration/REPORT.md`](calibration/REPORT.md)), plus a **Game Rating** estimate.
-- A **compact move list** — one move per line (*Nf5 · Blunder · −0.52*); click a move to unfold its explanation right there. On the Moves tab the list takes the whole panel; the engine lines, scoreboard, explanation card and report sections all fold open/closed, and every part of it is configurable.
+- A **compact move list** — one move per line (*Nf5 · Blunder · −0.52*) — with the explanation of the current move in its own tab (<kbd>E</kbd>), insights underneath, and foldable engine lines, scoreboard and report sections.
 - **Insights** for each game (unconverted wins, turning point, time trouble, quick errors, strongest/weakest phase…) and across your games.
 - Live engine lines (top 3), threat arrows, evaluation bar and graph, keyboard-driven navigation, flip board, drag-and-drop to try your own moves, **"Retry mistakes"** mode.
 - **Time spent per move** (from the clock tags in the PGN) next to every move.
@@ -37,6 +37,10 @@ Game-review tools are great, but they live on someone else's server, hide the go
 - **Batch analysis** of hundreds of games, picked by number and period (from/to dates, older months are downloaded automatically), with an estimate before you start and the **time left** while it runs; it learns how fast your computer is.
 - **Chess.com profile page** (public API): ratings graph, your **puzzle rating** (card + line in the rating graph), recent games to open and analyse, **last online in your own timezone**, and a **Fun statistics** panel (streaks, favourite hours and weekdays, time at the board, upsets, peaks, finishes…).
 - A **Back button** (also <kbd>Alt</kbd>+<kbd>←</kbd> and the mouse back button) that returns to exactly where you were, including the game, move and scroll position.
+
+### Play
+- **Free play** where every move is labelled live by Stockfish (Best, Inaccuracy, Blunder…), a **position editor** (any position, or a FEN), hints and undo.
+- **Play the bot** at 10 levels (≈ 400 to 3000+), running locally; statistics per session, all time and per bot level.
 
 ### Puzzles
 - Three sources: **randomly generated**, **from your own games**, or **from any analysed game**. Difficulty **1-10**, an Elo-style puzzle rating, hints, streaks and statistics.
@@ -73,7 +77,7 @@ npm run build          # writes chess-analyzer.html
 ```
 
 ## Updating
-The app **checks GitHub for a newer release every time it starts** (Settings → About & updates; on by default, source `kaloa017/chess-analyzer`). The desktop app downloads the new `chess-analyzer.html`, swaps it in, deletes the old download and reloads — straight away at start-up, or with a *Restart now* button if you are in the middle of something. The browser version shows a download link instead (a web page cannot replace its own file). You can also press *Check for updates* or use *Update from file…*. Updating never touches your games, reviews, collection, puzzles or settings: they are stored in the browser/app storage, not in the program file.
+The app **checks GitHub for a newer release every time it starts** (Settings → About & updates; on by default, source `kaloa017/chess-analyzer`) and **asks first**: a dialog shows what changed, with *Download and install*, *Not now*, *Skip this version* and *Stop checking*. The desktop app then downloads the new `chess-analyzer.html`, swaps it in, deletes the old download and reloads. After an update, *What's new* is shown once. The browser version shows a download link instead (a web page cannot replace its own file). You can also press *Check for updates* or use *Update from file…*. Updating never touches your games, reviews, collection, puzzles or settings: they are stored in the browser/app storage, not in the program file.
 
 ## Build, test, package
 

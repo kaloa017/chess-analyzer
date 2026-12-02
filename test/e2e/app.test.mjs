@@ -27,16 +27,20 @@ test('import → progressive analysis → finished review without console errors
   assert.equal(r.run, true, 'progress bar hidden after finishing');
   await page.click('#rtabs [data-tab="moves"]');
   assert.equal(await page.locator('#panel .mr').count(), r.plies);
-  // compact list: the coach card is folded into the list; clicking a move opens its explanation, clicking again closes it
-  assert.equal(await page.locator('#coach').isHidden(), true);
+  // compact list: explanations live in their own tab; double-click a move or press E to read it
+  assert.equal(await page.locator('#coach').count(), 0);
   await page.click('#panel .mr[data-i="3"]');
   assert.equal(await page.evaluate(() => S.idx), 3);
-  assert.equal(await page.locator('.mdetail[data-i="3"]').count(), 1);
-  assert.match(await page.locator('.mdetail').innerText(), /—/);
-  await page.keyboard.press('ArrowRight');
-  assert.equal(await page.locator('.mdetail[data-i="4"]').count(), 1, 'the open details follow the arrow keys');
-  await page.click('#panel .mr[data-i="4"]');
-  assert.equal(await page.locator('.mdetail').count(), 0);
+  assert.equal(await page.locator('.mdetail').count(), 0, 'no inline details by default');
+  await page.keyboard.press('e');
+  assert.equal(await page.evaluate(() => S.tab), 'explain');
+  assert.match(await page.locator('#coach').innerText(), /—/);
+  await page.keyboard.press('e');
+  assert.equal(await page.evaluate(() => S.tab), 'moves');
+  await page.dblclick('#panel .mr[data-i="4"]');
+  assert.equal(await page.evaluate(() => S.tab), 'explain');
+  await page.click('#rtabs [data-tab="moves"]');
+  assert.ok(await page.locator('.minsights .insight').count() >= 1, 'insights under the move list');
   await page.click('#rtabs [data-tab="review"]');
   await page.click('.kmom >> nth=0');
   assert.ok(await page.evaluate(() => S.idx > 0));
@@ -593,13 +597,15 @@ test('moves list shows the time spent per move (from %clk), and the setting hide
     const times = await p.locator('.mr .tm').allInnerTexts();
     assert.deepEqual(times, ['3.0s', '7.0s', '11s', '27s']);
     await p.click('.mr[data-i="4"]');
-    assert.match(await p.locator('.mdetail').innerText(), /⏱ 27s/);
+    await p.click('#rtabs [data-tab="explain"]');
+    assert.match(await p.locator('#coach').innerText(), /⏱ 27s/);
+    await p.click('#rtabs [data-tab="moves"]');
     await p.evaluate(() => { SET.moveTimes = false; renderAll(false); });
     assert.equal(await p.locator('.mr .tm').count(), 0);
     // classic two-column list still available
     await p.evaluate(() => { SET.movesStyle = 'grid'; SET.moveTimes = true; renderAll(false); });
     assert.deepEqual(await p.locator('.moves .mv .tm').allInnerTexts(), ['3.0s', '7.0s', '11s', '27s']);
-    assert.equal(await p.locator('#coach').isVisible(), true, 'grid style keeps the coach card');
+
     assert.deepEqual(p.errors, []);
   } finally { await ctx.browser.close(); }
 });

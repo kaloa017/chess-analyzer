@@ -4,6 +4,21 @@
 const CCV = { user: '', profile: null, stats: null, archives: null, games: [], months: new Set(), range: '3', classes: new Set(CC_CLASSES), opp: '', oppQ: '', results: {}, stack: [], loading: null, batch: null, err: '' };
 const ccClient = makeCcClient({ cache: { getHttp: u => Store.getHttp(u), putHttp: (u, d) => Store.putHttp(u, d) } });
 const CC_COLORS = { rapid: '#81b64c', blitz: '#f7c631', bullet: '#ffa459', daily: '#4fa3ff', puzzles: '#b48ef0' };
+/* Country flags (embedded SVGs, the same flat rectangular style Chess.com uses) with the country name on hover.
+   Chess.com uses a few codes of its own (England, Scotland, Wales, regions, International). */
+const CC_REGIONS = { XE: ['England', 'GB-ENG'], XS: ['Scotland', 'GB-SCT'], XW: ['Wales', 'GB-WLS'], XB: ['Basque Country'], XC: ['Catalonia'], XG: ['Galicia'], XA: ['Canary Islands'], XK: ['Kosovo', 'XK'], XX: ['International'], XP: ['Palestine', 'PS'], XY: ['Northern Ireland', 'GB-NIR'] };
+let FLAGS = null;
+function countryName(code) {
+  const c = String(code || '').toUpperCase();
+  if (CC_REGIONS[c]) return CC_REGIONS[c][0];
+  try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c) || c; } catch (e) { return c; }
+}
+function flagHtml(code) {
+  const c = String(code || '').toUpperCase(), name = countryName(c);
+  if (!FLAGS) { try { FLAGS = JSON.parse(document.getElementById('flags-data').textContent); } catch (e) { FLAGS = {}; } }
+  const key = CC_REGIONS[c] ? CC_REGIONS[c][1] : c, svg = key && FLAGS[key];
+  return svg ? `<span class="flag" title="${esc(name)}" role="img" aria-label="${esc(name)}">${svg}</span>` : `<span class="flag none" title="${esc(name)}">${esc(name)}</span>`;
+}
 const ccDate = s => (s ? fmtDate(s * 1000) : '–');
 
 function renderCcPage() {
@@ -18,7 +33,7 @@ function renderCcPage() {
   }
   const p = CCV.profile, st = CCV.stats;
   const back = '';
-  const facts = [p.name && esc(p.name), p.country && `Country ${esc(p.country)}`, p.followers != null && `${p.followers} followers`, p.joined && `Joined ${ccDate(p.joined)}`, p.league && `${esc(p.league)} league`, p.status && p.status !== 'basic' && esc(p.status)].filter(Boolean);
+  const facts = [p.name && esc(p.name), p.followers != null && `${p.followers} followers`, p.joined && `Joined ${ccDate(p.joined)}`, p.league && `${esc(p.league)} league`, p.status && p.status !== 'basic' && esc(p.status)].filter(Boolean);
   const card = c => {
     const s = st && st[c];
     if (!s) return `<div class="rcard"><div class="rc-h" style="color:${CC_COLORS[c]}">${c[0].toUpperCase() + c.slice(1)}</div><div class="rc-v na" title="Chess.com has no ${c} statistics for this player">No data</div><div class="sm mute">No rated ${c} games</div></div>`;
@@ -36,7 +51,7 @@ function renderCcPage() {
       <div class="sm">${isMe && pzH.length ? `This app · ${pzSt.solved} solved · streak best ${pzSt.best}` : 'Chess.com highest'}</div>
       ${st && st.tactics != null ? `<div class="sm">Chess.com best <b>${st.tactics}</b>${st.tacticsDate ? ` <span class="mute">(${ccDate(st.tacticsDate)})</span>` : ''}${st.tacticsLow != null ? ` · lowest ${st.tacticsLow}` : ''}</div>` : ''}</div>` : '';
   body.innerHTML = `${back}<div class="pcard">${p.avatar ? `<img src="${esc(p.avatar)}" alt="" class="avatar" referrerpolicy="no-referrer" onerror="this.remove()">` : '<div class="avatar ph">♟</div>'}
-    <div><div class="pname">${p.title ? `<span class="ptitle">${esc(p.title)}</span>` : ''}${esc(p.username)}${p.verified ? ' <span title="Verified">✔</span>' : ''}${p.streamer ? ' <span class="chip">streamer</span>' : ''}</div>
+    <div><div class="pname">${p.title ? `<span class="ptitle">${esc(p.title)}</span>` : ''}${esc(p.username)}${p.country ? ' ' + flagHtml(p.country) : ''}${p.verified ? ' <span title="Verified">✔</span>' : ''}${p.streamer ? ' <span class="chip">streamer</span>' : ''}</div>
     <div class="sm mute">${facts.join(' · ')}</div>${p.lastOnline ? `<div class="sm" title="Shown in your computer's time zone (${esc(Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time')})"><b>Last online</b> ${esc(fmtStampLocal(p.lastOnline * 1000))} <span class="mute">· ${esc(agoText(p.lastOnline * 1000))} · ${esc(tzLabel())}</span></div>` : ''}${extra.length ? `<div class="sm">${extra.join(' · ')}</div>` : ''}
     <div class="row tight">${p.url ? `<a class="btn ghost xs" href="${esc(p.url)}" target="_blank" rel="noreferrer">Open on Chess.com ↗</a>` : ''}${isMe ? '<span class="chip">your profile</span>' : `<button class="btn ghost xs" id="ccSetMe" title="Use this as your Chess.com username in the app">This is me</button>`}<button class="btn ghost xs" id="ccRefresh" title="Fetch fresh data from Chess.com">↻ Refresh</button></div></div></div>
     <div class="rcards">${CC_CLASSES.map(card).join('')}${pzCard}</div>

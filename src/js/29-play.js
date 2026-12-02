@@ -1,0 +1,359 @@
+/* Play page: a free board where every move is classified live (Best, Inaccuracy, Blunder…), a position editor to set up
+   any position, session and all-time statistics, and games against a local Stockfish bot at ten levels.
+   The analysis engine classifies moves; the bot runs in its own engine instance so the two never disturb each other. */
+const PL = {
+  built: false, pos: null, startFen: START_FEN, hist: [], mode: 'free', level: 5, side: 'w', me: 'w', flip: false,
+  sel: null, targets: [], down: null, edit: null, hint: null, over: null, thinking: false, bot: null, botP: null, gen: 0,
+  showBotCls: true,
+};
+const PLAY_KEY = 'ca.play';
+/* Bot levels. 1–5 use Stockfish's Skill Level with a shallow search (and, at the bottom, an occasional random move,
+   like a beginner who overlooks things); 6–9 use Stockfish's own Elo limiter (UCI_Elo); 10 is full strength. The Elo
+   figures are rough guides, not measured ratings. */
+const BOT_LEVELS = [
+  { name: 'Beginner', elo: '≈ 400', skill: 0, depth: 1, rand: 0.35 },
+  { name: 'Novice', elo: '≈ 600', skill: 0, depth: 1, rand: 0.18 },
+  { name: 'Casual', elo: '≈ 800', skill: 1, depth: 2, rand: 0.08 },
+  { name: 'Improver', elo: '≈ 1000', skill: 3, depth: 3, rand: 0.03 },
+  { name: 'Intermediate', elo: '≈ 1200', skill: 5, depth: 5 },
+  { name: 'Club player', elo: '≈ 1400', uci: 1400, ms: 300 },
+  { name: 'Strong club', elo: '≈ 1700', uci: 1700, ms: 400 },
+  { name: 'Expert', elo: '≈ 2000', uci: 2000, ms: 500 },
+  { name: 'Master', elo: '≈ 2400', uci: 2400, ms: 700 },
+  { name: 'Maximum', elo: '3000+', skill: 20, ms: 1000 },
+];
+const PL_GLYPH = { brilliant: '!!', great: '!', best: '★', excellent: '✓', good: '✓', book: '≡', forced: '→', inaccuracy: '?!', mistake: '?', miss: '×', blunder: '??' };
+const plStore = () => { try { const v = JSON.parse(localStorage.getItem(PLAY_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } };
+const plSave = v => { try { localStorage.setItem(PLAY_KEY, JSON.stringify(v)); } catch (e) { /* storage full or disabled */ } };
+
+/* ---------- pure helpers (tested) ---------- */
+// castling rights that fit the pieces on the board (kings and rooks on their starting squares)
+function castlingFor(b) {
+  return { K: b[4] === 'K' && b[7] === 'R', Q: b[4] === 'K' && b[0] === 'R', k: b[60] === 'k' && b[63] === 'r', q: b[60] === 'k' && b[56] === 'r' };
+}
+// is a position from the editor playable? returns an error text or null
+function editorProblem(p) {
+  const n = c => p.b.filter(x => x === c).length;
+  if (n('K') !== 1 || n('k') !== 1) return 'Each side needs exactly one king.';
+  for (let f = 0; f < 8; f++) if (/[pP]/.test(p.b[f] || '') || /[pP]/.test(p.b[56 + f] || '')) return 'Pawns cannot stand on the first or last rank.';
+  if (n('P') > 8 || n('p') > 8) return 'A side cannot have more than eight pawns.';
+  if (inCheck(p, OPP(p.turn))) return `${p.turn === 'w' ? 'Black' : 'White'} is in check but it is ${p.turn === 'w' ? 'White' : 'Black'}’s turn.`;
+  return null;
+}
+// per-move accuracy from the change in winning chances (Lichess's published formula), for the session statistics
+const plMoveAcc = lossPct => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * Math.max(0, lossPct)) - 3.1669));
+function plStats(hist, who) {
+  const mv = hist.filter(h => h.rec && (!who || h.color === who) && h.rec.cls !== 'book' && h.rec.cls !== 'forced');
+  const counts = {}; for (const h of hist) if (h.rec && (!who || h.color === who)) counts[h.rec.cls] = (counts[h.rec.cls] || 0) + 1;
+  const acc = mv.length ? mv.reduce((a, h) => a + plMoveAcc((h.rec.wStdBest - h.rec.wStdAfter)), 0) / mv.length : null;
+  return { counts, moves: mv.length, acc };
+}
+
+/* ---------- page ---------- */
+function renderPlay() {
+  const host = $('playBody');
+  if (!PL.built) {
+    host.innerHTML = `<div class="puzlay">
+      <div class="puzleft"><div class="puzwho" id="plTop"></div><div class="cvframe"><div class="rk" id="plBoardRk"></div><canvas id="plBoard" width="800" height="800" aria-label="Play board"></canvas><div class="fl" id="plBoardFl"></div></div><div class="puzwho" id="plBot"></div></div>
+      <div class="puzright">
+        <div class="panel"><div class="body" id="plCtl"></div></div>
+        <div class="panel"><div class="body" id="plCard"></div></div>
+        <div class="panel"><div class="panelhd">Moves</div><div class="body flush" id="plMoves"></div></div>
+        <div class="panel"><div class="panelhd">Statistics</div><div class="body" id="plStats"></div></div>
+      </div></div>`;
+    const cv = $('plBoard');
+    cv.addEventListener('pointerdown', plDown); cv.addEventListener('pointerup', plUp);
+    cv.addEventListener('contextmenu', e => { if (PL.edit) { e.preventDefault(); const s = plSquareAt(e); if (s != null) { PL.edit.b[s] = ''; plDraw(); } } });
+    PL.built = true;
+    if (!PL.pos) plNew();
+    setTimeout(plDraw, 250);   // piece images may still be decoding
+  }
+  plRenderAll();
+}
+function plRenderAll() { plCtl(); plCard(); plMovesList(); plStatsPanel(); plDraw(); }
+function plNew(fen = PL.startFen) {
+  PL.gen++;
+  Object.assign(PL, { startFen: fen, pos: parseFen(fen), hist: [], sel: null, targets: [], hint: null, over: null, thinking: false });
+  if (PL.mode === 'bot') {
+    PL.me = PL.side === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : PL.side;
+    PL.flip = PL.me === 'b';
+    if (PL.pos.turn !== PL.me) plBotMove();
+  }
+  if (PL.built) plRenderAll();
+}
+function plCtl() {
+  const el = $('plCtl'); if (!el) return;
+  if (PL.edit) {
+    el.innerHTML = `<div class="row"><b>Edit position</b><span class="sp" style="flex:1"></span><button class="btn sm" id="plEdDone">Done</button><button class="btn ghost sm" id="plEdCancel">Cancel</button></div>
+      <p class="sm mute" style="margin:6px 0">Pick a piece, then click squares to place it (click again to remove). Right-click or the eraser removes a piece.</p>
+      <div id="plPalette" class="plpal"></div>
+      <div class="row tight"><label class="sm">To move <select id="plEdTurn"><option value="w"${PL.edit.turn === 'w' ? ' selected' : ''}>White</option><option value="b"${PL.edit.turn === 'b' ? ' selected' : ''}>Black</option></select></label>
+        <button class="btn ghost xs" id="plEdStart">Start position</button><button class="btn ghost xs" id="plEdClear">Empty board</button></div>
+      <div class="row tight" style="margin-top:6px"><input type="text" id="plEdFen" spellcheck="false" placeholder="…or paste a FEN" style="flex:1"><button class="btn ghost xs" id="plEdLoad">Load FEN</button></div>
+      <div class="sm" id="plEdMsg" style="margin-top:4px"></div>`;
+    $('plEdDone').onclick = plEditDone; $('plEdCancel').onclick = () => { PL.edit = null; plRenderAll(); };
+    $('plEdTurn').onchange = e => { PL.edit.turn = e.target.value; };
+    $('plEdStart').onclick = () => { PL.edit = { ...parseFen(START_FEN), pick: PL.edit.pick }; plRenderAll(); };
+    $('plEdClear').onclick = () => { const p = parseFen('8/8/8/8/8/8/8/8 w - - 0 1'); PL.edit = { ...p, pick: PL.edit.pick }; plDraw(); };
+    $('plEdLoad').onclick = () => { try { const p = parseFen($('plEdFen').value.trim()); PL.edit = { ...p, pick: PL.edit.pick }; plRenderAll(); } catch (e) { $('plEdMsg').textContent = 'That FEN could not be read.'; } };
+    return;
+  }
+  const lv = BOT_LEVELS[PL.level - 1];
+  el.innerHTML = `<div class="seg wide" id="plMode"><button data-m="free" class="${PL.mode === 'free' ? 'on' : ''}" title="Play both sides; every move is classified">Free play</button><button data-m="bot" class="${PL.mode === 'bot' ? 'on' : ''}" title="Play against Stockfish at a chosen level">Play the bot</button></div>
+    ${PL.mode === 'bot' ? `<div class="bform" style="margin-top:8px"><label>Level <select id="plLevel">${BOT_LEVELS.map((l, i) => `<option value="${i + 1}"${PL.level === i + 1 ? ' selected' : ''}>${i + 1} · ${l.name} (${l.elo})</option>`).join('')}</select></label>
+      <label>You play <select id="plSide"><option value="w"${PL.side === 'w' ? ' selected' : ''}>White</option><option value="b"${PL.side === 'b' ? ' selected' : ''}>Black</option><option value="r"${PL.side === 'r' ? ' selected' : ''}>Random</option></select></label></div>
+      <label class="chk sm" style="margin-top:6px"><input type="checkbox" id="plBotCls" ${PL.showBotCls ? 'checked' : ''}> Classify the bot’s moves too</label>` : '<p class="sm mute" style="margin:8px 0 0">Move pieces for both sides. Each move is checked by Stockfish and labelled like in a game review.</p>'}
+    <div class="row tight" style="margin-top:8px"><button class="btn sm" id="plNewB">${PL.mode === 'bot' ? 'New game' : 'Reset board'}</button><button class="btn ghost sm" id="plUndo" title="Take back (←)"${PL.hist.length ? '' : ' disabled'}>Undo</button>
+      <button class="btn ghost sm" id="plHint" title="Show the engine’s best move (H)">Hint</button><button class="btn ghost sm" id="plFlip" title="Flip the board (F)">Flip</button>
+      <button class="btn ghost sm" id="plEdit" title="Set up any position">Edit position</button><button class="btn ghost sm" id="plAnalyse"${PL.hist.length ? '' : ' disabled'} title="Open this game in the review">Analyse game</button></div>
+    ${PL.mode === 'bot' ? `<p class="note" style="margin:6px 0 0">Level ${PL.level}: ${esc(lv.name)}, roughly ${esc(lv.elo)}. Ratings are rough guides; the bot runs on this computer.</p>` : ''}`;
+  el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if (PL.mode === b.dataset.m) return; PL.mode = b.dataset.m; plNew(); });
+  if ($('plLevel')) $('plLevel').onchange = e => { PL.level = +e.target.value; plCtl(); };
+  if ($('plSide')) $('plSide').onchange = e => { PL.side = e.target.value; };
+  if ($('plBotCls')) $('plBotCls').onchange = e => { PL.showBotCls = e.target.checked; };
+  $('plNewB').onclick = () => plNew(PL.startFen);
+  $('plUndo').onclick = plUndo; $('plHint').onclick = plHint; $('plFlip').onclick = () => { PL.flip = !PL.flip; plDraw(); };
+  $('plEdit').onclick = () => { PL.gen++; PL.thinking = false; PL.edit = { ...clonePos(PL.pos), pick: 'Q' }; plRenderAll(); };
+  $('plAnalyse').onclick = () => openGame(plPgn(), { flip: PL.flip });
+}
+function plEditDone() {
+  const e = PL.edit, p = clonePos(e); p.turn = e.turn; p.castle = castlingFor(p.b); p.ep = -1; p.half = 0; p.full = 1;
+  const bad = editorProblem(p);
+  if (bad) { $('plEdMsg').textContent = bad; return; }
+  PL.edit = null;
+  plNew(toFen(p));
+}
+// palette under the board while editing
+function plPalette() {
+  const el = $('plPalette'); if (!el) return;
+  if (!PL.edit) return;
+  const pcs = ['K', 'Q', 'R', 'B', 'N', 'P', 'k', 'q', 'r', 'b', 'n', 'p'];
+  el.innerHTML = pcs.map(c => `<button class="${PL.edit.pick === c ? 'on' : ''}" data-pc="${c}" title="${isWhite(c) ? 'White' : 'Black'} ${pname(c)}"><img src="${pieceAsset(c)}" alt="" draggable="false"></button>`).join('') +
+    `<button class="${PL.edit.pick === '' ? 'on' : ''}" data-pc="" title="Eraser">✕</button>`;
+  el.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { PL.edit.pick = b.dataset.pc; plPalette(); });
+}
+
+/* ---------- board input ---------- */
+function plSquareAt(e) {
+  const cv = $('plBoard'), r = cv.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - r.left) / r.width) * 8), y = Math.floor(((e.clientY - r.top) / r.height) * 8);
+  if (x < 0 || x > 7 || y < 0 || y > 7) return null;
+  return PL.flip ? (y * 8 + (7 - x)) : ((7 - y) * 8 + x);
+}
+const plMyTurn = () => !PL.over && !PL.thinking && (PL.mode === 'free' || PL.pos.turn === PL.me);
+function plDown(e) {
+  if (e.button !== 0) return;
+  const sq = plSquareAt(e); if (sq == null) return;
+  e.preventDefault();
+  if (PL.edit) { PL.edit.b[sq] = PL.edit.b[sq] === PL.edit.pick ? '' : PL.edit.pick; plDraw(); return; }
+  if (!plMyTurn()) return;
+  PL.down = sq;
+  const own = PL.pos.b[sq] && colorOf(PL.pos.b[sq]) === PL.pos.turn;
+  if (PL.sel != null && PL.targets.some(m => m.to === sq)) { plTry(PL.sel, sq); PL.down = null; return; }
+  if (own) { PL.sel = sq; PL.targets = legalMoves(PL.pos).filter(m => m.from === sq); } else { PL.sel = null; PL.targets = []; }
+  plDraw();
+}
+function plUp(e) {
+  if (PL.edit || PL.down == null) return;
+  const sq = plSquareAt(e), from = PL.down; PL.down = null;
+  if (sq != null && sq !== from && PL.sel === from && PL.targets.some(m => m.to === sq)) plTry(from, sq);
+}
+function plTry(from, to) {
+  const cands = legalMoves(PL.pos).filter(m => m.from === from && m.to === to);
+  if (!cands.length) return;
+  const m = cands.find(c => c.promo === 'q' || c.promo === 'Q') || cands[0];      // promotions become a queen
+  plPlay(m, 'me');
+}
+function plPlay(m, by) {
+  const fenBefore = toFen(PL.pos), color = PL.pos.turn, san = moveToSan(PL.pos, m), uci = uciOf(m);
+  makeMove(PL.pos, m);
+  const h = { uci, san, color, by, fenBefore, fenAfter: toFen(PL.pos), from: m.from, to: m.to, rec: null, pending: true };
+  PL.hist.push(h); PL.sel = null; PL.targets = []; PL.hint = null;
+  moveSound(san, color, by === 'me');
+  plCheckOver();
+  if (by === 'me' || PL.showBotCls || PL.mode === 'free') plClassify(h); else h.pending = false;
+  plRenderAll();
+  if (PL.mode === 'bot' && !PL.over && PL.pos.turn !== PL.me) plBotMove();
+}
+function plCheckOver() {
+  const key = posKey(PL.pos), rep = [PL.startFen, ...PL.hist.map(h => h.fenAfter)].filter(f => posKey(f) === key).length;
+  const st = positionStatus(PL.pos, rep);
+  const end = st.over || st.claim;
+  if (!end) return;
+  const winner = st.over === 'checkmate' ? OPP(PL.pos.turn) : null;
+  PL.over = { reason: end, winner };
+  setTimeout(() => playSound('end'), 200);
+  if (PL.mode === 'bot') {
+    const s = plStore(), k = String(PL.level); s.bot = s.bot || {}; const r = s.bot[k] = s.bot[k] || { w: 0, d: 0, l: 0 };
+    if (!winner) r.d++; else if (winner === PL.me) r.w++; else r.l++;
+    plSave(s);
+  }
+}
+async function plClassify(h) {
+  const gen = PL.gen;
+  try {
+    const eng = await getEngine();
+    const i = PL.hist.indexOf(h), prev = i > 0 ? PL.hist[i - 1] : null;
+    const r = await evaluateUserMove(eng, h.fenBefore, h.uci, { depth: Math.min(SET.depth, 16), store: EvalStore, prevRec: prev && prev.rec ? { ...prev, ...prev.rec } : null });
+    if (gen !== PL.gen) return;
+    // opening theory: from the normal start position, as long as every move so far stayed in the book
+    if (PL.startFen === START_FEN && isBookPos(h.fenAfter) && PL.hist.slice(0, i).every(x => x.rec && x.rec.cls === 'book')) {
+      r.rec = { ...r.rec, cls: 'book', loss: 0 }; r.explain = { paras: [`${h.san} is a known opening move${bookName(h.fenAfter) ? ` (${bookName(h.fenAfter)})` : ''}.`], lines: [] };
+    }
+    h.rec = r.rec; h.explain = r.explain; h.pending = false;
+    const s = plStore(); s.cls = s.cls || {}; s.cls[r.rec.cls] = (s.cls[r.rec.cls] || 0) + (h.by === 'me' || PL.mode === 'free' ? 1 : 0); plSave(s);
+  } catch (e) { if (gen !== PL.gen) return; h.pending = false; h.err = e.message; }
+  if (S.view === 'play') plRenderAll();
+}
+async function plBotMove() {
+  const gen = PL.gen, lv = BOT_LEVELS[PL.level - 1], fen = toFen(PL.pos);
+  PL.thinking = true; plCard();
+  const t0 = Date.now();
+  let uci = null;
+  try {
+    const legal = legalMoves(PL.pos);
+    if (lv.rand && Math.random() < lv.rand) uci = uciOf(legal[Math.floor(Math.random() * legal.length)]);
+    else {
+      if (!PL.botP) PL.botP = createEngine(SET.engine).then(e => (PL.bot = e), err => { PL.botP = null; throw err; });
+      const bot = await PL.botP;
+      uci = await bot.play(fen, lv.uci ? { elo: lv.uci, movetime: lv.ms } : { skill: lv.skill, depth: lv.depth, movetime: lv.ms || 1500 });
+    }
+  } catch (e) { if (gen === PL.gen) { PL.thinking = false; toast('The bot could not move: ' + e.message, 'err'); plCard(); } return; }
+  const wait = Math.max(0, 450 - (Date.now() - t0));        // never answer instantly: it feels like a person thinking
+  await new Promise(r => setTimeout(r, wait));
+  if (gen !== PL.gen) return;
+  PL.thinking = false;
+  const m = uci && parseUci(PL.pos, uci);
+  if (m) plPlay(m, 'bot'); else plRenderAll();
+}
+function plUndo() {
+  if (!PL.hist.length) return;
+  PL.gen++; PL.thinking = false;
+  // against the bot, take back your move and its answer
+  let n = PL.mode === 'bot' && PL.hist[PL.hist.length - 1].by === 'bot' && PL.hist.length >= 2 ? 2 : 1;
+  PL.hist.splice(-n, n);
+  PL.pos = parseFen(PL.hist.length ? PL.hist[PL.hist.length - 1].fenAfter : PL.startFen);
+  PL.over = null; PL.sel = null; PL.targets = []; PL.hint = null;
+  for (const h of PL.hist) if (h.pending) plClassify(h);      // classifications cancelled by the undo
+  if (PL.mode === 'bot' && PL.pos.turn !== PL.me) plBotMove();
+  plRenderAll();
+}
+async function plHint() {
+  if (PL.over || PL.edit) return;
+  const fen = toFen(PL.pos);
+  try {
+    const eng = await getEngine(), r = await evalPosition(eng, fen, Math.min(SET.depth, 16), { store: EvalStore, priority: 6 });
+    if (toFen(PL.pos) !== fen || !r.lines[0] || !r.lines[0].pv[0]) return;
+    const m = parseUci(PL.pos, r.lines[0].pv[0]); if (!m) return;
+    PL.hint = { from: m.from, to: m.to, san: moveToSan(PL.pos, m), ev: whiteView(fen, r.lines[0].score) };
+    plDraw(); plCard();
+  } catch (e) { toast('No hint: ' + e.message, 'err'); }
+}
+function plPgn() {
+  const h = { Event: 'Chess Analyzer Play', Date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), White: PL.mode === 'bot' ? (PL.me === 'w' ? 'You' : `Bot level ${PL.level}`) : 'White', Black: PL.mode === 'bot' ? (PL.me === 'b' ? 'You' : `Bot level ${PL.level}`) : 'Black' };
+  const res = PL.over ? (PL.over.winner === 'w' ? '1-0' : PL.over.winner === 'b' ? '0-1' : '1/2-1/2') : '*';
+  if (PL.startFen !== START_FEN) { h.SetUp = '1'; h.FEN = PL.startFen; }
+  h.Result = res;
+  const p = parseFen(PL.startFen); let n = p.full, out = '';
+  PL.hist.forEach((m, i) => { if (m.color === 'w') out += `${n}. `; else if (i === 0) out += `${n}... `; out += m.san + ' '; if (m.color === 'b') n++; });
+  return Object.entries(h).map(([k, v]) => `[${k} "${v}"]`).join('\n') + '\n\n' + out + res;
+}
+
+/* ---------- side panels ---------- */
+function plCard() {
+  const el = $('plCard'); if (!el) return;
+  if (PL.edit) { el.innerHTML = '<p class="sm mute" style="margin:0">Editing. Press Done to play from this position.</p>'; return; }
+  const last = PL.hist[PL.hist.length - 1];
+  let html = '';
+  if (PL.over) {
+    const r = PL.over, txt = r.winner ? `${r.winner === 'w' ? 'White' : 'Black'} wins by checkmate` : `Draw — ${DRAW_TEXT[r.reason] || r.reason}`;
+    const you = PL.mode === 'bot' ? (r.winner ? (r.winner === PL.me ? ' — you won!' : ' — the bot won.') : '') : '';
+    html += `<div class="plover ${r.winner && PL.mode === 'bot' ? (r.winner === PL.me ? 'won' : 'lost') : ''}"><b>${esc(txt)}${you}</b></div>`;
+  }
+  if (!last) html += `<p class="sm mute" style="margin:0">${PL.mode === 'bot' ? (PL.pos.turn === PL.me ? 'Your move.' : 'The bot is thinking…') : 'Make a move on the board. White starts.'}</p>`;
+  else if (last.pending) html += `<div class="row"><span class="spin"></span><b>${esc(last.san)}</b><span class="mute sm">checking with Stockfish…</span></div>`;
+  else if (last.rec) {
+    const k = CLS[last.rec.cls], ex = last.explain || { paras: [] };
+    html += `<div class="plverdict"><span class="big" style="background:${k.color}">${k.sym}</span><div><div class="ctitle" style="color:${k.color}">${last.by === 'bot' ? 'Bot: ' : ''}${esc(last.san)} — ${k.label}</div>
+      <div class="csub"><span class="chip">${esc(fmtEval(last.rec.evBefore))} → ${esc(fmtEval(last.rec.evAfter))}</span>${BAD.includes(last.rec.cls) ? `<span class="chip bad">−${Math.round(last.rec.loss * 100)}%</span>` : ''}${last.rec.cls !== 'book' && last.rec.bestSan && last.rec.bestUci !== last.uci ? `<span class="chip">best ${esc(last.rec.bestSan)}</span>` : ''}</div>
+      ${ex.paras.slice(0, 2).map(t => `<p class="sm">${hiBest(t, last.rec.bestSan)}</p>`).join('')}</div></div>`;
+  } else if (last.err) html += `<p class="sm mute">${esc(last.san)}: could not be checked (${esc(last.err)}).</p>`;
+  else html += `<p class="sm"><b>${esc(last.san)}</b></p>`;
+  if (PL.thinking && last) html += '<p class="sm mute" style="margin:6px 0 0"><span class="spin"></span> The bot is thinking…</p>';
+  if (PL.hint) html += `<p class="sm" style="margin:6px 0 0">Hint: ${bestMv(PL.hint.san)} <span class="chip">${esc(fmtEval(PL.hint.ev))}</span></p>`;
+  el.innerHTML = html;
+}
+function plMovesList() {
+  const el = $('plMoves'); if (!el) return;
+  if (!PL.hist.length) { el.innerHTML = '<div class="empty sm">No moves yet.</div>'; return; }
+  el.innerHTML = `<div class="mlistc">${PL.hist.map((h, i) => {
+    const k = h.rec ? CLS[h.rec.cls] : null;
+    const ic = h.rec ? icon(h.rec.cls) : h.pending ? '<span class="ico pend" title="Checking…"></span>' : '<span class="ico pend"></span>';
+    return `<div class="mr${i === PL.hist.length - 1 ? ' cur' : ''}"><span class="no">${h.color === 'w' || i === 0 ? moveNum(2 * parseFen(h.fenBefore).full - (h.color === 'w' ? 1 : 0), h.color) : ''}</span>${ic}<span class="san"${k && PL_GLYPH[h.rec.cls] && BAD.concat(['brilliant', 'great']).includes(h.rec.cls) ? ` style="color:${k.color}"` : ''}>${esc(h.san)}</span><span class="cl">${k ? k.label : ''}${h.by === 'bot' ? ' · bot' : ''}</span><span class="val">${h.rec && BAD.includes(h.rec.cls) ? '−' + Math.round(h.rec.loss * 100) + '%' : ''}</span><span></span><span></span></div>`;
+  }).join('')}</div>`;
+  el.scrollTop = el.scrollHeight;
+}
+function plStatsPanel() {
+  const el = $('plStats'); if (!el) return;
+  const who = PL.mode === 'bot' ? [[PL.me, 'You']] : [['w', 'White'], ['b', 'Black']];
+  const row = ([c, label]) => {
+    const s = plStats(PL.hist, c);
+    return `<div class="plsrow"><b>${label}</b> <span class="mute sm">${s.moves} move${s.moves === 1 ? '' : 's'}${s.acc != null ? ` · accuracy ≈ ${s.acc.toFixed(1)}` : ''}</span>
+      <div class="plcnt">${['brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder'].map(k => `<span title="${CLS[k].label}" class="${s.counts[k] ? '' : 'z'}">${icon(k)}${s.counts[k] || 0}</span>`).join('')}</div></div>`;
+  };
+  const st = plStore(), all = st.cls || {}, tot = Object.values(all).reduce((a, b) => a + b, 0);
+  const bot = st.bot || {}, played = Object.entries(bot).filter(([, r]) => r.w + r.d + r.l);
+  el.innerHTML = `<div class="sect" style="margin-top:0">This session</div>${who.map(row).join('')}
+    <div class="sect">All time</div><div class="sm">${tot ? `${tot} classified moves: ${['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'].map(k => `${all[k] || 0} ${CLS[k].label.toLowerCase()}`).join(' · ')}${all.blunder ? ` · ${(100 * all.blunder / tot).toFixed(1)}% blunders` : ''}` : 'Nothing yet.'}</div>
+    ${played.length ? `<div class="sect">Against the bot</div><table class="cnt sm">${played.sort((a, b) => a[0] - b[0]).map(([k, r]) => `<tr><td>Level ${k} · ${esc(BOT_LEVELS[k - 1].name)}</td><td class="n"><span class="res-w">${r.w}W</span> <span class="res-d">${r.d}D</span> <span class="res-l">${r.l}L</span></td></tr>`).join('')}</table>` : ''}
+    <p class="note" style="margin:8px 0 0">Accuracy here uses Lichess’s per-move formula on the change in winning chances, a quick estimate. <button class="link" id="plReset">Reset all-time statistics</button></p>`;
+  $('plReset').onclick = () => { if (!confirm('Reset the Play statistics (classified moves and results against the bot)?')) return; plSave({}); plStatsPanel(); };
+}
+
+/* ---------- drawing ---------- */
+function plDraw() {
+  const cv = $('plBoard'); if (!cv) return;
+  plPalette();
+  const pos = PL.edit || PL.pos, fen = toFen(pos), last = !PL.edit && PL.hist[PL.hist.length - 1];
+  drawBoardCanvas(cv, fen, { hl: last ? [last.from, last.to] : [], hlColor: last && last.rec ? CLS[last.rec.cls].color : '#f7c631', flip: PL.flip });
+  const ctx = cv.getContext('2d'), q = cv.width / 8;
+  const xy = s => [(PL.flip ? 7 - (s & 7) : s & 7) * q, (PL.flip ? s >> 3 : 7 - (s >> 3)) * q];
+  if (PL.sel != null) { const [x, y] = xy(PL.sel); ctx.fillStyle = 'rgba(120,200,60,.45)'; ctx.fillRect(x, y, q, q); }
+  for (const m of PL.targets) {
+    const [x, y] = xy(m.to); ctx.fillStyle = 'rgba(20,20,20,.3)'; ctx.beginPath();
+    if (PL.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.46, 0, 7); ctx.arc(x + q / 2, y + q / 2, q * 0.36, 0, 7, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, 7);
+    ctx.fill();
+  }
+  if (PL.hint) {   // arrow for the hint
+    const [x0, y0] = xy(PL.hint.from), [x1, y1] = xy(PL.hint.to), a = Math.atan2(y1 - y0, x1 - x0), cx0 = x0 + q / 2, cy0 = y0 + q / 2, cx1 = x1 + q / 2, cy1 = y1 + q / 2;
+    ctx.strokeStyle = ctx.fillStyle = 'rgba(78,190,120,.85)'; ctx.lineWidth = q * 0.16; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx0, cy0); ctx.lineTo(cx1 - Math.cos(a) * q * 0.35, cy1 - Math.sin(a) * q * 0.35); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx1, cy1); ctx.lineTo(cx1 - Math.cos(a - 0.5) * q * 0.45, cy1 - Math.sin(a - 0.5) * q * 0.45); ctx.lineTo(cx1 - Math.cos(a + 0.5) * q * 0.45, cy1 - Math.sin(a + 0.5) * q * 0.45); ctx.fill();
+  }
+  if (last && last.rec) {   // classification badge on the moved piece, like the review board
+    const [x, y] = xy(last.to), r = q * 0.2, cx = x + q - r * 0.9, cy = y + r * 0.9;
+    ctx.fillStyle = CLS[last.rec.cls].color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = q * 0.025; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.round(r * 1.05)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(PL_GLYPH[last.rec.cls] || '', cx, cy + 1);
+  }
+  cvCoords('plBoard', PL.flip);
+  const top = $('plTop'), bot = $('plBot');
+  if (top && bot) {
+    const lowColor = PL.flip ? 'b' : 'w', name = c => (PL.mode === 'bot' ? (c === PL.me ? 'You' : `Bot · level ${PL.level}`) : c === 'w' ? 'White' : 'Black');
+    const tm = c => (!PL.edit && !PL.over && pos.turn === c ? ' — to move' : '');
+    top.textContent = name(OPP(lowColor)) + tm(OPP(lowColor)); bot.textContent = name(lowColor) + tm(lowColor);
+  }
+}
+function playPause() { PL.gen++; PL.thinking = false; if (PL.bot && PL.bot.stop) PL.bot.stop(); }
+
+/* ---------- keyboard: ← undo, H hint, F flip, N new game ---------- */
+document.addEventListener('keydown', e => {
+  if (S.view !== 'play' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+  const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft' && !PL.edit) { e.preventDefault(); plUndo(); }
+  else if (k === 'h') { e.preventDefault(); plHint(); }
+  else if (k === 'f') { PL.flip = !PL.flip; plDraw(); }
+  else if (k === 'n' && !PL.edit) plNew(PL.startFen);
+});
