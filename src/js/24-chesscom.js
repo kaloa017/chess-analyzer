@@ -3,7 +3,7 @@
    (api.chess.com/pub); responses are validated and cached in IndexedDB, requests are serialised and back off on 429. */
 const CCV = { user: '', profile: null, stats: null, archives: null, games: [], months: new Set(), range: '3', classes: new Set(CC_CLASSES), opp: '', oppQ: '', results: {}, stack: [], loading: null, batch: null, err: '' };
 const ccClient = makeCcClient({ cache: { getHttp: u => Store.getHttp(u), putHttp: (u, d) => Store.putHttp(u, d) } });
-const CC_COLORS = { rapid: '#81b64c', blitz: '#f7c631', bullet: '#ffa459', daily: '#4fa3ff' };
+const CC_COLORS = { rapid: '#81b64c', blitz: '#f7c631', bullet: '#ffa459', daily: '#4fa3ff', puzzles: '#b48ef0' };
 const ccDate = s => (s ? fmtDate(s * 1000) : '–');
 
 function renderCcPage() {
@@ -11,8 +11,9 @@ function renderCcPage() {
   if (CCV.loadingProfile) { body.innerHTML = `<div class="empty"><span class="spin"></span> Loading ${esc(CCV.loadingProfile)}…</div>`; return; }
   if (CCV.err) { body.innerHTML = `<div class="empty"><b>${esc(CCV.err)}</b>${CCV.errExtra || ''}</div>`; bindCcExtra(body); return; }
   if (!CCV.profile) {
-    body.innerHTML = `<div class="empty big"><div class="emoji">♞</div><b>Look up any Chess.com player</b><p>Enter a username above to see their ratings, rating history, results and recent games. Only public data from Chess.com’s official API is used — no login or password.</p>${SET.ccUser ? `<button class="btn" id="ccMine">Open my profile (${esc(SET.ccUser)})</button>` : '<p class="mute sm">Tip: set your own username in Settings → General to open it with one click.</p>'}</div>`;
+    body.innerHTML = `<div class="empty big"><div class="emoji">♞</div><b>Look up any Chess.com player</b><p>Enter a username above to see their ratings, rating history, results and recent games. Only public data from Chess.com’s official API is used — no login or password.</p>${SET.ccUser ? `<button class="btn" id="ccMine">Open my profile (${esc(SET.ccUser)})</button>` : '<p class="mute sm">Tip: set your own username in Settings → General to open it with one click.</p>'}${recentProfiles().length ? `<div class="sect">Recently viewed</div><div class="row" style="justify-content:center">${recentProfiles().slice(0, 10).map(r => `<button class="btn ghost sm" data-oprof="${esc(r.u)}">${esc(r.u)}</button>`).join('')}</div>` : ''}</div>`;
     const b = $('ccMine'); if (b) b.onclick = () => ccOpen(SET.ccUser);
+    bindCcExtra(body);
     return;
   }
   const p = CCV.profile, st = CCV.stats;
@@ -26,13 +27,19 @@ function renderCcPage() {
       <div class="sm">Best <b>${s.best != null ? s.best : '–'}</b>${s.bestDate ? ` <span class="mute">(${ccDate(s.bestDate)})</span>` : ''}</div>
       <div class="sm">${tot} games · <span class="res-w">${s.win ?? '–'}W</span> <span class="res-l">${s.loss ?? '–'}L</span> <span class="res-d">${s.draw ?? '–'}D</span>${tot ? ` · ${Math.round((100 * (s.win || 0)) / tot)}% wins` : ''}</div></div>`;
   };
-  const extra = st ? [st.tactics != null && `Puzzles best ${st.tactics}`, st.puzzleRush != null && `Puzzle Rush best ${st.puzzleRush}`, st.fide && `FIDE ${st.fide}`].filter(Boolean) : [];
+  const extra = st ? [st.puzzleRush != null && `Puzzle Rush best ${st.puzzleRush}`, st.fide && `FIDE ${st.fide}`].filter(Boolean) : [];
   const isMe = SET.ccUser && SET.ccUser.toLowerCase() === p.username.toLowerCase();
+  // puzzle ratings: Chess.com publishes only the highest and lowest; this app's own puzzle rating is shown on your profile
+  const pzSt = isMe ? pzStats() : null, pzH = isMe ? pzHistory() : [];
+  const pzCard = (st && st.tactics != null) || (isMe && pzH.length) ? `<div class="rcard"><div class="rc-h" style="color:${CC_COLORS.puzzles}">Puzzles</div>
+      <div class="rc-v">${isMe && pzH.length ? pzSt.rating : st.tactics}</div>
+      <div class="sm">${isMe && pzH.length ? `This app · ${pzSt.solved} solved · streak best ${pzSt.best}` : 'Chess.com highest'}</div>
+      ${st && st.tactics != null ? `<div class="sm">Chess.com best <b>${st.tactics}</b>${st.tacticsDate ? ` <span class="mute">(${ccDate(st.tacticsDate)})</span>` : ''}${st.tacticsLow != null ? ` · lowest ${st.tacticsLow}` : ''}</div>` : ''}</div>` : '';
   body.innerHTML = `${back}<div class="pcard">${p.avatar ? `<img src="${esc(p.avatar)}" alt="" class="avatar" referrerpolicy="no-referrer" onerror="this.remove()">` : '<div class="avatar ph">♟</div>'}
     <div><div class="pname">${p.title ? `<span class="ptitle">${esc(p.title)}</span>` : ''}${esc(p.username)}${p.verified ? ' <span title="Verified">✔</span>' : ''}${p.streamer ? ' <span class="chip">streamer</span>' : ''}</div>
     <div class="sm mute">${facts.join(' · ')}</div>${p.lastOnline ? `<div class="sm" title="Shown in your computer's time zone (${esc(Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time')})"><b>Last online</b> ${esc(fmtStampLocal(p.lastOnline * 1000))} <span class="mute">· ${esc(agoText(p.lastOnline * 1000))} · ${esc(tzLabel())}</span></div>` : ''}${extra.length ? `<div class="sm">${extra.join(' · ')}</div>` : ''}
     <div class="row tight">${p.url ? `<a class="btn ghost xs" href="${esc(p.url)}" target="_blank" rel="noreferrer">Open on Chess.com ↗</a>` : ''}${isMe ? '<span class="chip">your profile</span>' : `<button class="btn ghost xs" id="ccSetMe" title="Use this as your Chess.com username in the app">This is me</button>`}<button class="btn ghost xs" id="ccRefresh" title="Fetch fresh data from Chess.com">↻ Refresh</button></div></div></div>
-    <div class="rcards">${CC_CLASSES.map(card).join('')}</div>
+    <div class="rcards">${CC_CLASSES.map(card).join('')}${pzCard}</div>
     <div class="ccctl"><label>Period <select id="ccRange">${[['1', 'Last month'], ['3', 'Last 3 months'], ['6', 'Last 6 months'], ['12', 'Last 12 months'], ['all', 'All time']].map(([v, l]) => `<option value="${v}"${v === CCV.range ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <span class="chips">${CC_CLASSES.map(c => `<label class="chipchk"><input type="checkbox" data-cls="${c}" ${CCV.classes.has(c) ? 'checked' : ''}><i style="background:${CC_COLORS[c]}"></i>${c}</label>`).join('')}</span>
       ${CCV.opp ? `<span class="chip">vs ${esc(CCV.opp)} <button class="x" id="ccOppClr" title="Show all opponents">✕</button></span>` : ''}<span id="ccLoadMsg" class="sm mute"></span></div>
@@ -66,7 +73,7 @@ function renderCcStats() {
       <div class="stat"><div class="k">As Black</div><div class="v">${rec.black.win + rec.black.draw + rec.black.loss}</div><div class="s">${rec.black.win}W ${rec.black.draw}D ${rec.black.loss}L</div></div>
       <div class="stat"><div class="k">With accuracy</div><div class="v">${accN}</div><div class="s">reviewed on Chess.com or here</div></div>
     </div>
-    <div class="panel"><div class="panelhd">Rating history<span class="sp"></span><span class="mute sm">rating after the last game of each day</span></div>
+    <div class="panel"><div class="panelhd">Rating history<span class="sp"></span>${SET.ccUser && SET.ccUser.toLowerCase() === CCV.user && pzHistory().length ? `<label class="chipchk"><input type="checkbox" id="ccShowPz" ${CCV.showPz !== false ? 'checked' : ''}><i style="background:${CC_COLORS.puzzles}"></i>puzzles</label>` : ''}<span class="mute sm">rating after the last game of each day</span></div>
       <div class="body"><div id="chRating" class="chartbox"></div><p class="note" style="margin-top:4px">One point per day: the rating after that day’s last game. Chess.com has no rating-history endpoint, so this is built from the loaded games.</p></div></div>
     <div class="grid2">
       <div class="panel"><div class="panelhd">Accuracy<span class="sp"></span><span class="mute sm">daily average</span></div>
@@ -77,13 +84,11 @@ function renderCcStats() {
     <div class="panel"><div class="panelhd">Fun statistics<span class="sp"></span><span class="mute sm">from the ${gs.length} games in this selection · your local time</span></div><div class="body" id="ccFun"></div></div>
     <div class="grid2">
       <div class="panel"><div class="panelhd">Opponents</div><div class="body"><input type="text" id="ccOppQ" placeholder="Search opponents in these games…" value="${esc(CCV.oppQ)}"><div id="ccOppList"></div></div></div>
-      <div class="panel"><div class="panelhd">Analyse games</div><div class="body"><p class="sm" style="margin-top:0">Review the latest games of this selection (depth ${Math.min(SET.depth, 12)}). Results go to your Library. Games that Chess.com has reviewed can also be added to the Accuracy lab as reference games.</p>
-        <div class="row"><select id="ccBatchN" style="width:auto">${[5, 10, 25, 50].map(n => `<option${n === 10 ? ' selected' : ''}>${n}</option>`).join('')}</select><button class="btn sm" id="ccBatch">${CCV.batch ? 'Stop' : 'Analyse latest games'}</button><button class="btn ghost sm" id="ccToLab" title="Add the games in this selection that have Chess.com accuracies to the Accuracy lab">Add reviewed games to Accuracy lab</button></div>
-        <div class="prog" id="ccProg" ${CCV.batch ? '' : 'hidden'}><i style="width:${CCV.batch ? CCV.batch.frac * 100 : 0}%"></i></div><div class="sm mute" id="ccBatchMsg">${CCV.batch ? esc(CCV.batch.msg) : ''}</div></div></div>
+      <div class="panel"><div class="panelhd">Analyse games<span class="sp"></span><span class="mute sm">results go to your Library</span></div><div class="body" id="ccBatchBox"></div></div>
     </div>
     <div class="panel flush"><div class="panelhd">Games${CCV.opp ? ' vs ' + esc(CCV.opp) : ''} <span class="mute">(${gs.length})</span></div><div class="body" id="ccGames"></div></div>`;
   drawCcCharts(gs); renderFunStats(gs);
-  $('ccToLab').onclick = () => calAddFromChesscom(gs);
+  if ($('ccShowPz')) $('ccShowPz').onchange = e => { CCV.showPz = e.target.checked; drawCcCharts(gs); };
   const oppList = () => {
     const ops = ccOpponents(ccFilter(CCV.games, CCV.user, { classes: CCV.classes, from: CCV.range === 'all' ? null : Date.now() - +CCV.range * 30.44 * 864e5 }), CCV.user, CCV.oppQ).slice(0, 12);
     $('ccOppList').innerHTML = ops.length ? `<table class="glist sm">${ops.map(o => `<tr><td><b>${esc(o.username)}</b> <span class="mute">${o.lastRating ?? ''}</span></td><td class="nowrap">${o.games} · <span class="res-w">${o.win}</span>/<span class="res-d">${o.draw}</span>/<span class="res-l">${o.loss}</span></td>
@@ -93,7 +98,7 @@ function renderCcStats() {
   };
   oppList();
   $('ccOppQ').oninput = e => { CCV.oppQ = e.target.value; oppList(); };
-  $('ccBatch').onclick = () => (CCV.batch ? (CCV.batch.sig.stop = true, ENGINE && ENGINE.cancel && ENGINE.cancel(CCV.batch.sig)) : ccBatch(+$('ccBatchN').value));
+  renderCcBatch(gs);
   renderCcGames(gs);
 }
 /* Charts of the Chess.com page. Rating: daily = last rating of each day (all games of the day kept in the tooltip),
@@ -106,8 +111,14 @@ function drawCcCharts(gs) {
     const data = dailySeries(pts, 'last');
     return { name: c[0].toUpperCase() + c.slice(1), color: CC_COLORS[c], points: data };
   }).filter(s => s.points.length);
+  // your puzzle rating from this app's Puzzles page, over the same period
+  if (SET.ccUser && SET.ccUser.toLowerCase() === user && CCV.showPz !== false) {
+    const from = CCV.range === 'all' ? -Infinity : Date.now() - +CCV.range * 30.44 * 864e5;
+    const pts = pzHistory().filter(([t]) => t >= from).map(([t, y]) => ({ t, y }));
+    if (pts.length) ratingSeries.push({ name: 'Puzzles (this app)', color: CC_COLORS.puzzles, dashed: true, thin: true, points: dailySeries(pts, 'last') });
+  }
   const resTxt = p => `${p.res === 'win' ? 'won' : p.res === 'loss' ? 'lost' : 'drew'} vs ${p.opp}${p.oppR ? ' (' + p.oppR + ')' : ''}`;
-  timeChart($('chRating'), { series: ratingSeries, daily: true, h: 250, empty: 'No rated games in this selection.', yFmt: v => Math.round(v),
+  timeChart($('chRating'), { series: ratingSeries, daily: true, h: 250, empty: 'No rated games in this selection.', yFmt: v => Math.round(v), legend: ratingSeries.length > 1,
     tip: (p, s) => [`${s.name}: ${p.y}`] });
   const accPts = (getter) => recs.map(x => ({ t: x.g.end_time * 1000, y: getter(x), opp: x.o.opp, res: x.o.res })).filter(p => p.y != null);
   const accSeries = [
@@ -135,6 +146,12 @@ function renderCcGames(gs, limit = 40) {
   host.querySelectorAll('[data-oprof]').forEach(b => b.onclick = () => ccOpen(b.dataset.oprof));
   const more = $('ccMoreGames'); if (more) more.onclick = () => renderCcGames(gs, limit + 60);
 }
+// suggestions for the search box: recently viewed profiles
+function ccRecentList() {
+  const q = $('ccQ'); if (!q) return;
+  let dl = $('ccRecent'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'ccRecent'; q.after(dl); q.setAttribute('list', 'ccRecent'); }
+  dl.innerHTML = recentProfiles().map(r => `<option value="${esc(r.u)}"></option>`).join('');
+}
 function bindCcExtra(host) { host.querySelectorAll('[data-oprof]').forEach(b => b.onclick = () => ccOpen(b.dataset.oprof)); host.querySelectorAll('[data-ovs]').forEach(b => b.onclick = () => { CCV.err = ''; CCV.opp = b.dataset.ovs; renderCcPage(); }); const bk = host.querySelector('#ccErrBack'); if (bk) bk.onclick = () => { CCV.err = ''; renderCcPage(); }; }
 
 // search box: exact profile lookup (the public API has no fuzzy search) + matching opponents from loaded games
@@ -159,6 +176,7 @@ async function ccOpen(user, o = {}) {
     if (!prev || prev.toLowerCase() !== profile.username.toLowerCase()) Object.assign(CCV, { games: [], months: new Set(), archives: null, opp: '', oppQ: '', results: {} });
     Object.assign(CCV, { user: profile.username.toLowerCase(), profile, stats, loadingProfile: null });
     $('ccQ').value = profile.username;
+    addRecentProfile(profile.username, profile.avatar ? { avatar: profile.avatar } : {}); ccRecentList();
     renderCcPage();
     ccLoadGames({ force: !!o.force });
   } catch (e) {
@@ -188,34 +206,163 @@ async function ccLoadGames(o = {}) {
     }
   } catch (e) { if (CCV.user === user) toast('Could not load games: ' + e.message, 'err', 7000); }
   if (CCV.loadTok === tok) { CCV.loading = null; CCV.loadTok = null; }
+  if (CCV.user === user) await ccFillResults().catch(() => 0);
   if (CCV.user === user && S.view === 'chesscom') renderCcStats();
 }
-async function ccBatch(n) {
-  const list = [...ccFilterNow()].sort((a, b) => b.end_time - a.end_time).filter(g => g.pgn && !CCV.results[g.url]).slice(0, n);
-  if (!list.length) { toast('All games in this selection are already analysed.'); return; }
-  const sig = { stop: false }, cfg = { ...analysisCfg(), depth: Math.min(SET.depth, 12), deep: false };
-  CCV.batch = { sig, frac: 0, msg: 'Starting the engine…' }; renderCcStats();
-  const upd = () => { const p = $('ccProg'), m = $('ccBatchMsg'); if (p) { p.hidden = false; p.firstElementChild.style.width = CCV.batch.frac * 100 + '%'; } if (m) m.textContent = CCV.batch.msg; };
-  let done = 0;
+/* ---------- batch analysis ----------
+   Pick games by number and period (older months are loaded on demand), see how long it will take and how much storage
+   it needs, then watch the time left while it runs. The speed of this computer is learnt from finished games. */
+const BATCH_OPT_KEY = 'ca.batchOpt', BATCH_SPEED_KEY = 'ca.batchSpeed';
+const lsJson = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v && typeof v === 'object' ? v : d; } catch (e) { return d; } };
+const lsPut = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or disabled */ } };
+CCV.bopt = { limit: 25, from: '', to: '', depth: 12, ...lsJson(BATCH_OPT_KEY, {}) };
+const dayMs = (d, end) => (d ? new Date(d + (end ? 'T23:59:59' : 'T00:00:00')).getTime() : null);
+function ccBatchPlan() {
+  const o = CCV.bopt, custom = !!(o.from || o.to);
+  const pool = custom ? ccFilter(CCV.games, CCV.user, { classes: CCV.classes, opponent: CCV.opp || null }) : ccFilterNow();
+  const done = new Set(Object.keys(CCV.results));
+  return batchPlan(pool, done, { from: dayMs(o.from), to: dayMs(o.to, true), limit: o.limit === 'all' ? Infinity : +o.limit, depth: +o.depth, speed: lsJson(BATCH_SPEED_KEY, {}) });
+}
+// is the chosen start date older than the months loaded so far?
+function ccNeedsOlder() {
+  const f = dayMs(CCV.bopt.from); if (f == null || !CCV.archives) return false;
+  return ccMonthsInRange(CCV.archives, f).some(m => !CCV.months.has(m));
+}
+function renderCcBatch(gs) {
+  const box = $('ccBatchBox'); if (!box) return;
+  const B = CCV.batch;
+  if (B) {
+    const pct = Math.round(B.frac * 100);
+    box.innerHTML = `<div class="bstat"><b>${esc(B.title || 'Analysing…')}</b><span class="sp"></span><button class="btn sm danger" id="ccBatchStop">Stop</button></div>
+      <div class="prog" id="ccProg"><i style="width:${pct}%"></i></div>
+      <div class="bgrid"><div><span class="k">Progress</span><b id="bPct">${pct}%</b></div><div><span class="k">Elapsed</span><b id="bEl">${fmtEta((Date.now() - B.t0) / 1000)}</b></div>
+        <div><span class="k">Time left</span><b id="bEta">${B.eta == null ? 'estimating…' : '≈ ' + fmtEta(B.eta)}</b></div><div><span class="k">Storage</span><b id="bSto">${B.grow != null ? '+' + fmtBytes(B.grow) : '–'}</b></div></div>
+      <div class="sm mute" id="ccBatchMsg">${esc(B.msg || '')}</div>`;
+    $('ccBatchStop').onclick = () => { B.sig.stop = true; if (ENGINE && ENGINE.cancel) ENGINE.cancel(B.sig); B.msg = 'Stopping after the current position…'; renderCcBatch(); };
+    return;
+  }
+  const o = CCV.bopt, plan = ccBatchPlan(), older = ccNeedsOlder();
+  const sel = (id, opts, v) => `<select id="${id}">${opts.map(([val, lab]) => `<option value="${val}"${String(val) === String(v) ? ' selected' : ''}>${lab}</option>`).join('')}</select>`;
+  const quick = [['', 'This selection'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 3 months'], ['365', 'Last year'], ['year', 'This year']];
+  box.innerHTML = `<div class="bform">
+      <label>Games ${sel('bLimit', [[10, 'Latest 10'], [25, 'Latest 25'], [50, 'Latest 50'], [100, 'Latest 100'], [250, 'Latest 250'], [500, 'Latest 500'], ['all', 'All in the period']], o.limit)}</label>
+      <label>From <input type="date" id="bFrom" value="${esc(o.from)}"></label><label>To <input type="date" id="bTo" value="${esc(o.to)}"></label>
+      <label>Depth ${sel('bDepth', [[8, '8 · very fast'], [10, '10 · fast'], [12, '12 · normal'], [14, '14 · careful'], [16, '16 · thorough']], o.depth)}</label></div>
+    <div class="row tight" style="margin:4px 0 6px">${quick.map(([v, l]) => `<button class="chip pick" data-bq="${v}">${l}</button>`).join('')}</div>
+    <div class="bplan">${o.from || o.to ? `<b>${plan.inRange}</b> games ${o.from ? 'from ' + esc(o.from) : ''}${o.to ? ' to ' + esc(o.to) : ''}` : `<b>${plan.inRange}</b> games in this selection`}
+      · ${plan.already ? `${plan.already} already analysed · ` : ''}<b>${plan.todo.length}</b> to analyse${plan.todo.length ? ` (${plan.plies} moves)` : ''}
+      ${plan.todo.length ? `<div class="sm">Estimated time <b>≈ ${fmtEta(plan.sec)}</b> · about <b>${fmtBytes(plan.bytes)}</b> more storage</div>` : ''}
+      ${older ? '<div class="sm mute">Older months will be downloaded from Chess.com first, so the count can grow.</div>' : ''}</div>
+    <div class="row"><button class="btn sm" id="ccBatch"${plan.todo.length || older ? '' : ' disabled'}>Analyse ${plan.todo.length && !older ? plan.todo.length + ' game' + (plan.todo.length === 1 ? '' : 's') : 'games'}</button>
+      <button class="btn ghost sm" id="ccToLab" title="Add the games in this selection that have Chess.com accuracies to the Accuracy lab">Add reviewed games to Accuracy lab</button></div>
+    <div class="sm mute" id="ccStore"></div>`;
+  const save = () => { lsPut(BATCH_OPT_KEY, CCV.bopt); renderCcBatch(gs); };
+  $('bLimit').onchange = e => { o.limit = e.target.value === 'all' ? 'all' : +e.target.value; save(); };
+  $('bDepth').onchange = e => { o.depth = +e.target.value; save(); };
+  $('bFrom').onchange = e => { o.from = e.target.value; save(); };
+  $('bTo').onchange = e => { o.to = e.target.value; save(); };
+  box.querySelectorAll('[data-bq]').forEach(b => b.onclick = () => {
+    const v = b.dataset.bq, d = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+    if (!v) { o.from = ''; o.to = ''; } else if (v === 'year') { o.from = new Date().getFullYear() + '-01-01'; o.to = ''; } else { o.from = d(+v); o.to = ''; }
+    if (v && o.limit !== 'all' && +o.limit < 100) o.limit = 'all';
+    save();
+  });
+  $('ccBatch').onclick = () => ccBatch();
+  $('ccToLab').onclick = () => calAddFromChesscom(gs || ccFilterNow());
+  Store.usage().then(u => {
+    const el = $('ccStore'); if (!el || !u) return;
+    el.innerHTML = `Storage used: <b>${fmtBytes(u.usage)}</b>${u.quota ? ` of ${fmtBytes(u.quota)}` : ''} · ${u.counts.games ?? 0} saved games. Storage grows with every analysed game; manage it in Settings → Data &amp; storage.`;
+  }).catch(() => {});
+}
+// download the monthly archives from `from` up to now that are not loaded yet
+async function ccEnsureFrom(from, sig) {
+  if (!CCV.archives) CCV.archives = await ccClient.archives(CCV.user);
+  const months = ccMonthsInRange(CCV.archives, from).slice().reverse().filter(m => !CCV.months.has(m));
+  for (let k = 0; k < months.length && !sig.stop; k++) {
+    CCV.batch.msg = `Downloading ${months[k].split('/').slice(-2).join('-')} from Chess.com (${k + 1}/${months.length})…`; renderCcBatch();
+    const gs = await ccClient.month(months[k]);
+    const seen = new Set(CCV.games.map(g => g.url));
+    CCV.games.push(...gs.filter(g => !seen.has(g.url)));
+    CCV.months.add(months[k]);
+  }
+}
+// fill "This app" accuracies for games of this profile that are already analysed in the Library
+async function ccFillResults() {
+  const rows = await Store.allGames().catch(() => []);
+  const byId = new Map(rows.filter(r => r.acc && r.id.startsWith('cc:')).map(r => [r.id, r]));
+  let n = 0;
+  for (const g of CCV.games) {
+    if (CCV.results[g.url]) continue;
+    const r = byId.get(ccIdFromUrl(g.url)); if (!r) continue;
+    const o = ccOutcome(g, CCV.user), side = o && o.side === 'black' ? 'b' : 'w';
+    if (r.acc[side] != null) { CCV.results[g.url] = { acc: r.acc[side] }; n++; }
+  }
+  return n;
+}
+async function ccBatch() {
+  if (CCV.batch) return;
+  const o = { ...CCV.bopt }, sig = { stop: false }, user = CCV.user, depth = +o.depth || 12;
+  const cfg = { ...analysisCfg(), depth, deep: false, budgetSec: 0 };
+  const B = CCV.batch = { sig, frac: 0, msg: 'Preparing…', t0: Date.now(), eta: null, grow: null, title: 'Preparing…' };
+  const title0 = document.title, upd = () => {
+    document.title = `(${Math.round(B.frac * 100)}%) ${title0}`;
+    const box = $('ccBatchBox'); if (!box || !box.querySelector('#bPct')) return renderCcBatch();
+    box.querySelector('#ccProg i').style.width = B.frac * 100 + '%'; box.querySelector('#bPct').textContent = Math.round(B.frac * 100) + '%';
+    box.querySelector('#bEl').textContent = fmtEta((Date.now() - B.t0) / 1000); box.querySelector('#bEta').textContent = B.eta == null ? 'estimating…' : '≈ ' + fmtEta(B.eta);
+    box.querySelector('#bSto').textContent = B.grow != null ? '+' + fmtBytes(B.grow) : '–'; box.querySelector('#ccBatchMsg').textContent = B.msg; box.querySelector('.bstat b').textContent = B.title;
+  };
+  renderCcBatch();
+  let done = 0, failed = 0, usage0 = null, list = [];
   try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const u0 = await Store.usage().catch(() => null); usage0 = u0 && u0.usage;
+    if (o.from) await ccEnsureFrom(dayMs(o.from), sig);
+    await ccFillResults();
+    const plan = ccBatchPlan(); list = plan.todo;
+    if (!list.length) { toast('All games in this selection are already analysed.'); return; }
+    const st = { pliesTotal: plan.plies, pliesDone: 0, planSpp: batchSecPerPly(depth, lsJson(BATCH_SPEED_KEY, {})), elapsed: 0, curPlies: 0, curFrac: 0 };
     const eng = await getEngine(), key = analysisConfigKey(eng, cfg);
-    for (let i = 0; i < list.length && !sig.stop; i++) {
-      const g = list[i], game = parsePgn(g.pgn), side = ccOutcome(g, CCV.user).side === 'white' ? 'w' : 'b';
-      if (!game.plies.length) continue;
-      const id = gameIdentity(game).id, saved = await Store.getReview(id + '|' + key).catch(() => null);
-      let res = saved && saved.data && saved.data.version === ANALYSIS_VERSION ? saved.data : null;
-      if (!res) {
-        res = await analyseGame(game, eng, cfg, { signal: sig, store: EvalStore, onProgress: p => { CCV.batch.frac = (i + p.frac) / list.length; CCV.batch.msg = `Game ${i + 1}/${list.length}: ${p.label}`; upd(); } });
-        await Store.saveAnalysis(g.pgn, game, res, key).catch(e => toast('Could not save: ' + e.message, 'err'));
-      }
-      if (res.accuracy[side] != null) CCV.results[g.url] = { acc: res.accuracy[side] };
-      done++;
-      CCV.batch.frac = (i + 1) / list.length; CCV.batch.msg = `Analysed ${done}/${list.length}`; upd();
+    let tick = 0;
+    for (let i = 0; i < list.length && !sig.stop && CCV.user === user; i++) {
+      const g = list[i], game = parsePgn(g.pgn), side = ccOutcome(g, user).side === 'white' ? 'w' : 'b';
+      st.curPlies = g._plies || game.plies.length; st.curFrac = 0;
+      B.title = `Game ${i + 1} of ${list.length}`;
+      if (!game.plies.length) { st.pliesDone += st.curPlies; continue; }
+      try {
+        const id = gameIdentity(game).id, saved = await Store.getReview(id + '|' + key).catch(() => null);
+        let res = saved && saved.data && saved.data.version === ANALYSIS_VERSION ? saved.data : null;
+        if (!res && saved && saved.data) { res = upgradeReview(game, saved.data, cfg); if (res) await Store.saveAnalysis(g.pgn, game, res, key); }
+        if (!res) {
+          const t0 = Date.now();
+          res = await analyseGame(game, eng, cfg, { signal: sig, store: EvalStore, onProgress: p => {
+            st.curFrac = p.frac; st.elapsed = (Date.now() - B.t0) / 1000;
+            B.frac = Math.min(1, (st.pliesDone + st.curPlies * p.frac) / Math.max(1, st.pliesTotal));
+            B.msg = `${ccOutcome(g, user).opp ? 'vs ' + ccOutcome(g, user).opp + ' · ' : ''}${p.label}`;
+            if (Date.now() - tick > 500) { tick = Date.now(); B.eta = batchEta(st); upd(); }
+          } });
+          lsPut(BATCH_SPEED_KEY, batchSpeedUpdate(lsJson(BATCH_SPEED_KEY, {}), depth, game.plies.length, (Date.now() - t0) / 1000));
+          await Store.saveAnalysis(g.pgn, game, res, key);
+        }
+        if (res.accuracy[side] != null) CCV.results[g.url] = { acc: res.accuracy[side] };
+        done++;
+      } catch (e) { if (e.name === 'AbortError') throw e; failed++; console.warn('batch game failed', g.url, e); }
+      st.pliesDone += st.curPlies; st.curFrac = 0; st.elapsed = (Date.now() - B.t0) / 1000;
+      B.frac = Math.min(1, st.pliesDone / Math.max(1, st.pliesTotal)); B.eta = batchEta(st);
+      if (i % 5 === 4 || i === list.length - 1) { const u = await Store.usage().catch(() => null); if (u && u.usage != null && usage0 != null) B.grow = Math.max(0, u.usage - usage0); }
+      B.msg = `Analysed ${done} of ${list.length}${failed ? ` · ${failed} failed` : ''}`; upd();
     }
   } catch (e) { if (e.name !== 'AbortError') toast('Batch analysis failed: ' + e.message, 'err'); }
-  CCV.batch = null;
-  toast(`Batch finished: ${done} game${done === 1 ? '' : 's'} analysed and added to your collection.`, 'ok');
-  if (S.view === 'chesscom') renderCcStats();
+  finally {
+    document.title = title0;
+    if (done || failed) {
+      const u = await Store.usage().catch(() => null), grow = u && u.usage != null && usage0 != null ? Math.max(0, u.usage - usage0) : null;
+      toast(`${sig.stop ? 'Batch stopped' : 'Batch finished'}: ${done} game${done === 1 ? '' : 's'} added to your Library${failed ? `, ${failed} failed` : ''}.` +
+        (grow != null ? ` Reminder: storage grew by ${fmtBytes(grow)} (now ${fmtBytes(u.usage)}${u.quota ? ' of ' + fmtBytes(u.quota) : ''}).` : ''), 'ok', 9000);
+      C.rows = null; C.hist = null;
+    }
+    CCV.batch = null;
+    if (S.view === 'chesscom') renderCcStats();
+  }
 }
 
 /* ---------- fun statistics ---------- */

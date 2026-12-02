@@ -5,7 +5,7 @@
    3. optional deep verification of the most critical positions at depth + 2
    Partial results are published while the passes run, every engine job can be cancelled, and evaluations are
    cached in memory (and persistently through an optional store) keyed by position + relevant repetition history. */
-const ANALYSIS_VERSION = 4;            // bump when classification/explanation logic changes (invalidates saved reviews)
+const ANALYSIS_VERSION = 5;            // bump when classification/explanation logic changes (invalidates saved reviews)
 const EVAL_CACHE = new Map();          // key -> result (deepest search kept)
 const EVAL_CACHE_MAX = 6000;
 const flipScore = s => ({ ...(s.mate != null ? { mate: -s.mate } : {}), ...(s.cp != null ? { cp: -s.cp } : {}) });
@@ -103,13 +103,17 @@ function classifyPly(pl, e0, e1, ctx = {}) {
   const nearBest = isTop || (winBest - winAfter) <= 2;
   const sacStatic = !book && !forced && nearBest && !isRecapture ? sacrificeValue(posBefore, m) : 0;
   const atk = nearBest ? pvAttackStats(pl.fenBefore, pvU) : { checks: 0, kingMoves: 0 };
+  // a move out of check, or material that is lost whatever the mover does, is not a sacrifice
+  const checked = inCheck(posBefore), kingMove = !!(m && m.piece.toUpperCase() === 'K');
+  const rawSac = Math.max(sacInfo.sac, sacStatic);
+  const lostAnyway = rawSac >= 2 && nearBest ? unavoidableLoss(posBefore) : 0;
   // the opponent's defensive task after the move: a single saving reply?
   const o1 = e1.lines || [], oppOnly = o1.length >= 2 && scoreWin(o1[0].score) - scoreWin(o1[1].score) >= 20 && scoreWin(o1[0].score) <= 45;
   const altMate = !!(second && second.score.mate != null && second.score.mate > 0 && best.score.mate != null && second.score.mate <= best.score.mate);
   const r = classifyMove({ winBest, winAfter, isTop, winSecond, book, forced, sac: sacInfo.sac, sacStatic, pvDiff: sacInfo.diff,
     afterMate: afterSc.mate != null ? afterSc.mate : 0, altMate, prevLoss: ctx.prevLoss || 0, isRecapture, givesMate: pl.san.endsWith('#'), elo: ctx.elo != null ? ctx.elo : null,
     prevBefore: prev && prev.evBefore ? winK(me === 'w' ? prev.evBefore : flipScore(prev.evBefore)) : null,
-    pvChecks: atk.checks, kingMoves: atk.kingMoves, oppOnly });
+    pvChecks: atk.checks, kingMoves: atk.kingMoves, oppOnly, checked, kingMove, lostAnyway, legalCount: pl.legalCount });
   const bestMove = best.pv[0] ? parseUci(posBefore, best.pv[0]) : null;
   const evB = me === 'w' ? best.score : flipScore(best.score), evA = me === 'w' ? afterSc : flipScore(afterSc);
   const rootHit = e0.lines.find(l => l.pv[0] === pl.uci);
@@ -118,11 +122,29 @@ function classifyPly(pl, e0, e1, ctx = {}) {
   return {
     i: pl.ply - 1, cls: r.cls, kind: r.kind || null, loss: r.loss, bestUci: best.pv[0] || '', bestSan: bestMove ? moveToSan(posBefore, bestMove) : '',
     replyUci: (rootHit ? rootHit.pv[1] : (e1.lines[0] && e1.lines[0].pv[0])) || '',
-    sac: Math.max(sacInfo.sac, sacStatic), pvDiff: sacInfo.diff, winBest, winAfter, winSecond, wStdBest: wB, wStdAfter: wA,
+    sac: Math.max(0, rawSac - lostAnyway), pvDiff: sacInfo.diff, winBest, winAfter, winSecond, wStdBest: wB, wStdAfter: wA,
     isTop, phase: phaseOf(posBefore), evBefore: evB, evAfter: evA, opening: ctx.opening || null,
     cpLoss: isTop ? 0 : Math.max(0, scoreToCp(best.score) - scoreToCp(afterSc)),
   };
 }
+/* Re-classify a review saved by an older version of the rules from its stored engine evaluations: no engine needed, so
+   a rule change (ANALYSIS_VERSION bump) does not force every saved game to be analysed again. Returns null when the
+   saved data is incomplete (partial analysis, missing positions). */
+function upgradeReview(game, data, cfg = {}) {
+  if (!data || !Array.isArray(data.ev) || data.partial) return null;
+  if (data.version === ANALYSIS_VERSION) return data;
+  const n = game.plies.length;
+  if (data.ev.length !== n + 1 || data.ev.some(e => !e || !Array.isArray(e.lines) || !e.lines.length)) return null;
+  const ctx = analysisContext(game, { ...DEFAULT_ANALYSIS, ...cfg, accuracyModel: cfg.accuracyModel || data.accModel });
+  const evDepth = Array.isArray(data.evDepth) && data.evDepth.length === n + 1 ? data.evDepth : data.ev.map(e => e.depth || 0);
+  const res = summarise(game, data.ev, evDepth, ctx, { partial: false, depth: data.depth, quick: data.quickDepth, deep: data.deepDepth,
+    verified: data.verified, deepened: data.deepened, budgetHit: data.budgetHit, engine: { name: data.engine, id: data.engineId, reliable: data.reliable } });
+  res.ms = data.ms; res.upgradedFrom = data.version;
+  return res;
+}
+// the part of a saved review's configuration key that does not depend on the rules version
+const configKeyBody = key => String(key || '').split(':').slice(1).join(':');
+
 // Build the explanation of a classified ply (lazy: done when shown, or in bulk at the end of an analysis).
 function explainPly(pl, rec, e0, e1, ctx = {}) {
   const posBefore = parseFen(pl.fenBefore), posAfter = parseFen(pl.fenAfter), m = parseUci(posBefore, pl.uci);

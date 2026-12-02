@@ -35,6 +35,14 @@ const SETTINGS_SCHEMA = [
     { k: 'reduceMotion', type: 'bool', label: 'Reduce motion', hint: () => 'Turns off all transitions and animations (also followed automatically if your system asks for it).' },
     { k: 'startView', type: 'select', label: 'Open on', opts: [['review', 'Review'], ['collection', 'Library'], ['chesscom', 'Chess.com'], ['puzzles', 'Puzzles']], hint: () => 'The page shown when the app starts. “Review” opens the import window when no game is loaded.' },
   ] },
+  { id: 'movelist', title: 'Move list & review panel', desc: 'How much the side panel shows, and what each move line says.', kw: 'moves list compact expand collapse explanation details panel focus coach visible', items: [
+    { k: 'movesStyle', type: 'select', label: 'Move list style', opts: [['list', 'Compact list: one move per line (Nf5 · Blunder · −0.52)'], ['grid', 'Classic: two moves per line']] },
+    { k: 'moveDetails', type: 'select', label: 'Move explanations', opts: [['click', 'Expand when I click a move'], ['current', 'Always expanded under the current move'], ['none', 'Only in the card above the list']], hint: () => 'Clicking an open move again (or Esc) closes it. Enter toggles the current move.' },
+    { k: 'movesFocus', type: 'bool', label: 'Moves tab uses the whole panel', hint: () => 'On the Moves tab the explanation card is folded into the list and the engine lines and scoreboard shrink to one line (click ▸ to open them).' },
+    { k: 'listValue', type: 'select', label: 'Number next to each move', opts: [['change', 'Evaluation change for the mover (−0.52)'], ['eval', 'Evaluation after the move (+1.30)'], ['loss', 'Winning chances lost (−12%)'], ['none', 'Nothing']] },
+    { k: 'listLabels', type: 'bool', label: 'Show the classification word (Best, Blunder…)' },
+    { k: 'insights', type: 'bool', label: 'Show insights in the game report', hint: () => 'Time use, conversion of winning positions, phases and more under Report.' },
+  ] },
   { id: 'sound', title: 'Sound & animation', desc: 'Move sounds and board animation.', kw: 'volume sound animation speed celebrate', items: [
     { k: 'sound', type: 'bool', label: 'Sound effects', hint: () => (Object.keys(sndEmbedded()).length ? 'Chess.com default sounds (built in).' : 'Chess.com default sounds, loaded from chess.com (needs internet). Run “npm run sounds” and rebuild to build them in for offline use.') },
     { k: 'soundMove', type: 'bool', label: 'Move sound', dep: 'sound' },
@@ -139,7 +147,8 @@ function fillSetExtras() {
     <div class="row"><button class="btn ghost sm" id="setBackup">Download settings</button><label class="btn ghost sm">Restore from file…<input type="file" id="setRestore" accept=".json,application/json" hidden></label><button class="btn ghost sm danger" id="setReset">Reset everything to defaults</button><span id="setBackMsg" class="sm"></span></div>`);
   put('about', `<div class="srow col" style="border:0"><span><b>Version <span id="appVer">${esc(APP_VERSION)}</span></b> <span class="sm mute">${window.desktop ? '(desktop app)' : '(browser)'}</span></span>
     <span class="sm mute">Chess Analyzer runs completely on this computer. Games, reviews and your collection are stored locally (IndexedDB); nothing is uploaded. Chess.com data is fetched from its public API only when you use the Chess.com page. Updating never touches your data: it lives in this app's local storage, not in the program file.</span>
-    <label class="srow" style="padding:0;border:0"><span class="sm">Update source (GitHub repo or address)</span><input type="text" id="set_updateUrl" value="${esc(SET.updateUrl || '')}" placeholder="owner/repo  or  https://…/version.json" spellcheck="false"></label>
+    <label class="srow tog" style="padding:0;border:0"><span class="sm">Check for updates when the app starts${window.desktop ? ' and install them automatically' : ''}<div class="sm mute">${window.desktop ? 'A newer version is downloaded from GitHub, replaces the old program file and the app reloads (right away at start-up, or when you choose if a game is open). Old downloads are removed.' : 'In the browser the file cannot replace itself: you get a download link instead.'}</div></span><input type="checkbox" id="set_autoUpdate" data-k="autoUpdate" ${SET.autoUpdate ? 'checked' : ''}><i class="sw"></i></label>
+    <label class="srow" style="padding:0;border:0"><span class="sm">Update source (GitHub repo or address)</span><input type="text" id="set_updateUrl" value="${esc(SET.updateUrl || '')}" placeholder="${DEFAULT_UPDATE_REPO} (default)" spellcheck="false"></label>
     <div class="row"><button class="btn sm" id="updCheck">Check for updates</button>${window.desktop ? '<button class="btn ghost sm" id="updFile">Update from file…</button>' : ''}<span id="updMsg" class="sm"></span></div></div>`);
 }
 
@@ -207,7 +216,7 @@ async function renderDataSettings() {
     <tr><td>Moves in collection</td><td class="n">${c.moves ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="collection">Delete collection</button></td></tr>
     <tr><td>Cached engine evaluations</td><td class="n">${c.evals ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="evals">Clear</button></td></tr>
     <tr><td>Cached Chess.com responses</td><td class="n">${c.http ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="http">Clear</button></td></tr></table>
-    <p>Storage used: <b>${mb(u.usage)}</b>${u.quota ? ` of ${mb(u.quota)} available` : ''}.</p>
+    <p>Storage used: <b>${mb(u.usage)}</b>${u.quota ? ` of ${mb(u.quota)} available` : ''}. Since 3.2 the app keeps up to ${LIMITS.reviews.toLocaleString()} saved reviews and ${LIMITS.evals.toLocaleString()} cached engine evaluations (was 400 and 40,000), so storage grows further with big batches; the oldest entries are removed beyond that. Your games and move collection are never trimmed.</p>
     <div class="row"><button class="btn ghost sm" id="setExport">Export games &amp; collection</button><label class="btn ghost sm">Import…<input type="file" id="setImport" accept=".json,application/json" hidden></label></div>`;
   const what = { reviews: 'all saved reviews (games will be re-analysed when opened)', collection: 'all saved games, reviews and your whole move collection', evals: 'the engine evaluation cache', http: 'cached Chess.com data' };
   host.querySelectorAll('[data-clr]').forEach(b => b.onclick = async () => {
@@ -243,14 +252,45 @@ async function fetchUpdateInfo(addr) {
   return { version: String(j.tag_name || '').replace(/^v/i, ''), url: asset ? asset.browser_download_url : j.html_url, notes: (j.name || '').slice(0, 120), page: j.html_url };
 }
 async function checkForUpdates() {
-  const msg = $('updMsg'), url = (SET.updateUrl || '').trim();
-  if (!url) { msg.textContent = window.desktop ? 'Enter your GitHub repository (owner/repo) or an update address, or use “Update from file…”.' : 'Enter your GitHub repository (owner/repo) or an update address, or just open the newer chess-analyzer.html: your data is kept.'; return; }
+  const msg = $('updMsg'), url = (SET.updateUrl || '').trim() || DEFAULT_UPDATE_REPO;
   msg.innerHTML = '<span class="spin"></span> Checking…';
+  const tok = checkForUpdates.tok = (checkForUpdates.tok || 0) + 1;     // only the newest check may write its answer
   try {
     const j = await fetchUpdateInfo(url);
+    if (tok !== checkForUpdates.tok) return;
     if (!j.version || cmpVersion(j.version, APP_VERSION) <= 0) { msg.textContent = `You are up to date (${APP_VERSION}).`; return; }
     msg.innerHTML = `Version <b>${esc(j.version)}</b> is available${j.notes ? ': ' + esc(j.notes) : ''}. `;
-    if (j.url && window.desktop && /\.html?(\?|$)/i.test(j.url)) { const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Install now'; b.onclick = async () => { msg.textContent = 'Downloading…'; const x = await window.desktop.installUpdate(j.url, j.version); msg.textContent = x && x.message || ''; }; msg.appendChild(b); }
+    if (j.url && window.desktop && /\.html?(\?|$)/i.test(j.url)) { const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Install now'; b.onclick = async () => { msg.textContent = 'Downloading…'; const x = await window.desktop.installUpdate(j.url, j.version, { reload: true }); msg.textContent = x && x.message || ''; }; msg.appendChild(b); }
     else if (j.url || j.page) { const a = document.createElement('a'); a.href = j.url || j.page; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Download'; msg.appendChild(a); }
-  } catch (e) { msg.textContent = 'Could not check: ' + e.message; }
+  } catch (e) { if (tok === checkForUpdates.tok) msg.textContent = 'Could not check: ' + e.message; }
+}
+
+/* Start-up check (SET.autoUpdate). Desktop: download and install the newer page right away; reload at once if nothing
+   is going on, otherwise offer a restart. Browser: show where to download it. Silent when offline or up to date; a
+   version that failed to install is not retried for 12 hours (no update loops). */
+async function autoUpdate() {
+  if (!SET.autoUpdate) return null;
+  if (navigator.webdriver && !window.__testAutoUpdate) return null;      // automated test runs never reach out to GitHub on their own
+  const src = (SET.updateUrl || '').trim() || DEFAULT_UPDATE_REPO;
+  let j; try { j = await fetchUpdateInfo(src); } catch (e) { return null; }
+  if (!j || !j.version || cmpVersion(j.version, APP_VERSION) <= 0) return null;
+  let tried = null; try { tried = JSON.parse(localStorage.getItem('ca.updateTried') || 'null'); } catch (e) { tried = null; }
+  if (tried && tried.v === j.version && Date.now() - tried.t < 12 * 3600e3) return null;
+  try { localStorage.setItem('ca.updateTried', JSON.stringify({ v: j.version, t: Date.now() })); } catch (e) { /* ignore */ }
+  const busy = () => !!(S.running || CCV.batch || S.retry || (S.game && S.game.plies.length) || document.querySelector('dialog[open] textarea:not(:placeholder-shown)'));
+  if (window.desktop && j.url && /\.html?(\?|$)/i.test(j.url)) {
+    toast(`Downloading Chess Analyzer ${j.version}…`, 'ok', 4000);
+    const r = await window.desktop.installUpdate(j.url, j.version, { reload: !busy() }).catch(e => ({ ok: false, message: e.message }));
+    if (!r || !r.ok) { toast('Automatic update failed: ' + (r && r.message || 'unknown error') + '. You can try again in Settings → About & updates.', 'err', 8000); return r; }
+    if (busy()) updateBanner(`Chess Analyzer ${j.version} is installed.`, 'Restart now', () => window.desktop.reload());
+    return r;
+  }
+  updateBanner(`Chess Analyzer ${j.version} is available (you have ${APP_VERSION}).`, 'Download', () => window.open(j.url || j.page, '_blank', 'noopener'));
+  return j;
+}
+function updateBanner(text, action, run) {
+  let b = $('updBanner');
+  if (!b) { b = document.createElement('div'); b.id = 'updBanner'; b.className = 'updbanner'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+  b.innerHTML = `<span>${esc(text)}</span><button class="btn xs">${esc(action)}</button><button class="x" title="Later" aria-label="Dismiss">✕</button>`;
+  b.querySelector('.btn').onclick = run; b.querySelector('.x').onclick = () => b.remove();
 }

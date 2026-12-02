@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.2.0
+**Move list & panels**
+- New **compact move list**: one move per line with its classification and a number (*Nf5 · Blunder · −0.52*). Click a move to unfold the full explanation under it, click again (or Esc) to fold it; Enter toggles the current move.
+- On the Moves tab the list now **uses the whole panel**: the explanation card folds into the list, the engine lines and the scoreboard shrink to one line (▸ opens them again), the game header is condensed.
+- The explanation card, engine lines, scoreboard and every Report section can be folded; the app remembers what you closed.
+- New settings group *Move list & review panel*: list style (compact / classic), when explanations open (on click / always / never), the number next to each move (evaluation change, evaluation, winning chances lost, nothing), classification words, focus mode, insights.
+
+**Move rules**
+- **Brilliant moves are stricter**: a move that escapes check (king move, block or capture) is never brilliant, nor is a move with three or fewer legal options, and material that is lost whatever you play (forks, pins) no longer counts as a sacrifice — only what you could have kept does.
+- Saved reviews are **re-classified automatically from their stored engine data** when the rules change: no re-analysis, and the Library/statistics follow the new rules.
+
+**Library, Chess.com, puzzles**
+- Library: show **any account's moves** instead of yours (chips for recently viewed profiles, or type a name); works in the move catalogue and the statistics.
+- **Batch analysis** rebuilt: up to 500 games or *all in the period*, from/to dates with quick ranges, depth choice, older months downloaded on demand, an estimate (time and storage) before starting, and **time left**, elapsed time and storage growth while it runs. The speed of your computer is learnt from finished games.
+- Games already analysed show their accuracy on the Chess.com page again after reopening a profile.
+- **Puzzle rating history**: kept for every attempt, charted on the Puzzles page, shown as a *Puzzles* card on your profile and as a line in your rating graph (Chess.com's highest/lowest puzzle rating is shown too).
+- **Insights**: per game in the Report (unconverted wins, comebacks, turning point, missed chances, time trouble, quick errors, longest think, phases, best run) and across games in the Library statistics (trend, colour, time control, weakest phase, conversion rate, time trouble, best/worst openings, blunder rate).
+
+**Updates & storage**
+- **Automatic updates**: at start-up the app checks the GitHub releases of `kaloa017/chess-analyzer`; the desktop app downloads the new version, replaces the old file, removes leftover downloads and reloads (or offers *Restart now* when a game is open). A version that fails to install is not retried for 12 hours.
+- **Storage limits raised**: up to 5,000 saved reviews (was 400) and 150,000 cached evaluations (was 40,000). Storage use grows accordingly — the batch panel and Settings → Data & storage show how much, and a batch reports how much it added. The app asks the browser to keep its storage persistent.
+
+**Fixes**
+- Overlapping update checks could overwrite each other's answer.
+- Threats view stays visible in the new focus mode.
+- Batch: a failed game no longer stops the whole batch; already-saved reviews made under older rules are upgraded instead of analysed again.
+
 ## 3.1.0
 - **Puzzles**: random / from your games / from any analysed game, difficulty 1-10, rating, hints, shipped pool.
 - **Fits any window**: measured layout, auto interface scale, tablet and phone modes.

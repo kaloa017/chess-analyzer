@@ -54,11 +54,17 @@ function isMiss(c, loss) {
    - attack:    a forcing attack (repeated checks) that no quieter move matches
    - defence:   the opponent is left with a single saving move (extremely difficult defence)
    - positional / exchange: long-term compensation the engine rates far above every alternative
+   Never brilliant: escaping check, positions with three or fewer legal moves, and material that is lost whatever
+   the mover plays (forks, pins) — only the part of the sacrifice that could have been kept counts.
    Every kind requires: no recapture, not losing afterwards, and the position not already won without the sacrifice.
    Below 1200 a sacrifice of two points (e.g. the exchange) is enough for the attacking kinds ("piece sacrifices are
    defined more generously for newer players"); above, a minor piece or more. */
 function brilliantKind(c, loss) {
-  const sac = Math.max(c.sac || 0, c.sacStatic || 0);
+  // escaping check is never brilliant: a king step, a block or a capture of the checker is a reaction, not an idea
+  if (c.checked) return null;
+  // with only two or three legal moves there is hardly a choice to be brilliant about
+  if (c.legalCount != null && c.legalCount <= 3) return null;
+  const sac = Math.max(c.sac || 0, c.sacStatic || 0) - (c.lostAnyway || 0);
   if (sac < 2 || c.isRecapture || c.givesMate || loss > CLASS_LIMITS.excellent || c.winAfter < 50) return null;
   const big = c.elo != null && c.elo < 1200 ? 2 : 3;
   if (c.afterMate > 0) return sac >= big && !c.altMate ? 'mate' : null;

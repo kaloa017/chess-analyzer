@@ -1,6 +1,6 @@
 /* "My Move Collection": every classified move of every analysed game (one row per game+ply, so re-analysing a game
    replaces its rows instead of adding new ones), with category counts, filters, trends and saved-game management. */
-const C = { rows: null, games: new Map(), hist: null, cls: '', tab: 'moves', page: 1, f: { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: null } };
+const C = { rows: null, games: new Map(), hist: null, cls: '', tab: 'moves', page: 1, f: { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: null, account: '' } };
 const COL_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 const PAGE = 48;
 
@@ -21,12 +21,46 @@ async function loadCollection() {
   if (C.f.mine == null) C.f.mine = SET.collectOnlyMine && myNameSet(SET).size > 0;
   renderCollection();
 }
+/* Whose moves are shown: a chosen account (one of the recently viewed profiles, or any player name), my own names, or
+   everyone (null). */
+function colWho() {
+  const a = C.f.account.trim().toLowerCase();
+  if (a) return new Set([a]);
+  return C.f.mine ? myNameSet(SET) : null;
+}
+// names worth offering in the account picker: recently viewed Chess.com profiles first, then players in the library
+function colAccounts() {
+  const seen = new Set(), out = [];
+  const add = (u, why) => { const k = String(u || '').trim(); if (!k || seen.has(k.toLowerCase())) return; seen.add(k.toLowerCase()); out.push({ u: k, why }); };
+  recentProfiles().forEach(r => add(r.u, 'recent'));
+  const cnt = new Map(); for (const r of C.rows || []) { const k = String(r.player || ''); cnt.set(k, (cnt.get(k) || 0) + 1); }
+  [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40).forEach(([u]) => add(u, 'library'));
+  return out;
+}
+function colAcctBar() {
+  const accts = colAccounts(), acct = C.f.account.trim(), mineN = myNameSet(SET).size, mineOn = !acct && C.f.mine;
+  const chip = (v, label, on, tip) => `<button class="chip pick${on ? ' on' : ''}" data-acct="${esc(v)}" title="${esc(tip || '')}">${label}</button>`;
+  return `<div class="acctbar"><span class="mute sm">Whose moves</span>
+      ${mineN ? chip('@me', 'Me', mineOn, 'Your own moves (Settings → Library & accounts)') : ''}${chip('@all', 'Everyone', !acct && !mineOn, 'Every move in the library')}
+      ${accts.filter(a => a.why === 'recent').slice(0, 6).map(a => chip(a.u, esc(a.u), acct.toLowerCase() === a.u.toLowerCase(), 'Recently viewed profile')).join('')}
+      <input type="text" id="fAcct" list="fAcctList" value="${esc(acct)}" placeholder="Any account name…" spellcheck="false" autocomplete="off" aria-label="Account name"><datalist id="fAcctList">${accts.map(a => `<option value="${esc(a.u)}">${a.why === 'recent' ? 'recently viewed' : 'in your library'}</option>`).join('')}</datalist></div>`;
+}
+const colNoneFor = acct => `<div class="warnbox info">No analysed games of <b>${esc(acct)}</b> in the library yet. <button class="btn xs" id="acctOpen">Open ${esc(acct)} on the Chess.com page</button> and use “Analyse games” there to add them.</div>`;
+function bindAcctBar(host) {
+  host.querySelectorAll('[data-acct]').forEach(b => b.onclick = () => {
+    const v = b.dataset.acct;
+    if (v === '@me') { C.f.account = ''; C.f.mine = true; } else if (v === '@all') { C.f.account = ''; C.f.mine = false; } else C.f.account = v;
+    C.page = 1; renderCollection();
+  });
+  const inp = host.querySelector('#fAcct'); if (inp) inp.onchange = e => { C.f.account = e.target.value.trim(); C.page = 1; renderCollection(); };
+  const ao = host.querySelector('#acctOpen'); if (ao) ao.onclick = () => { const u = C.f.account; showView('chesscom'); ccOpen(u); };
+}
 function colFiltered(ignoreCls = false) {
-  const f = C.f, mine = myNameSet(SET), opp = f.opp.trim().toLowerCase(), op = f.opening.trim().toLowerCase();
+  const f = C.f, who = colWho(), opp = f.opp.trim().toLowerCase(), op = f.opening.trim().toLowerCase();
   const lo = f.eloMin === '' ? null : +f.eloMin, hi = f.eloMax === '' ? null : +f.eloMax;
   return C.rows.filter(r => {
     if (!ignoreCls && C.cls && r.cls !== C.cls) return false;
-    if (f.mine && !mine.has(String(r.player).toLowerCase())) return false;
+    if (who && !who.has(String(r.player).toLowerCase())) return false;
     if (opp && !String(r.opp).toLowerCase().includes(opp)) return false;
     if (op && !String(r.opening).toLowerCase().includes(op)) return false;
     if (f.color && r.color !== f.color) return false;
@@ -54,9 +88,11 @@ function renderCollection() {
   const gamesIn = new Set(base.map(r => r.gid)).size, mineN = myNameSet(SET).size;
   const cards = COL_ORDER.map(k => `<button class="ccard${C.cls === k ? ' on' : ''}" data-cls="${k}" style="--c:${CLS[k].color}" aria-pressed="${C.cls === k}">${icon(k)}<b>${cnt[k] || 0}</b><span>${CLS[k].label}</span></button>`).join('');
   const f = C.f, sel = (id, opts, v) => `<select id="${id}">${opts.map(([val, lab]) => `<option value="${val}"${val === v ? ' selected' : ''}>${lab}</option>`).join('')}</select>`;
-  host.innerHTML = `<div class="ccards">${cards}</div>
+  const acctBar = colAcctBar(), acct = C.f.account.trim();
+  const noneFor = acct && !base.length ? colNoneFor(acct) : '';
+  host.innerHTML = `${acctBar}${noneFor}<div class="ccards">${cards}</div>
     <p class="note" style="margin-top:4px">${base.length} moves from ${gamesIn} game${gamesIn === 1 ? '' : 's'}${C.cls ? ` · showing <b>${CLS[C.cls].label}</b> moves (<a href="#" id="clrCls">show all</a>)` : ' · click a category to list its moves'}.</p>
-    <details class="filters" ${Object.entries(f).some(([k, v]) => k !== 'mine' && v) ? 'open' : ''}><summary>Filters</summary><div class="fgrid">
+    <details class="filters" ${Object.entries(f).some(([k, v]) => k !== 'mine' && k !== 'account' && v) ? 'open' : ''}><summary>Filters</summary><div class="fgrid">
       <label>Classification ${sel('fCls', [['', 'Any'], ...COL_ORDER.map(k => [k, CLS[k].label])], C.cls)}</label>
       <label>Opponent <input type="text" id="fOpp" value="${esc(f.opp)}" placeholder="name contains…"></label>
       <label>Opponent rating <span class="pair"><input type="number" id="fLo" value="${esc(f.eloMin)}" placeholder="min" min="0" max="4000"><input type="number" id="fHi" value="${esc(f.eloMax)}" placeholder="max" min="0" max="4000"></span></label>
@@ -64,7 +100,6 @@ function renderCollection() {
       <label>Opening <input type="text" id="fOpen" value="${esc(f.opening)}" placeholder="e.g. Sicilian"></label>
       <label>Colour ${sel('fCol', [['', 'Both'], ['w', 'White'], ['b', 'Black']], f.color)}</label>
       <label>Source ${sel('fSrc', [['', 'All'], ['chess.com', 'Chess.com'], ['lichess', 'Lichess'], ['pgn', 'Imported PGN']], f.source)}</label>
-      <label class="chk"><input type="checkbox" id="fMine" ${f.mine ? 'checked' : ''} ${mineN ? '' : 'disabled'}> Only my moves ${mineN ? '' : '<span class="mute sm">(set your usernames in Settings → General)</span>'}</label>
       <button class="btn ghost sm" id="fReset">Reset filters</button></div></details>
     <div class="sect">Move quality per day</div><div id="colTrend" class="chartbox"></div>
     <div class="sect">${C.cls ? CLS[C.cls].label + ' moves' : 'All moves'} <span class="mute">(newest first)</span></div><div id="colList" class="mlist"></div>`;
@@ -72,9 +107,10 @@ function renderCollection() {
   const clr = $('clrCls'); if (clr) clr.onclick = e => { e.preventDefault(); C.cls = ''; renderCollection(); };
   const bind = (id, key, ev = 'change') => { $(id)[ev === 'input' ? 'oninput' : 'onchange'] = e => { C.f[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; C.page = 1; clearTimeout(bind.t); bind.t = setTimeout(renderColResults, ev === 'input' ? 250 : 0); }; };
   bind('fOpp', 'opp', 'input'); bind('fLo', 'eloMin', 'input'); bind('fHi', 'eloMax', 'input'); bind('fFrom', 'from'); bind('fTo', 'to');
-  bind('fOpen', 'opening', 'input'); bind('fCol', 'color'); bind('fSrc', 'source'); bind('fMine', 'mine');
+  bind('fOpen', 'opening', 'input'); bind('fCol', 'color'); bind('fSrc', 'source');
+  bindAcctBar(host);
   $('fCls').onchange = e => { C.cls = e.target.value; C.page = 1; renderCollection(); };
-  $('fReset').onclick = () => { C.f = { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: false }; C.cls = ''; renderCollection(); };
+  $('fReset').onclick = () => { C.f = { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: C.f.mine, account: C.f.account }; C.cls = ''; renderCollection(); };
   renderColResults(true);
 }
 // re-render counts + trend + list (inputs keep focus because the filter form is not rebuilt)
@@ -138,30 +174,32 @@ async function loadLibraryHistory() {
   const model = SET.accuracyModel, out = [];
   for (const [gid, rv] of latest) {
     const g = C.games.get(gid); if (!g) continue;
-    let acc = null;
+    let acc = null, facts = null;
     try {
       const game = parsePgn(g.pgn);
       if (game.plies.length === rv.data.moves.length) {
         const f = rv.data.features || accuracyFeatures(game, rv.data);
         const sc = scoreAccuracy(f, model); acc = { w: sc.w, b: sc.b };
+        const res = { ...rv.data, accuracy: acc };
+        try { facts = { w: slimFacts(gameFacts(game, res, 'w')), b: slimFacts(gameFacts(game, res, 'b')) }; } catch (e) { facts = null; }
       }
     } catch (e) { acc = null; }
     if (!acc) continue;
     const ts = pgnTimestamp(headerTags(g.pgn)) || (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') ? { t: Date.UTC(+g.date.slice(0, 4), +g.date.slice(5, 7) - 1, +g.date.slice(8, 10), 12), exact: false } : null);
-    out.push({ gid, g, acc, t: ts ? ts.t : null, exact: !!(ts && ts.exact), day: g.date || null });
+    out.push({ gid, g, acc, facts, t: ts ? ts.t : null, exact: !!(ts && ts.exact), day: g.date || null });
   }
   C.hist = { model, rows: out };
 }
 async function renderLibraryStats(host) {
   if (!C.hist || C.hist.model !== SET.accuracyModel) { host.innerHTML = '<div class="empty"><span class="spin"></span> Computing statistics…</div>'; await loadLibraryHistory(); if (C.tab !== 'stats') return; }
-  const mine = myNameSet(SET), rows = C.hist.rows;
+  const mine = colWho() || myNameSet(SET), rows = C.hist.rows, who = C.f.account.trim();
   const mySide = g => (mine.has(String(g.white).toLowerCase()) ? 'w' : mine.has(String(g.black).toLowerCase()) ? 'b' : null);
   const useMine = mine.size > 0 && rows.some(r => mySide(r.g));
   const pt = (r, side) => ({ t: r.t, day: r.exact ? null : r.day, y: r.acc[side], gid: r.gid, exact: r.exact, label: `${r.g.white} – ${r.g.black} ${r.g.result}` });
   let series;
   if (useMine) {
     const my = rows.filter(r => mySide(r.g));
-    series = [{ name: 'Me', color: '#d4a24c', pts: my.map(r => pt(r, mySide(r.g))) }, { name: 'Opponents', color: '#8a8c92', dashed: true, thin: true, pts: my.map(r => pt(r, mySide(r.g) === 'w' ? 'b' : 'w')) }];
+    series = [{ name: who || 'Me', color: '#d4a24c', pts: my.map(r => pt(r, mySide(r.g))) }, { name: 'Opponents', color: '#8a8c92', dashed: true, thin: true, pts: my.map(r => pt(r, mySide(r.g) === 'w' ? 'b' : 'w')) }];
   } else series = [{ name: 'White', color: '#e7e5e0', pts: rows.map(r => pt(r, 'w')) }, { name: 'Black', color: '#8a8c92', pts: rows.map(r => pt(r, 'b')) }];
   const daily = true;
   const tsSeries = series.map(s => ({ ...s, points: dailySeries(s.pts.filter(p => p.y != null), 'mean') }));
@@ -169,17 +207,25 @@ async function renderLibraryStats(host) {
   const res = useMine ? rows.filter(r => mySide(r.g) && r.t != null).map(r => { const side = mySide(r.g), res = r.g.result; return { t: r.t, k: res === '1/2-1/2' ? 'draw' : (res === '1-0') === (side === 'w') ? 'win' : res === '*' ? null : 'loss' }; }).filter(x => x.k) : [];
   const months = bucketSeries(res, x => monthKey(x.t), key => ({ key, win: 0, draw: 0, loss: 0 }), (e, x) => { e[x.k]++; });
   const allAcc = series[0].pts.filter(p => p.y != null).map(p => p.y), avg = allAcc.length ? allAcc.reduce((a, b) => a + b, 0) / allAcc.length : null;
-  host.innerHTML = `<div class="stats">
+  const noRows = who && !rows.some(r => mySide(r.g));
+  host.innerHTML = `${colAcctBar()}${noRows ? colNoneFor(who) : ''}<div class="stats">
       <div class="stat"><div class="k">Analysed games</div><div class="v">${rows.length}</div><div class="s">${C.games.size} saved</div></div>
-      <div class="stat"><div class="k">${useMine ? 'My' : 'White’s'} mean accuracy</div><div class="v">${avg == null ? '–' : avg.toFixed(1)}</div><div class="s">${esc((ACCURACY_MODELS[SET.accuracyModel] || ACCURACY_MODELS.caps2).name)}</div></div>
+      <div class="stat"><div class="k">${useMine ? (who ? esc(who) + '’s' : 'My') : 'White’s'} mean accuracy</div><div class="v">${avg == null ? '–' : avg.toFixed(1)}</div><div class="s">${esc((ACCURACY_MODELS[SET.accuracyModel] || ACCURACY_MODELS.caps2).name)}</div></div>
       ${useMine ? `<div class="stat"><div class="k">Results</div><div class="v">${res.length}</div><div class="s"><span class="res-w">${res.filter(x => x.k === 'win').length}W</span> <span class="res-d">${res.filter(x => x.k === 'draw').length}D</span> <span class="res-l">${res.filter(x => x.k === 'loss').length}L</span></div></div>` : ''}
     </div>
     <div class="funs" id="libFun"></div>
+    ${useMine ? `<div class="panel"><div class="panelhd">Insights<span class="sp"></span><span class="mute sm">from ${who ? esc(who) + '’s' : 'your'} analysed games</span></div><div class="body" id="libIns"></div></div>` : ''}
     ${useMine ? '' : '<div class="warnbox info">Set your player names in Settings → General to see your own accuracy and results instead of White and Black.</div>'}
     <div class="panel"><div class="panelhd">Accuracy over time<span class="sp"></span><span class="mute sm">daily average</span></div>
       <div class="body"><div id="libAcc" class="chartbox"></div></div></div>
     ${useMine ? '<div class="panel"><div class="panelhd">Results per month</div><div class="body"><div id="libRes" class="chartbox"></div></div></div>' : ''}`;
+  bindAcctBar(host);
   libFun(rows, useMine, mySide);
+  if (useMine && $('libIns')) {
+    const items = rows.filter(r => r.facts && mySide(r.g)).map(r => ({ ...r.facts[mySide(r.g)], t: r.t }));
+    const list = libraryInsights(items), sym = { g: '✓', b: '!', w: '⚠', n: 'i' };
+    $('libIns').innerHTML = list.length ? `<div class="insights">${list.map(x => `<div class="insight"><i class="${x.tone}">${sym[x.tone]}</i><span><b>${esc(x.b)}</b> ${esc(x.text)}</span></div>`).join('')}</div>` : '<div class="sm mute">Analyse a few more games to get insights (most need at least 3–15 games).</div>';
+  }
   timeChart($('libAcc'), { series: tsSeries, daily, h: 250, yHardMax: 100, yFmt: v => Math.round(v), legend: true, empty: 'No analysed games with a date yet.',
     tip: (p, s) => [`${s.name}: ${p.y.toFixed(1)}`] });
   if (useMine) barChart($('libRes'), { labels: months.map(m => `${MONTHS[+m.key.slice(5) - 1]} ${m.key.slice(2, 4)}`), h: 200, stacks: [{ name: 'Wins', color: '#86b54f', values: months.map(m => m.win) }, { name: 'Draws', color: '#9a988f', values: months.map(m => m.draw) }, { name: 'Losses', color: '#d9594c', values: months.map(m => m.loss) }] });
@@ -187,7 +233,7 @@ async function renderLibraryStats(host) {
 // a few extra numbers from the saved games and the move catalogue
 function libFun(rows, useMine, mySide) {
   const el = $('libFun'); if (!el) return;
-  const mine = myNameSet(SET), mv = C.rows.filter(r => !useMine || mine.has(String(r.player).toLowerCase()));
+  const mine = colWho() || myNameSet(SET), mv = C.rows.filter(r => !useMine || mine.has(String(r.player).toLowerCase()));
   const n = (c) => mv.filter(r => r.cls === c).length, played = mv.filter(r => r.cls !== 'book' && r.cls !== 'forced').length;
   const card = (k, v, s) => `<div class="fun"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || ''}</div></div>`;
   const out = [card(useMine ? 'My moves analysed' : 'Moves analysed', mv.length, `${C.games.size} games`), card('Brilliant + great', n('brilliant') + n('great'), `${n('brilliant')} brilliant`), card('Blunders', n('blunder'), played ? `${(100 * n('blunder') / played).toFixed(1)} per 100 moves` : '')];

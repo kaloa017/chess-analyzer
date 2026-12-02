@@ -161,8 +161,26 @@ async function openGame(pgn, o = {}) {
       setStatus(`Loaded saved review (${saved.data.engine}, depth ${saved.data.depth}).`);
       renderAll(false); return;
     }
-    const others = (await Store.reviewsFor(gid).catch(() => [])).filter(r => r.data && r.data.version === ANALYSIS_VERSION && r.data.moves.length === game.plies.length).sort((a, b) => b.saved - a.saved);
+    const all = await Store.reviewsFor(gid).catch(() => []);
     if (S.gid !== gid) return;
+    const others = all.filter(r => r.data && r.data.version === ANALYSIS_VERSION && r.data.moves.length === game.plies.length).sort((a, b) => b.saved - a.saved);
+    // a review saved under older move rules: re-classify it from its stored evaluations instead of analysing again
+    if (!others.length) {
+      const old = all.filter(r => r.data && r.data.version !== ANALYSIS_VERSION && r.data.moves && r.data.moves.length === game.plies.length)
+        .sort((a, b) => (configKeyBody(b.configKey) === configKeyBody(key)) - (configKeyBody(a.configKey) === configKeyBody(key)) || b.saved - a.saved);
+      for (const r of old) {
+        const up = upgradeReview(game, r.data, cfg); if (!up) continue;
+        const newKey = ANALYSIS_VERSION + ':' + configKeyBody(r.configKey);
+        Store.saveAnalysis(pgn, game, up, newKey).catch(() => {});
+        if (newKey === key) {
+          S.res = rescoreAccuracy(S.game, up, SET.accuracyModel); S.fromSaved = true;
+          setStatus(`Loaded saved review (${up.engine}, depth ${up.depth}), updated to the current move rules.`);
+          renderAll(false); return;
+        }
+        others.push({ data: up, saved: r.saved });
+        break;
+      }
+    }
     if (others.length) {
       const r = others[0];
       S.res = rescoreAccuracy(S.game, r.data, SET.accuracyModel); S.fromSaved = true;
@@ -271,6 +289,34 @@ async function exportPdf() {
   btn.disabled = false;
 }
 
+/* ---------- rule upgrades ----------
+   When the move rules change (ANALYSIS_VERSION), every saved review is re-classified in the background from its stored
+   engine evaluations, so the Library, the move catalogue and the statistics follow the new rules without re-analysis. */
+async function upgradeSavedReviews() {
+  let keys; try { keys = await Store.reviewKeys(); } catch (e) { return 0; }
+  const ver = k => +String(k).split('|').pop().split(':')[0], byGid = new Map();
+  for (const k of keys) { const gid = String(k).split('|')[0]; if (!byGid.has(gid)) byGid.set(gid, []); byGid.get(gid).push(k); }
+  const todo = [...byGid.entries()].filter(([, ks]) => !ks.some(k => ver(k) === ANALYSIS_VERSION));
+  let n = 0;
+  for (const [gid, ks] of todo) {
+    if (RUN || CCV.batch) await new Promise(r => setTimeout(r, 2000));       // stay out of the way of a running analysis
+    try {
+      const row = await Store.getGame(gid); if (!row) continue;
+      const revs = (await Promise.all(ks.map(k => Store.getReview(k).catch(() => null)))).filter(r => r && r.data).sort((a, b) => b.saved - a.saved);
+      const game = parsePgn(row.pgn);
+      for (const r of revs) {
+        const up = upgradeReview(game, r.data, analysisCfg()); if (!up) continue;
+        await Store.saveAnalysis(row.pgn, game, up, ANALYSIS_VERSION + ':' + configKeyBody(r.configKey));
+        await Store.delReview(r.key);
+        n++; break;
+      }
+    } catch (e) { console.warn('could not upgrade', gid, e); }
+    await new Promise(r => setTimeout(r, 15));
+  }
+  if (n) { toast(`Updated ${n} saved review${n === 1 ? '' : 's'} to the new move rules (no re-analysis needed).`, 'ok', 6000); C.rows = null; C.hist = null; if (S.view === 'collection') loadCollection(); }
+  return n;
+}
+
 /* ---------- start-up ---------- */
 async function init() {
   registerCustomModel();
@@ -301,6 +347,7 @@ async function init() {
   $('shareCopy').onclick = async () => { $('shareUrl').select(); let ok = false; try { await navigator.clipboard.writeText($('shareUrl').value); ok = true; } catch (e) { try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } } $('shareMsg').textContent = ok ? 'Link copied to the clipboard.' : 'Select the link and copy it manually.'; };
   $('ccGo').onclick = () => ccSearch($('ccQ').value);
   $('ccQ').onkeydown = e => { if (e.key === 'Enter') ccSearch($('ccQ').value); };
+  ccRecentList();
   window.addEventListener('hashchange', handleHash);
   S.game = { startFen: START_FEN, plies: [], headers: {}, result: '*' };
   renderBoard(); renderEvalBar(); renderCoach(); renderTools(); renderPanel();
@@ -308,5 +355,8 @@ async function init() {
   if (!(await handleHash())) { if (VIEWS.includes(SET.startView) && SET.startView !== 'review') showView(SET.startView); else openImport(); }
   document.documentElement.dataset.ready = '1';      // start-up finished (the e2e tests wait for this)
   getEngine().catch(() => {});
+  setTimeout(() => upgradeSavedReviews().catch(() => {}), 2500);
+  setTimeout(() => autoUpdate().catch(() => {}), 1500);
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask the browser not to evict saved games
 }
 document.addEventListener('DOMContentLoaded', init);

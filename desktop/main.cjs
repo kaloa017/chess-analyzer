@@ -22,11 +22,29 @@ function open() {
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https:/.test(url)) shell.openExternal(url); } });
 }
 
-function install(file, version) {
+// Remove what earlier updates left behind: downloads in the temp folder and any other copies of the page in the
+// user-data folder (only the active chess-analyzer.html is kept). Your games live in IndexedDB and are never touched.
+function cleanup(keep) {
+  const dirs = [app.getPath('userData'), app.getPath('temp')];
+  for (const d of dirs) {
+    let names = []; try { names = fs.readdirSync(d); } catch { continue; }
+    for (const n of names) {
+      const f = path.join(d, n);
+      if (f === keep || !/^chess-analyzer.*\.(html?|tmp|part|old|bak)$/i.test(n)) continue;
+      try { fs.unlinkSync(f); } catch { /* in use: try again next time */ }
+    }
+  }
+}
+function install(file, version, o = {}) {
   if (!valid(file)) return { ok: false, message: 'That is not a Chess Analyzer file.' };
-  fs.copyFileSync(file, updated());
-  setTimeout(() => win && win.loadFile(pageFile()), 300);
-  return { ok: true, message: `Updated${version ? ' to ' + version : ''}. Reloading… (your data is untouched)` };
+  const got = versionOf(file);
+  if (version && got && newer(version, got)) return { ok: false, message: `The download contains version ${got}, not ${version}.` };
+  const dest = updated(), part = dest + '.part';
+  fs.copyFileSync(file, part);           // write next to the target first, then swap: never leaves a half-written page
+  fs.renameSync(part, dest);
+  cleanup(dest);
+  if (o.reload !== false) setTimeout(() => win && win.loadFile(pageFile()), 300);
+  return { ok: true, version: got || version, message: `Updated${got ? ' to ' + got : version ? ' to ' + version : ''}.${o.reload !== false ? ' Reloading…' : ' Restart to use it.'} (your data is untouched)` };
 }
 
 ipcMain.handle('update-from-file', async () => {
@@ -35,21 +53,24 @@ ipcMain.handle('update-from-file', async () => {
   return install(r.filePaths[0]);
 });
 
-ipcMain.handle('install-update', async (_e, url, version) => {
+ipcMain.handle('reload-app', () => { if (win) win.loadFile(pageFile()); return true; });
+ipcMain.handle('install-update', async (_e, url, version, o = {}) => {
   if (!/^https:\/\//.test(url) || !/\.html?(\?|$)/i.test(url)) { shell.openExternal(url); return { ok: false, message: 'Opened the download page in your browser.' }; }
   const tmp = path.join(app.getPath('temp'), 'chess-analyzer-update.html');
   try {
     await new Promise((resolve, reject) => {
-      const get = (u, hops) => https.get(u, res => {
+      const get = (u, hops) => https.get(u, { headers: { 'User-Agent': 'chess-analyzer-updater' } }, res => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 5) { res.resume(); return get(new URL(res.headers.location, u).href, hops + 1); }
         if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
         res.pipe(fs.createWriteStream(tmp)).on('finish', resolve).on('error', reject);
       }).on('error', reject);
       get(url, 0);
     });
-    return install(tmp, version);
-  } catch (e) { return { ok: false, message: 'Download failed: ' + e.message }; }
+    const r = install(tmp, version, o || {});
+    try { fs.unlinkSync(tmp); } catch { /* already gone */ }
+    return r;
+  } catch (e) { try { fs.unlinkSync(tmp); } catch { /* nothing to remove */ } return { ok: false, message: 'Download failed: ' + e.message }; }
 });
 
-app.whenReady().then(() => { Menu.setApplicationMenu(null); open(); app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) open(); }); });
+app.whenReady().then(() => { Menu.setApplicationMenu(null); cleanup(updated()); open(); app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) open(); }); });
 app.on('window-all-closed', () => app.quit());

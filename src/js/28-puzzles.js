@@ -12,6 +12,7 @@ function pzStats() {
   let s = {}; try { s = JSON.parse(localStorage.getItem(PZ_KEY) || '{}') || {}; } catch (e) { s = {}; }
   PZ.stats = { rating: 800, solved: 0, failed: 0, streak: 0, best: 0, by: {}, src: 'random', min: 1, max: 10, ...s };
   if (!PZ_SRC[PZ.stats.src]) PZ.stats.src = 'random';
+  if (!Array.isArray(PZ.stats.hist)) PZ.stats.hist = PZ.stats.solved + PZ.stats.failed ? [[Date.now(), PZ.stats.rating]] : [];   // records from before 3.2 had no history
   return PZ.stats;
 }
 function pzSave() { try { localStorage.setItem(PZ_KEY, JSON.stringify(PZ.stats)); } catch (e) { /* storage full or disabled */ } }
@@ -84,8 +85,12 @@ function renderPzStats() {
   el.innerHTML = `<div class="stats"><div class="stat"><div class="k">Puzzle rating</div><div class="v">${st.rating}</div><div class="s">starts at 800</div></div>
     <div class="stat"><div class="k">Solved</div><div class="v">${st.solved}</div><div class="s">${att ? Math.round(100 * st.solved / att) + '% first-try' : 'none yet'}</div></div>
     <div class="stat"><div class="k">Streak</div><div class="v">${st.streak}</div><div class="s">best ${st.best}</div></div></div>
-    <div class="pzbars" aria-label="Puzzles by level">${bars}</div><p class="note" style="margin:2px 0 0">Bars: puzzles tried per level (dark part = solved without a mistake). <button class="link" id="pzReset">Reset record</button> · <button class="link" id="pzClear">Delete all stored puzzles</button></p>`;
-  $('pzReset').onclick = () => { if (!confirm('Reset your puzzle rating, streak and counters?')) return; Object.assign(st, { rating: 800, solved: 0, failed: 0, streak: 0, best: 0, by: {} }); pzSave(); renderPzStats(); };
+    <div class="pzbars" aria-label="Puzzles by level">${bars}</div>
+    <div class="sect">Rating history</div><div id="pzRatingCh" class="chartbox"></div><p class="note" style="margin:2px 0 0">Bars: puzzles tried per level (dark part = solved without a mistake). <button class="link" id="pzReset">Reset record</button> · <button class="link" id="pzClear">Delete all stored puzzles</button></p>`;
+  const hp = pzHistory().map(([t, y]) => ({ t, y }));
+  timeChart($('pzRatingCh'), { series: [{ name: 'Puzzle rating', color: '#b48ef0', points: dailySeries(hp, 'last') }], daily: true, h: 150, legend: false, yFmt: v => Math.round(v),
+    empty: 'Solve a few puzzles to see your rating develop.', tip: p => [`Puzzle rating: ${Math.round(p.y)}${p.n > 1 ? ` (${p.n} puzzles that day, ${Math.round(p.lo)}–${Math.round(p.hi)})` : ''}`] });
+  $('pzReset').onclick = () => { if (!confirm('Reset your puzzle rating, streak and counters?')) return; Object.assign(st, { rating: 800, solved: 0, failed: 0, streak: 0, best: 0, by: {}, hist: [] }); pzSave(); renderPzStats(); };
   $('pzClear').onclick = async () => { if (!confirm('Delete every stored puzzle? Puzzles can be generated again at any time.')) return; const all = await Store.puzzles().catch(() => []); await Store.delPuzzles(all.map(p => p.id)).catch(() => {}); try { localStorage.removeItem('ca.puzzleSeed'); } catch (e) { /* ignore */ } PZ.cur = null; PZ.pos = null; PZ.state = 'idle'; toast(`Deleted ${all.length} puzzles.`); renderPuzzles(); };
 }
 
@@ -267,8 +272,17 @@ function pzWrong(m) {
 }
 function pzDelta(solved, factor = 1) {
   const st = pzStats(), d = Math.round(puzzleRatingDelta(st.rating, PZ.cur.diff, solved) * factor);
-  st.rating = Math.max(100, st.rating + d); return d;
+  st.rating = Math.max(100, st.rating + d);
+  pzHistPush(st);
+  return d;
 }
+// rating after every rated attempt: [time, rating], for the rating graphs (Puzzles page and your Chess.com profile)
+function pzHistPush(st) {
+  if (!Array.isArray(st.hist)) st.hist = [];
+  st.hist.push([Date.now(), st.rating]);
+  if (st.hist.length > 4000) st.hist.splice(0, st.hist.length - 4000);
+}
+const pzHistory = () => { const st = pzStats(); return Array.isArray(st.hist) ? st.hist.filter(h => Array.isArray(h) && h.length === 2) : []; };
 function pzBump(solved) { const st = pzStats(), k = PZ.cur.diff, e = st.by[k] || [0, 0]; e[1]++; if (solved) e[0]++; st.by[k] = e; }
 function pzFail() {
   if (PZ.failed || PZ.state === 'done') return;

@@ -11,7 +11,7 @@
    Records are keyed by stable ids, so re-analysing a game overwrites its rows instead of adding new ones. */
 
 const DB_NAME = 'chess-analyzer', DB_VERSION = 3;
-const LIMITS = { evals: 40000, reviews: 400 };
+const LIMITS = { evals: 150000, reviews: 5000 };   // raised in 3.2: batches of hundreds of games
 
 /* ---------- game identity ---------- */
 function cyrb53(str, seed = 0) {
@@ -87,7 +87,10 @@ const DEFAULT_SETTINGS = {
   pzHints: true, pzAutoNext: false, pzReplyMs: 480, pzPrefetch: true,
   sound: false, soundMove: true, soundCapture: true, soundCheck: true, volume: 60, animate: true, animMs: 180, animCapture: true, celebrate: true,
   retryHints: true, retryAttempts: 3, threats: false, myNames: '', ccUser: '', updateUrl: '', collectOnlyMine: false, customAcc: '',
+  movesStyle: 'list', moveDetails: 'click', movesFocus: true, listValue: 'change', listLabels: true, collapsed: '', reportClosed: '', insights: true,
+  autoUpdate: true,
 };
+const DEFAULT_UPDATE_REPO = 'kaloa017/chess-analyzer';   // where updates come from when no other source is set
 function cleanSettings(s) {          // keep only known keys of the right type (also used when restoring a settings file)
   const out = {};
   if (!s || typeof s !== 'object') return out;
@@ -101,6 +104,17 @@ function loadSettings() {
   return { ...DEFAULT_SETTINGS, ...cleanSettings(s) };
 }
 function saveSettings(s) { try { localStorage.setItem('ca.settings', JSON.stringify(s)); } catch (e) { /* storage full or disabled */ } }
+/* Recently opened Chess.com profiles (newest first), for quick picking in the Library and the search box. */
+const RECENT_KEY = 'ca.recentProfiles';
+function recentProfiles() {
+  try { const a = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => x && typeof x.u === 'string') : []; } catch (e) { return []; }
+}
+function addRecentProfile(u, extra = {}) {
+  if (!u) return;
+  const lc = String(u).toLowerCase(), list = recentProfiles().filter(x => x.u.toLowerCase() !== lc);
+  list.unshift({ u: String(u), t: Date.now(), ...extra });
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 20))); } catch (e) { /* storage full or disabled */ }
+}
 const myNameSet = s => new Set(String(s.myNames || '').split(/[,\s]+/).concat(s.ccUser || '').map(x => x.trim().toLowerCase()).filter(Boolean));
 
 /* ---------- IndexedDB ---------- */
@@ -150,6 +164,8 @@ const Store = {
   getReview: key => withStore('reviews', 'readonly', s => reqP(s.get(key))),
   reviewsFor: gid => withStore('reviews', 'readonly', s => reqP(s.index('gid').getAll(gid))),
   allReviews: () => withStore('reviews', 'readonly', s => reqP(s.getAll())),
+  reviewKeys: () => withStore('reviews', 'readonly', s => reqP(s.getAllKeys())),
+  delReview: key => withStore('reviews', 'readwrite', s => { s.delete(key); }),
   /* Save an analysed game: one game row, one review per configuration, and its catalogue rows (replacing older ones). */
   async saveAnalysis(pgn, game, res, configKey) {
     const { id, source } = gameIdentity(game);

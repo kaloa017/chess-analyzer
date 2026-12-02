@@ -26,7 +26,17 @@ test('import → progressive analysis → finished review without console errors
   assert.ok(r.bril >= 1, 'Opera game has a brilliant move');
   assert.equal(r.run, true, 'progress bar hidden after finishing');
   await page.click('#rtabs [data-tab="moves"]');
-  assert.equal(await page.locator('#panel .mv').count(), r.plies);
+  assert.equal(await page.locator('#panel .mr').count(), r.plies);
+  // compact list: the coach card is folded into the list; clicking a move opens its explanation, clicking again closes it
+  assert.equal(await page.locator('#coach').isHidden(), true);
+  await page.click('#panel .mr[data-i="3"]');
+  assert.equal(await page.evaluate(() => S.idx), 3);
+  assert.equal(await page.locator('.mdetail[data-i="3"]').count(), 1);
+  assert.match(await page.locator('.mdetail').innerText(), /—/);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('.mdetail[data-i="4"]').count(), 1, 'the open details follow the arrow keys');
+  await page.click('#panel .mr[data-i="4"]');
+  assert.equal(await page.locator('.mdetail').count(), 0);
   await page.click('#rtabs [data-tab="review"]');
   await page.click('.kmom >> nth=0');
   assert.ok(await page.evaluate(() => S.idx > 0));
@@ -34,6 +44,7 @@ test('import → progressive analysis → finished review without console errors
 });
 
 test('navigation, keyboard and engine lines', async () => {
+  await page.click('#rtabs [data-tab="moves"]');
   await page.evaluate(() => goto(0));
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
   assert.equal(await page.evaluate(() => S.idx), 2);
@@ -41,7 +52,9 @@ test('navigation, keyboard and engine lines', async () => {
   assert.equal(await page.evaluate(() => S.idx), await page.evaluate(() => S.game.plies.length));
   await page.keyboard.press('Home');
   await page.waitForFunction(() => S.lines && !S.lines.pending && !S.lines.prelim && S.lines.lines.length >= 2, null, { timeout: 30000 });
-  assert.ok(await page.locator('#lines .line').count() >= 2);
+  assert.equal(await page.locator('#lines .line').count(), 1, 'focus mode: one engine line');
+  await page.click('#lines [data-colk]');
+  assert.ok(await page.locator('#lines .line').count() >= 2, 'expanded: three lines');
   await page.keyboard.press('f');
   assert.equal(await page.evaluate(() => S.flip), true);
   await page.keyboard.press('f');
@@ -282,6 +295,35 @@ test('Chess.com: profile, ratings, charts, opponents, invalid and unknown userna
   } finally { await ctx.browser.close(); }
 });
 
+test('Chess.com batch: plan with estimate, period filter, time left, results kept after reopening', { timeout: 300000 }, async () => {
+  const ctx = (await launch()); await setFast(ctx.context); await mockChesscom(ctx.context);
+  try {
+    const p = await openApp(ctx.context, APP_URL, { ignore: [/example\.invalid/, /ERR_NAME_NOT_RESOLVED/, /ERR_TUNNEL_CONNECTION_FAILED/, /status of 404/] });
+    await p.keyboard.press('Escape');
+    await p.click('#nav [data-view="chesscom"]');
+    await p.fill('#ccQ', 'TestUser'); await p.click('#ccGo');
+    await p.waitForSelector('#ccBatchBox .bplan');
+    await p.selectOption('#bLimit', 'all'); await p.selectOption('#bDepth', '8');
+    assert.match(await p.locator('.bplan').innerText(), /4 to analyse[\s\S]*Estimated time ≈/);
+    // a period that holds only the two newest games
+    const from = await p.evaluate(() => { const d = new Date(Date.now() - 2 * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });   // local date: games 1 and 2 days old
+    await p.fill('#bFrom', from); await p.locator('#bFrom').dispatchEvent('change');
+    assert.match(await p.locator('.bplan').innerText(), /2 to analyse/);
+    await p.click('#ccBatch');
+    await p.waitForFunction(() => !CCV.batch && Object.keys(CCV.results).length === 2, null, { timeout: 240000 });
+    assert.match(await p.locator('#toast').innerText(), /2 games added to your Library/);
+    assert.equal(await p.evaluate(() => Store.count('games')), 2);
+    assert.ok(await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ca.batchSpeed') || '{}')).includes('8')), 'speed of this computer is learnt');
+    // reopening the profile restores "This app" accuracies from the Library
+    await p.evaluate(() => { CCV.results = {}; return ccFillResults(); });
+    assert.equal(await p.evaluate(() => Object.keys(CCV.results).length), 2);
+    // the recently viewed profile is offered in the Library
+    await p.click('#nav [data-view="collection"]');
+    await p.waitForSelector('.acctbar [data-acct="testuser"]');
+    assert.deepEqual(p.errors, []);
+  } finally { await ctx.browser.close(); }
+});
+
 test('cancel stops a running analysis and keeps partial results', async () => {
   const ctx = await launch(); await ctx.context.addInitScript(() => localStorage.setItem('ca.settings', JSON.stringify({ depth: 18, deep: true, selective: false })));
   try {
@@ -394,8 +436,7 @@ test('updates: version shown; check says newer / up to date from the update addr
     await ctx.context.route('https://updates.test/version.json', r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ version: served, url: 'https://updates.test/chess-analyzer.html', notes: 'More puzzles' }) }));
     await p.click('#nav [data-view="settings"]');
     assert.match(await p.locator('#appVer').innerText(), /^\d+\.\d+\.\d+$/);
-    await p.click('#updCheck');
-    assert.match(await p.locator('#updMsg').innerText(), /update address|open the newer/i);   // no address yet
+    assert.match(await p.locator('#set_updateUrl').getAttribute('placeholder'), /kaloa017\/chess-analyzer/);   // GitHub repo is the default source
     await p.fill('#set_updateUrl', 'https://updates.test/version.json'); await p.locator('#set_updateUrl').blur();
     await p.click('#updCheck');
     await p.waitForFunction(() => /available/.test($('updMsg').textContent));
@@ -549,12 +590,16 @@ test('moves list shows the time spent per move (from %clk), and the setting hide
     const pgn = `[TimeControl "180+2"]\n[White "A"]\n[Black "B"]\n[Result "*"]\n\n1. e4 {[%clk 0:02:59.0]} e5 {[%clk 0:02:55.0]} 2. Nf3 {[%clk 0:02:50.0]} Nc6 {[%clk 0:02:30.0]} *`;
     await p.evaluate(t => importText(t), pgn);
     await p.waitForFunction(() => S.res && !S.running, null, { timeout: 60000 });
-    const times = await p.locator('.moves .mv .tm').allInnerTexts();
+    const times = await p.locator('.mr .tm').allInnerTexts();
     assert.deepEqual(times, ['3.0s', '7.0s', '11s', '27s']);
-    await p.evaluate(() => goto(4));
-    assert.match(await p.locator('#coach').innerText(), /⏱ 27s/);
+    await p.click('.mr[data-i="4"]');
+    assert.match(await p.locator('.mdetail').innerText(), /⏱ 27s/);
     await p.evaluate(() => { SET.moveTimes = false; renderAll(false); });
-    assert.equal(await p.locator('.moves .mv .tm').count(), 0);
+    assert.equal(await p.locator('.mr .tm').count(), 0);
+    // classic two-column list still available
+    await p.evaluate(() => { SET.movesStyle = 'grid'; SET.moveTimes = true; renderAll(false); });
+    assert.deepEqual(await p.locator('.moves .mv .tm').allInnerTexts(), ['3.0s', '7.0s', '11s', '27s']);
+    assert.equal(await p.locator('#coach').isVisible(), true, 'grid style keeps the coach card');
     assert.deepEqual(p.errors, []);
   } finally { await ctx.browser.close(); }
 });
@@ -570,11 +615,11 @@ test('holding an arrow key: renders coalesce but the final position, highlight a
     await p.evaluate(() => goto(0));
     await p.evaluate(async () => { for (let i = 0; i < 12; i++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', repeat: i > 0, bubbles: true })); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); });
     assert.equal(await p.evaluate(() => S.idx), 12);
-    assert.equal(await p.locator('.moves .mv.cur').count(), 1);
-    assert.equal(await p.locator('.moves .mv.cur').getAttribute('data-i'), '12');
+    assert.equal(await p.locator('.mr.cur').count(), 1);
+    assert.equal(await p.locator('.mr.cur').getAttribute('data-i'), '12');
     assert.equal(await p.evaluate(() => curFen() === S.game.plies[11].fenAfter), true);
     await p.keyboard.press('ArrowLeft');
-    assert.equal(await p.locator('.moves .mv.cur').getAttribute('data-i'), '11');
+    assert.equal(await p.locator('.mr.cur').getAttribute('data-i'), '11');
     assert.deepEqual(p.errors, []);
   } finally { await ctx.browser.close(); }
 });

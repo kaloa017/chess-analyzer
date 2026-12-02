@@ -61,6 +61,19 @@ test('classification thresholds and brilliant rules', () => {
   assert.equal(C({ sac: 1, pvDiff: 2, winAfter: 70, winBest: 70, winSecond: 40 }).cls, 'great', 'pawn sacrifices are not brilliant');
   assert.equal(C({ book: true }).cls, 'book');
   assert.equal(C({ forced: true }).cls, 'forced');
+  // escaping check, near-forced positions and material lost anyway are never brilliant
+  assert.notEqual(C({ sac: 5, pvDiff: 2, winAfter: 70, winBest: 70, winSecond: 55, checked: true, kingMove: true }).cls, 'brilliant', 'king out of check');
+  assert.notEqual(C({ sac: 5, pvDiff: 2, winAfter: 70, winBest: 70, winSecond: 55, checked: true }).cls, 'brilliant', 'block or capture out of check');
+  assert.notEqual(C({ sac: 5, pvDiff: 2, winAfter: 70, winBest: 70, winSecond: 55, legalCount: 2 }).cls, 'brilliant', 'two legal moves');
+  assert.notEqual(C({ sac: 5, pvDiff: 2, winAfter: 70, winBest: 70, winSecond: 55, lostAnyway: 5 }).cls, 'brilliant', 'forked rook');
+  assert.equal(C({ sac: 9, pvDiff: 2, winAfter: 70, winBest: 70, winSecond: 55, lostAnyway: 5 }).cls, 'brilliant', 'giving more than was lost anyway');
+});
+
+test('unavoidable loss: forks and checks', () => {
+  // knight on c7 forks king e8 and rook a8, black to move: the rook is lost whatever black does
+  assert.equal(L.unavoidableLoss(L.parseFen('r3k3/2N5/8/8/8/8/8/4K3 b - - 0 1')), 5);
+  // nothing attacked: nothing lost
+  assert.equal(L.unavoidableLoss(L.parseFen('r3k3/8/8/8/8/8/8/4K3 b - - 0 1')), 0);
 });
 
 test('draws: stalemate, insufficient material, threefold, fivefold, 50/75-move rule', () => {

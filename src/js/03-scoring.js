@@ -108,4 +108,19 @@ function sacrificeValue(pos, m) {
   const after = captureGain(p);
   return Math.max(0, after - got - Math.max(0, nullGain));
 }
+// least material the side to move loses whatever it plays (a fork, a pin, a piece that is lost anyway).
+// Material that cannot be saved is not a sacrifice.
+function unavoidableLoss(pos, depth = 4) {
+  const p = clonePos(pos);
+  let best = Infinity;
+  for (const m of legalMoves(p)) {
+    const got = pv(m.cap) + (m.promo ? 8 : 0);
+    const u = makeMove(p, m);
+    const l = Math.max(0, captureGain(p, depth) - got);
+    undoMove(p, m, u);
+    if (l < best) best = l;
+    if (best === 0) break;
+  }
+  return best === Infinity ? 0 : best;
+}
 

@@ -109,14 +109,17 @@ function renderLinesCard() {
   if (!L || (L.pending && !L.lines.length)) body = '<div class="mute sm">Searching…</div>';
   else if (L.err) body = `<div class="mute sm">Engine unavailable: ${esc(L.err)}</div>`;
   else if (!L.lines.length || !L.lines[0].pv.length) body = '<div class="mute sm">No legal moves in this position.</div>';
-  else body = L.lines.slice(0, 3).map((ln, li) => {
+  else body = L.lines.slice(0, linesCompact() ? 1 : 3).map((ln, li) => {
     const seq = sanLine(fen, ln.pv, 10);
     const mv = seq.map((m, k) => `${m.color === 'w' || k === 0 ? `<span class="no">${m.full}${m.color === 'w' ? '.' : '…'}</span>` : ''}<button class="lm" data-li="${li}" data-k="${k}" title="Play the line up to ${esc(m.san)}">${esc(m.san)}</button>`).join(' ');
     return `<div class="line" data-li="${li}"><span class="rank" style="background:${LINE_COLORS[li]}" title="${li ? (li === 1 ? 'Second' : 'Third') + '-best move' : 'Best move'}">${li + 1}</span><span class="lev">${esc(fmtEval(whiteView(fen, ln.score)))}</span><span class="lmv">${mv}</span></div>`;
   }).join('');
   const dep = L && L.depth ? ` · depth ${L.depth}${L.pending || L.prelim ? '…' : ''}` : '';
-  c.innerHTML = `<div class="lhd"><b>Engine lines</b><span class="mute sm">${dep}</span><span class="sp"></span>
+  const cmp = linesCompact();
+  c.classList.toggle('compact', cmp);
+  c.innerHTML = `<div class="lhd"><button class="colbtn inline" data-colk="${colKey('lines')}" aria-expanded="${!cmp}" title="${cmp ? 'Show three engine lines' : 'Show only the best line'}">${cmp ? '▸' : '▾'}</button><b>Engine lines</b><span class="mute sm">${dep}</span><span class="sp"></span>
     <button class="btn ghost xs" id="altArrows" aria-pressed="${S.altArrows}" title="Draw arrows for the top three moves">${S.altArrows ? 'Hide' : 'Show'} arrows</button></div>${body}`;
+  bindColKeys(c);
   c.querySelectorAll('.lm').forEach(b => b.onclick = () => playLine(+b.dataset.li, +b.dataset.k));
   c.querySelectorAll('.line').forEach(d => { d.onmouseenter = () => { S.hoverLine = +d.dataset.li; renderArrows(); }; d.onmouseleave = () => { S.hoverLine = -1; renderArrows(); }; });
   $('altArrows').onclick = () => { S.altArrows = !S.altArrows; renderLinesCard(); renderArrows(); };
@@ -161,13 +164,43 @@ function threatHtml() {
   return `<div class="threatbox"><div class="sect" style="margin-top:0">⚠ ${side}’s threats</div>${body}</div>`;
 }
 
-/* ---------- coach card ---------- */
+/* ---------- coach card + move details ----------
+   The explanation of a move is built by moveDetail(); the coach card shows it for the current move, and the compact
+   move list can show the same details inline under any move (click to expand). */
+// is the coach card replaced by the inline details of the move list?
+const coachInList = () => !!(SET.movesFocus && S.tab === 'moves' && SET.moveDetails !== 'none' && SET.movesStyle === 'list' && S.game && S.game.plies.length && !S.retry && !inVar() && !S.threats);   // the threat view needs the card
+function moveDetail(idx, withThreats) {
+  const pl = S.game.plies[idx - 1], mv = S.res ? S.res.moves[idx - 1] : null;
+  if (!pl) return null;
+  if (!mv) return { color: '#3d3b37', sym: '…', html: `<div class="ctitle">${moveNum(pl.ply, pl.color)} ${esc(pl.san)}</div><p class="mute">${S.running ? 'This move has not been analysed yet; it will be classified as soon as the engine reaches it.' : 'Not analysed.'}</p>${withThreats ? threatHtml() : ''}` };
+  const m = CLS[mv.cls], ex = ensureExplanation(S.res, S.game, idx - 1) || { paras: [], lines: [] };
+  const btn = BAD.includes(mv.cls) && mv.bestSan ? `<div class="row tight"><button class="btn ghost sm" data-act="best" data-i="${idx}" title="Play the engine's move on the board">▶ Play ${bestMv(mv.bestSan)} instead</button>${S.res.partial ? '' : `<button class="btn ghost sm" data-act="retry" data-i="${idx}" title="Hide the answer and find the best move yourself">↻ Retry this ${m.label.toLowerCase()}</button>`}</div>` : '';
+  const timeChip = pl.t != null ? `<span class="chip" title="Time spent on this move · clock left ${fmtClock(pl.clk)}">⏱ ${fmtMoveTime(pl.t)}</span>` : '';
+  const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(mv.evBefore))} → ${esc(fmtEval(mv.evAfter))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
+  const lines = ex.lines && ex.lines.length ? `<div class="clines">${ex.lines.map(l => `<div class="cline"><b>${esc(l.label)}</b> ${esc(l.san)} <span class="chip">${esc(l.ev)}</span></div>`).join('')}</div>` : '';
+  return { color: m.color, sym: m.sym, html: `<div class="ctitle" style="color:${m.color}">${moveNum(pl.ply, pl.color)} ${esc(pl.san)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan)}</p>`).join('')}${lines}${btn}${withThreats ? threatHtml() : ''}` };
+}
+function bindDetail(host) {
+  host.querySelectorAll('[data-act=best]').forEach(b => b.onclick = e => { e.stopPropagation(); playBestAt(+b.dataset.i); });
+  host.querySelectorAll('[data-act=retry]').forEach(b => b.onclick = e => { e.stopPropagation(); startRetry(+b.dataset.i - 1); });
+}
+// play the engine's choice instead of the move at main-line index idx (1-based)
+function playBestAt(idx) {
+  const mv = S.res && S.res.moves[idx - 1]; if (!mv || !mv.bestUci) return;
+  S.v = null; S.idx = idx - 1;
+  const seq = sanLine(curFen(), [mv.bestUci], 1); if (!seq.length) { S.idx = idx; renderAll(); return; }
+  startVar('Engine’s choice'); seq[0].lineEval = mv.evBefore; S.v.moves.push(seq[0]); S.v.at = 1;
+  moveSound(seq[0].san);
+  renderAll({ from: seq[0].from, to: seq[0].to, flag: seq[0].flag, capPiece: seq[0].cap });
+}
 function renderCoach() {
   const c = $('coach');
+  c.hidden = coachInList();
+  if (c.hidden) return;
   if (!S.game || !S.game.plies.length) { c.innerHTML = '<div class="cbody"><div class="ctitle">Welcome</div><p>Import a game to start: paste a PGN, upload a file, or pick a game from your Chess.com archive. Then step through the moves with the arrow keys, or play your own moves on the board.</p></div>'; return; }
   if (S.retry) { renderRetryCoach(c); return; }
   if (inVar()) { renderVarCoach(c); return; }
-  const mv = curMove(), pl = curPly();
+  const pl = curPly();
   if (!pl) {
     const h = S.game.headers, op = S.res && S.res.opening;
     c.innerHTML = `<div class="big" style="background:#3d3b37">♟</div><div class="cbody"><div class="ctitle">${esc(h.White || 'White')} vs ${esc(h.Black || 'Black')}</div>
@@ -175,26 +208,25 @@ function renderCoach() {
       <p class="mute">Step through the game with ← →, click a move in an engine line to explore it, or drag a piece to try your own move.</p>${threatHtml()}</div>`;
     return;
   }
-  if (!mv) {
-    c.innerHTML = `<div class="big" style="background:#3d3b37">…</div><div class="cbody"><div class="ctitle">${moveNum(pl.ply, pl.color)} ${esc(pl.san)}</div><p class="mute">${S.running ? 'This move has not been analysed yet; it will be classified as soon as the engine reaches it.' : 'Not analysed.'}</p>${threatHtml()}</div>`;
-    return;
-  }
-  const m = CLS[mv.cls], ex = ensureExplanation(S.res, S.game, S.idx - 1) || { paras: [], lines: [] };
-  const btn = BAD.includes(mv.cls) && mv.bestSan ? `<div class="row tight"><button class="btn ghost sm" id="playBest" title="Play the engine's move on the board">▶ Play ${bestMv(mv.bestSan)} instead</button>${S.res.partial ? '' : `<button class="btn ghost sm" id="retryThis" title="Hide the answer and find the best move yourself">↻ Retry this ${m.label.toLowerCase()}</button>`}</div>` : '';
-  const timeChip = pl.t != null ? `<span class="chip" title="Time spent on this move · clock left ${fmtClock(pl.clk)}">⏱ ${fmtMoveTime(pl.t)}</span>` : '';
-  const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(mv.evBefore))} → ${esc(fmtEval(mv.evAfter))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
-  const lines = ex.lines && ex.lines.length ? `<div class="clines">${ex.lines.map(l => `<div class="cline"><b>${esc(l.label)}</b> ${esc(l.san)} <span class="chip">${esc(l.ev)}</span></div>`).join('')}</div>` : '';
-  c.innerHTML = `<div class="big" style="background:${m.color}">${m.sym}</div><div class="cbody"><div class="ctitle" style="color:${m.color}">${moveNum(pl.ply, pl.color)} ${esc(pl.san)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan)}</p>`).join('')}${lines}${btn}${threatHtml()}</div>`;
-  const pb = $('playBest');
-  if (pb) pb.onclick = () => {
-    S.v = null; S.idx--;
-    const seq = sanLine(curFen(), [mv.bestUci], 1); if (!seq.length) { S.idx++; return; }
-    startVar('Engine’s choice'); seq[0].lineEval = mv.evBefore; S.v.moves.push(seq[0]); S.v.at = 1;
-    moveSound(seq[0].san);
-    renderAll({ from: seq[0].from, to: seq[0].to, flag: seq[0].flag, capPiece: seq[0].cap });
-  };
-  const rb = $('retryThis');
-  if (rb) rb.onclick = () => startRetry(S.idx - 1);
+  const d = moveDetail(S.idx, true);
+  const collapsed = setHas('collapsed', 'coach');
+  c.classList.toggle('collapsed', collapsed);
+  c.innerHTML = `<div class="big" style="background:${d.color}">${d.sym}</div><div class="cbody">${d.html}</div><button class="colbtn" data-col="coach" title="${collapsed ? 'Show the explanation' : 'Show only the verdict'}" aria-expanded="${!collapsed}">${collapsed ? '▸' : '▾'}</button>`;
+  bindDetail(c); bindCollapse(c);
+}
+// small helpers for csv list settings (collapsed blocks, closed report sections)
+const setHas = (k, v) => String(SET[k] || '').split(',').includes(v);
+function setToggle(k, v) { const a = String(SET[k] || '').split(',').filter(Boolean), i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); SET[k] = a.join(','); saveSettings(SET); }
+/* Collapsible blocks. While the move list uses the whole panel (focus), the engine lines and the scoreboard start
+   collapsed; elsewhere they start open. Each mode remembers its own choice ("lines+" = opened in focus mode). */
+const colKey = b => (coachInList() ? b + '+' : b);
+const isCollapsed = b => (coachInList() ? !setHas('collapsed', b + '+') : setHas('collapsed', b));
+const linesCompact = () => isCollapsed('lines');
+function bindColKeys(host) {
+  host.querySelectorAll('[data-colk]').forEach(b => b.onclick = e => { e.stopPropagation(); setToggle('collapsed', b.dataset.colk); renderAll.howDone = false; renderAll(false); fitSoon(); });
+}
+function bindCollapse(host) {
+  host.querySelectorAll('[data-col]').forEach(b => b.onclick = e => { e.stopPropagation(); setToggle('collapsed', b.dataset.col); renderAll.howDone = false; renderAll(false); fitSoon(); });
 }
 function renderVarCoach(c) {
   const m = S.v.moves[S.v.at - 1], back = '<button class="btn ghost sm" id="vBack" title="Return to the game (Esc)">↩ Back to game</button>';
@@ -273,8 +305,14 @@ function renderScoreboard() {
     return `<tr><td title="${sideName(side)}"><span class="sw ${side}"></span>${sideName(side)}</td><td class="accv">${a == null ? (r ? '<span class="spin"></span>' : '–') : a.toFixed(1)}</td><td>${gr(side)}</td>` +
       SCORE_CLS.map(k => { const n = c[k] || 0; return `<td class="${n ? '' : 'z'}">${n ? `<button data-jump="${side}:${k}" title="Jump to ${sideName(side)}’s ${CLS[k].label.toLowerCase()} moves">${n}</button>` : '0'}</td>`; }).join('') + '</tr>';
   };
-  el.innerHTML = `<table><thead><tr><th></th><th title="Accuracy (${esc(ACCURACY_MODELS[r && r.accModel] ? ACCURACY_MODELS[r.accModel].name : 'CAPS2 fit')})">Acc.</th><th title="Game Rating">Rating</th>${SCORE_CLS.map(k => `<th title="${CLS[k].label}">${icon(k)}</th>`).join('')}</tr></thead>
+  if (isCollapsed('score')) {
+    const a = side => (done && r.accuracy[side] != null ? r.accuracy[side].toFixed(1) : r ? '…' : '–');
+    el.innerHTML = `<div class="sbmini"><button class="colbtn inline" data-colk="${colKey('score')}" aria-expanded="false" title="Show the full scoreboard">▸</button><span class="sbp" title="Accuracy"><span class="sw w"></span><span class="nm">${sideName('w')}</span><b>${a('w')}</b></span><span class="sbp" title="Accuracy"><span class="sw b"></span><span class="nm">${sideName('b')}</span><b>${a('b')}</b></span></div>`;
+    bindColKeys(el); return;
+  }
+  el.innerHTML = `<table><thead><tr><th><button class="colbtn" data-colk="${colKey('score')}" aria-expanded="true" title="Show only the accuracies">▾</button></th><th title="Accuracy (${esc(ACCURACY_MODELS[r && r.accModel] ? ACCURACY_MODELS[r.accModel].name : 'CAPS2 fit')})">Acc.</th><th title="Game Rating">Rating</th>${SCORE_CLS.map(k => `<th title="${CLS[k].label}">${icon(k)}</th>`).join('')}</tr></thead>
     <tbody>${row('w')}${row('b')}</tbody></table>`;
+  bindColKeys(el);
   el.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => {
     const [side, k] = b.dataset.jump.split(':'), list = r.moves.map((m, i) => i).filter(i => S.game.plies[i].color === side && r.moves[i].cls === k);
     if (!list.length) return;
@@ -316,12 +354,28 @@ function renderReview() {
       ${T('Avg. centipawn loss', acpl)}
       ${part ? '' : T('Opening accuracy', s => pa(s, 'opening')) + T('Middlegame accuracy', s => pa(s, 'middlegame')) + T('Endgame accuracy', s => pa(s, 'endgame'))}
     </table>
-    <div class="note" style="margin:10px 0 0">${summary('w')}${summary('b')}</div>
-    ${km ? `<div class="sect">Key moments</div><div class="kms">${km}</div>` : ''}
-    <div class="sect">Move quality</div><table class="cnt"><tr><td class="n mute">${sideName('w')}</td><td></td><td class="n mute">${sideName('b')}</td></tr>${rows}</table>
+    ${rsec('summary', 'Summary', `<div class="note" style="margin:0">${summary('w')}${summary('b')}</div>`)}
+    ${!part && SET.insights ? rsec('insights', 'Insights', insightsHtml()) : ''}
+    ${km ? rsec('moments', 'Key moments', `<div class="kms">${km}</div>`) : ''}
+    ${rsec('quality', 'Move quality', `<table class="cnt"><tr><td class="n mute">${sideName('w')}</td><td></td><td class="n mute">${sideName('b')}</td></tr>${rows}</table>`)}
     ${r.opening ? `<p class="note">Opening: <b style="color:var(--text)">${esc(r.opening.eco)} ${esc(r.opening.name)}</b></p>` : ''}${end}
     <p class="note">${esc(r.engine)} · depth ${r.depth}${r.quickDepth && r.quickDepth < r.depth ? ` (quick pass at ${r.quickDepth})` : ''}${r.verified ? `; ${r.verified} critical positions re-checked at depth ${r.deepDepth}` : ''}${r.ratingAware ? '; rating-aware labels' : ''}${r.budgetHit ? '; time budget reached, some positions kept the quick evaluation' : ''}${r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : ''}${S.fromSaved ? ' · loaded from saved reviews' : ''} · accuracy model: ${esc((ACCURACY_MODELS[r.accModel] || ACCURACY_MODELS.caps2).name)}.</p></div>`;
   $('panel').querySelectorAll('.kmom').forEach(e => e.onclick = () => goto(+e.dataset.i));
+  $('panel').querySelectorAll('details.rsec').forEach(d => d.ontoggle = () => { if (d.open === setHas('reportClosed', d.dataset.sec)) setToggle('reportClosed', d.dataset.sec); });
+}
+// a collapsible section of the report; which ones are closed is remembered
+const rsec = (id, title, html) => `<details class="rsec" data-sec="${id}"${setHas('reportClosed', id) ? '' : ' open'}><summary>${title}</summary>${html}</details>`;
+// insights for my side when I am one of the players, otherwise for both
+function insightsHtml() {
+  const mine = myNameSet(SET), h = S.game.headers;
+  const sides = mine.has(String(h.White || '').toLowerCase()) ? ['w'] : mine.has(String(h.Black || '').toLowerCase()) ? ['b'] : ['w', 'b'];
+  const sym = { g: '✓', b: '!', w: '⚠', n: 'i' };
+  const block = side => {
+    let list = []; try { list = gameInsights(S.game, S.res, side); } catch (e) { console.warn('insights failed', e); }
+    if (!list.length) return '';
+    return `${sides.length > 1 ? `<div class="sm mute" style="margin:4px 0 2px">${sideName(side)}</div>` : ''}<div class="insights">${list.slice(0, 7).map(x => `<div class="insight"><i class="${x.tone}">${sym[x.tone]}</i><span><b>${esc(x.b)}</b> ${esc(x.text)}</span></div>`).join('')}</div>`;
+  };
+  return sides.map(block).join('') || '<div class="sm mute">Nothing stands out in this game.</div>';
 }
 // evaluation graph under the board (Chart.js); redrawn only when the data changes, otherwise just the cursor moves
 function drawGraph() {
@@ -334,9 +388,69 @@ function drawGraph() {
     label: i => { if (!i) return 'Start · ' + fmtEval(S.res.evals[0] || { cp: 0 }); const p = S.game.plies[i - 1], m = S.res.moves[i - 1], e = S.res.evals[i]; return `${moveNum(p.ply, p.color)} ${p.san}${e ? ' · ' + fmtEval(e) : ''}${m ? ' · ' + CLS[m.cls].label : ''}`; } });
 }
 const GLYPH = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss: '×', blunder: '??' };
+// the number shown next to a move in the compact list (SET.listValue)
+function listValue(j) {
+  const m = S.res && S.res.moves[j], pl = S.game.plies[j], v = SET.listValue;
+  if (!m || v === 'none') return { t: '', c: '' };
+  if (v === 'eval') { const e = S.res.evals[j + 1]; return { t: e ? fmtEval(e) : '', c: '' }; }
+  if (v === 'loss') return m.cls === 'book' || m.cls === 'forced' || m.loss < 0.005 ? { t: '', c: '' } : { t: `−${Math.round(m.loss * 100)}%`, c: BAD.includes(m.cls) ? 'neg' : '' };
+  // 'change': what the move did to the evaluation, in pawns from the mover's side (0.00 for the best move)
+  if (m.cls === 'book' || m.cls === 'forced' || !m.evBefore || !m.evAfter) return { t: '', c: '' };
+  if (m.evAfter.mate != null || m.evBefore.mate != null) return { t: fmtEval(m.evAfter), c: '' };
+  const d = ((m.evAfter.cp - m.evBefore.cp) / 100) * (pl.color === 'w' ? 1 : -1);
+  const r = Math.round(d * 100) / 100;
+  return { t: r === 0 ? '0.00' : (r > 0 ? '+' : '−') + Math.abs(r).toFixed(2), c: BAD.includes(m.cls) ? 'neg' : r === 0 ? 'zero' : r > 0 ? 'pos' : '' };
+}
+function moveRow(j) {
+  const pl = S.game.plies[j], m = S.res ? S.res.moves[j] : null, k = m ? CLS[m.cls] : null, notable = m && (GLYPH[m.cls] || m.cls === 'book');
+  const ic = m ? icon(m.cls) : '<span class="ico pend" title="Not analysed yet"></span>', val = listValue(j);
+  const tm = SET.moveTimes && pl.t != null ? `<span class="tm" title="Time spent · clock left ${fmtClock(pl.clk)}">${fmtMoveTime(pl.t)}</span>` : '';
+  const lab = SET.listLabels && k ? `<span class="cl"${GLYPH[m.cls] ? ` style="color:${k.color}"` : ''}>${k.label}</span>` : '<span class="cl"></span>';
+  const exp = SET.moveDetails !== 'none' ? `<span class="chev" aria-hidden="true">▸</span>` : '';
+  return `<button class="mr${S.idx === j + 1 && !inVar() ? ' cur' : ''}${pl.color === 'b' ? ' bl' : ''}" data-i="${j + 1}" aria-expanded="false"><span class="no">${pl.color === 'w' || j === 0 ? moveNum(pl.ply, pl.color) : ''}</span>${ic}<span class="san"${notable && GLYPH[m.cls] ? ` style="color:${k.color}"` : ''}>${esc(pl.san)}${m && GLYPH[m.cls] ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${lab}<span class="val ${val.c}">${esc(val.t)}</span>${tm}${exp}</button>`;
+}
+// which row's details are open: 'current' follows the shown move; 'click' keeps the clicked move open while stepping
+const openRow = () => (SET.moveDetails === 'none' || inVar() ? null : SET.moveDetails === 'current' ? (S.idx || null) : S.openRow != null ? S.idx || null : null);
+function placeDetail(box) {
+  const want = openRow(), old = box.querySelector('.mdetail');
+  if (old && +old.dataset.i === want && old.dataset.sig === detailSig(want)) return;
+  if (old) { const r = box.querySelector(`.mr[data-i="${old.dataset.i}"]`); if (r) { r.classList.remove('open'); r.setAttribute('aria-expanded', 'false'); } old.remove(); }
+  if (!want) return;
+  const row = box.querySelector(`.mr[data-i="${want}"]`); if (!row) return;
+  const d = moveDetail(want, want === S.idx); if (!d) return;
+  row.classList.add('open'); row.setAttribute('aria-expanded', 'true');
+  const el = document.createElement('div');
+  el.className = 'mdetail'; el.dataset.i = want; el.dataset.sig = detailSig(want);
+  el.innerHTML = `<div class="big" style="background:${d.color}">${d.sym}</div><div class="cbody">${d.html}</div>`;
+  row.after(el); bindDetail(el);
+}
+const detailSig = i => (i && S.res && S.res.moves[i - 1] ? S.res.moves[i - 1].cls + (S.res.partial ? 'p' : 'f') + (S.threats && S.threatRes && S.threatRes.fen === curFen() ? (S.threatRes.pending ? 't…' : 't') : '') : '-');
 function renderMoves() {
+  if (SET.movesStyle !== 'list') return renderMovesGrid();
+  const key = ['L', S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes, SET.listValue, SET.listLabels, SET.moveDetails].join('|');
+  let box = $('panel').firstElementChild;
+  if (!(box && box.classList.contains('mlistc') && renderMoves.key === key)) {
+    renderMoves.key = key;
+    const pl = S.game.plies;
+    $('panel').innerHTML = `<div class="mlistc">${pl.map((_, j) => moveRow(j)).join('')}</div>`;
+    box = $('panel').firstElementChild;
+    box.onclick = e => {
+      const r = e.target.closest('.mr'); if (!r || !box.contains(r)) return;
+      const i = +r.dataset.i;
+      if (SET.moveDetails === 'click') S.openRow = S.idx === i && S.openRow != null ? null : i;   // a second click on the open move closes it
+      if (S.idx !== i || inVar()) goto(i); else placeDetail(box);
+    };
+  } else {
+    const old = box.querySelector('.mr.cur'); if (old) old.classList.remove('cur');
+    const now = inVar() ? null : box.querySelector(`.mr[data-i="${S.idx}"]`); if (now) now.classList.add('cur');
+  }
+  placeDetail(box);
+  const cur = box.querySelector('.mr.cur');
+  if (cur) { const d = box.querySelector('.mdetail'); (d && +d.dataset.i === S.idx ? d : cur).scrollIntoView({ block: 'nearest' }); if (d && +d.dataset.i === S.idx) cur.scrollIntoView({ block: 'nearest' }); }
+}
+function renderMovesGrid() {
   // Stepping through a game only moves the highlight: rebuild the whole list only when its content changed.
-  const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes].join('|');
+  const key = ['G', S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes].join('|');
   const box = $('panel').firstElementChild;
   if (box && box.classList.contains('moves') && renderMoves.key === key) {
     const old = box.querySelector('.mv.cur'); if (old) old.classList.remove('cur');
@@ -398,6 +512,7 @@ function renderAll(anim = null) {
     return;
   }
   scheduleLines(); scheduleThreats();
+  $('right').classList.toggle('focus', coachInList());
   renderBoard(anim); renderVarBar(); renderCoach(); renderLinesCard(); renderTools(); renderGameHead(); renderScoreboard(); drawGraph();
   if (S.tab !== 'how' || !renderAll.howDone) { renderPanel(); renderAll.howDone = S.tab === 'how'; }
 }
@@ -413,7 +528,7 @@ function bindReviewUi() {
     $('bPlay').textContent = '⏸';
     S.timer = setInterval(() => { if (S.v ? S.v.at >= S.v.moves.length : S.idx >= S.game.plies.length) { clearInterval(S.timer); S.timer = null; $('bPlay').textContent = '▶'; } else step(1); }, 900);
   };
-  document.querySelectorAll('#rtabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderAll.howDone = false; renderPanel(); });
+  document.querySelectorAll('#rtabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderAll.howDone = false; if (S.game && S.game.plies.length) renderAll(false); else renderPanel(); fitSoon(); });
   $('tThreats').onchange = e => toggleThreats(e.target.checked);
   document.addEventListener('keydown', e => {
     if (S.view !== 'review' || e.altKey || e.target.matches('input,textarea,select') || document.querySelector('dialog[open]')) return;
@@ -421,7 +536,8 @@ function bindReviewUi() {
     else if (e.key === 'Home' && !S.retry) goto(0); else if (e.key === 'End' && !S.retry) goto(1e9);
     else if (e.key === 'f' || e.key === 'F') { S.flip = !S.flip; renderAll(); }
     else if (e.key === 't' || e.key === 'T') { if (S.game) toggleThreats(); }
-    else if (e.key === 'Escape') { if (S.retry) stopRetry(); else backToGame(); }
+    else if (e.key === 'Escape') { if (S.retry) stopRetry(); else if (S.v) backToGame(); else if (S.openRow != null) { S.openRow = null; renderPanel(); } }
+    else if (e.key === 'Enter' && S.tab === 'moves' && SET.moveDetails === 'click' && S.idx) { S.openRow = S.openRow != null ? null : S.idx; renderPanel(); }
     else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); }
     else return;
   });

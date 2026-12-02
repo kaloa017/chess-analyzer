@@ -87,6 +87,8 @@ function validateStats(d) {
     };
   }
   out.tactics = d.tactics && d.tactics.highest ? num(d.tactics.highest.rating) : null;
+  out.tacticsDate = d.tactics && d.tactics.highest ? num(d.tactics.highest.date) : null;
+  out.tacticsLow = d.tactics && d.tactics.lowest ? num(d.tactics.lowest.rating) : null;
   out.puzzleRush = d.puzzle_rush && d.puzzle_rush.best ? num(d.puzzle_rush.best.score) : null;
   out.fide = num(d.fide) || null;
   return out;
