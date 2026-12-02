@@ -320,8 +320,8 @@ function plDraw() {
   const xy = s => [(PL.flip ? 7 - (s & 7) : s & 7) * q, (PL.flip ? s >> 3 : 7 - (s >> 3)) * q];
   if (PL.sel != null) { const [x, y] = xy(PL.sel); ctx.fillStyle = 'rgba(120,200,60,.45)'; ctx.fillRect(x, y, q, q); }
   for (const m of PL.targets) {
-    const [x, y] = xy(m.to); ctx.fillStyle = 'rgba(20,20,20,.3)'; ctx.beginPath();
-    if (PL.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.46, 0, 7); ctx.arc(x + q / 2, y + q / 2, q * 0.36, 0, 7, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, 7);
+    const [x, y] = xy(m.to); ctx.fillStyle = 'rgba(20,20,20,.22)'; ctx.beginPath();
+    if (PL.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.5, 0, 7); ctx.arc(x + q / 2, y + q / 2, q * 0.4, 0, 7, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, 7);
     ctx.fill();
   }
   if (PL.hint) {   // arrow for the hint

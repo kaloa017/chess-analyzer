@@ -1,5 +1,5 @@
 {
-  "version": "3.3.0",
+  "version": "3.3.1",
   "url": "https://github.com/kaloa017/chess-analyzer/releases/latest/download/chess-analyzer.html",
   "notes": "Play page (live move labels, position editor, bot levels 1-10), Explanation tab, update prompt, flags, outside coordinates"
 }

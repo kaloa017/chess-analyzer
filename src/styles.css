@@ -137,7 +137,8 @@ main.review{display:grid;grid-template-columns:auto var(--sidew,440px);gap:22px;
 @keyframes capFade{to{opacity:0;transform:scale(.85)}}
 .dragimg{position:fixed;z-index:50;pointer-events:none}
 .tgt{position:absolute;z-index:3;width:30%;height:30%;border-radius:50%;background:rgba(0,0,0,.16);pointer-events:none}
-.tgt.cap{inset:4%;width:auto;height:auto;box-sizing:border-box;background:transparent;border:max(3px,calc(var(--sq)/96)) solid rgba(0,0,0,.18);border-radius:50%}
+/* capture: a thick ring that hugs the square's edges (like Chess.com), so the piece on the square never hides it */
+.tgt.cap{inset:0;width:auto;height:auto;box-sizing:border-box;background:transparent;border:calc(var(--sq) / 8 * .1) solid rgba(0,0,0,.16);border-radius:50%;z-index:1}
 .badge{position:absolute;z-index:5;top:-6px;right:-6px;width:calc(var(--sq)/8*.36);height:calc(var(--sq)/8*.36);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:calc(var(--sq)/8*.19);box-shadow:0 1px 3px rgba(0,0,0,.45)}
 .sq[data-sq$="7"] .badge,.sq .badge{top:2px;right:2px}
 #arrows{position:absolute;inset:0;z-index:4;pointer-events:none;width:100%;height:100%}

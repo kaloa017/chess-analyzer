@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.3.1
+- The capture ring now hugs the edges of the square (like Chess.com), so the piece standing there no longer hides part of it. Same on the Puzzles and Play boards.
+
 ## 3.3.0
 **New: Play page**
 - **Free play** on a board where every move is checked by Stockfish and labelled like in a review (Book, Best, Inaccuracy, Blunder…), with a short explanation, the best move, a hint (H) and undo (←).

@@ -341,8 +341,8 @@ function pzDraw() {
   if (PZ.hint != null) { const [x, y] = xy(PZ.hint); ctx.strokeStyle = '#6fcf3f'; ctx.lineWidth = q * 0.07; ctx.strokeRect(x + q * 0.04, y + q * 0.04, q * 0.92, q * 0.92); }
   if (PZ.flash) { tint(PZ.flash.from, 'rgba(217,89,76,.55)'); tint(PZ.flash.to, 'rgba(217,89,76,.55)'); }
   for (const m of PZ.targets) {
-    const [x, y] = xy(m.to); ctx.fillStyle = 'rgba(20,20,20,.3)'; ctx.beginPath();
-    if (PZ.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.46, 0, 7); ctx.arc(x + q / 2, y + q / 2, q * 0.36, 0, 7, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, 7);
+    const [x, y] = xy(m.to); ctx.fillStyle = 'rgba(20,20,20,.22)'; ctx.beginPath();
+    if (PZ.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.5, 0, 7); ctx.arc(x + q / 2, y + q / 2, q * 0.4, 0, 7, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, 7);
     ctx.fill();
   }
   cvCoords('puzBoard', PZ.flip);
