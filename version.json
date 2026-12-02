@@ -1,5 +1,5 @@
 {
-  "version": "3.2.0",
+  "version": "3.2.1",
   "url": "https://github.com/kaloa017/chess-analyzer/releases/latest/download/chess-analyzer.html",
-  "notes": "Compact move list, stricter brilliant moves, auto-updates, batch analysis with time left, insights"
+  "notes": "Fixes typing in search boxes in the desktop app; compact move list, stricter brilliant moves, auto-updates, batch analysis, insights"
 }

@@ -319,6 +319,10 @@ async function upgradeSavedReviews() {
 
 /* ---------- start-up ---------- */
 async function init() {
+  // desktop app: native confirm/alert dialogs that do not break typing afterwards (Electron on Windows)
+  if (window.desktop && window.desktop.confirm) { window.confirm = m => window.desktop.confirm(String(m)); window.alert = m => { window.desktop.alert(String(m)); }; }
+  // clicking a text field while the page has lost the keyboard: ask the window to give it back
+  addEventListener('mousedown', e => { if (window.desktop && window.desktop.refocus && e.target.closest && e.target.closest('input,textarea,select') && !document.hasFocus()) window.desktop.refocus(); }, true);
   registerCustomModel();
   // browsers only allow audio after a user gesture: load the sound files on the first click or key
   const warm = () => { preloadSounds(); removeEventListener('pointerdown', warm); removeEventListener('keydown', warm); };

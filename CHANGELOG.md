@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.2.1
+- Desktop app: text fields (Chess.com search, settings search, Library filters…) could stop accepting typing after a confirmation popup or after the app reloaded itself during an update. The popups are now native dialogs and the window gives the keyboard back to the page after reloads, dialogs and clicks into a text field.
+- Releases are now published automatically when the version changes (GitHub Actions on Node 22).
+
 ## 3.2.0
 **Move list & panels**
 - New **compact move list**: one move per line with its classification and a number (*Nf5 · Blunder · −0.52*). Click a move to unfold the full explanation under it, click again (or Esc) to fold it; Enter toggles the current move.

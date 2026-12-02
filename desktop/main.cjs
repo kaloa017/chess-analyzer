@@ -18,6 +18,11 @@ function open() {
   win = new BrowserWindow({ width: 1400, height: 900, backgroundColor: '#262421', autoHideMenuBar: true, title: 'Chess Analyzer',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.loadFile(pageFile());
+  // Electron on Windows can leave text fields unable to receive typing after a reload or a native dialog until the
+  // window is re-focused: give the page the keyboard back whenever it (re)loads or the window gets focus.
+  const refocus = () => { if (!win || win.isDestroyed()) return; win.webContents.focus(); };
+  win.webContents.on('did-finish-load', refocus);
+  win.on('focus', refocus);
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https:/.test(url)) shell.openExternal(url); } });
 }
@@ -49,10 +54,23 @@ function install(file, version, o = {}) {
 
 ipcMain.handle('update-from-file', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Choose the new chess-analyzer.html', filters: [{ name: 'Chess Analyzer', extensions: ['html'] }], properties: ['openFile'] });
+  afterDialog();
   if (r.canceled || !r.filePaths[0]) return { ok: false, message: '' };
   return install(r.filePaths[0]);
 });
 
+// confirm()/alert() replacements: the page's own dialogs break keyboard input in Electron on Windows, so they are shown
+// by the main process and the window is blurred and re-focused afterwards.
+function afterDialog() { setTimeout(() => { if (!win || win.isDestroyed()) return; win.blur(); win.focus(); win.webContents.focus(); }, 30); }
+ipcMain.on('confirm-sync', (e, msg) => {
+  e.returnValue = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['OK', 'Cancel'], defaultId: 0, cancelId: 1, title: 'Chess Analyzer', message: String(msg || '') }) === 0;
+  afterDialog();
+});
+ipcMain.on('alert-sync', (e, msg) => {
+  dialog.showMessageBoxSync(win, { type: 'info', buttons: ['OK'], title: 'Chess Analyzer', message: String(msg || '') });
+  e.returnValue = true; afterDialog();
+});
+ipcMain.on('refocus', () => afterDialog());
 ipcMain.handle('reload-app', () => { if (win) win.loadFile(pageFile()); return true; });
 ipcMain.handle('install-update', async (_e, url, version, o = {}) => {
   if (!/^https:\/\//.test(url) || !/\.html?(\?|$)/i.test(url)) { shell.openExternal(url); return { ok: false, message: 'Opened the download page in your browser.' }; }
