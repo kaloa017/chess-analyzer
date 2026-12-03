@@ -1,5 +1,5 @@
 {
-  "version": "3.4.0",
+  "version": "3.4.1",
   "url": "https://github.com/kaloa017/chess-analyzer/releases/latest/download/chess-analyzer.html",
-  "notes": "Review my mistakes (spaced repetition), opening explorer, bot openings, PGN export and batch import, phone web app, new PDF and app icon"
+  "notes": "iPhone home-screen app: the menu is no longer hidden under the Dynamic Island"
 }

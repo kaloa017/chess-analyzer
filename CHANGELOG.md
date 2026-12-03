@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.4.1
+- iPhone home-screen app: the top menu no longer sits under the Dynamic Island / notch. Notifications and progress panels also stay clear of the home indicator, and in landscape the page keeps clear of the rounded corners.
+
 ## 3.4.0
 **Training**
 - **Review mistakes** (Puzzles): your own mistakes from analysed games come back on a spaced-repetition schedule — after 1, 3, 7, 14, 30 and 60 days while you keep solving them, ten minutes after a miss. The button shows how many are due.
