@@ -389,8 +389,8 @@ function plDraw() {
   if (PL.sel != null) { const [x, y] = xy(PL.sel); ctx.fillStyle = 'rgba(120,200,60,.45)'; ctx.fillRect(x, y, q, q); }
   for (const m of PL.targets) {
     const [x, y] = xy(m.to); ctx.fillStyle = 'rgba(20,20,20,.22)'; ctx.beginPath();
-    if (PL.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.5, 0, 7); ctx.arc(x + q / 2, y + q / 2, q * 0.4, 0, 7, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, 7);
-    ctx.fill();
+    if (PL.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.5, 0, TAU); ctx.moveTo(x + q / 2 + q * 0.4, y + q / 2); ctx.arc(x + q / 2, y + q / 2, q * 0.4, 0, TAU, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, TAU);
+    ctx.fill('evenodd');   // a full ring: outer circle minus a complete inner circle
   }
   if (PL.hint) {   // arrow for the hint
     const [x0, y0] = xy(PL.hint.from), [x1, y1] = xy(PL.hint.to), a = Math.atan2(y1 - y0, x1 - x0), cx0 = x0 + q / 2, cy0 = y0 + q / 2, cx1 = x1 + q / 2, cy1 = y1 + q / 2;
@@ -400,7 +400,7 @@ function plDraw() {
   }
   if (last && last.rec) {   // classification badge on the moved piece, like the review board
     const [x, y] = xy(last.to), r = q * 0.2, cx = x + q - r * 0.9, cy = y + r * 0.9;
-    ctx.fillStyle = CLS[last.rec.cls].color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
+    ctx.fillStyle = CLS[last.rec.cls].color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = q * 0.025; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.round(r * 1.05)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(PL_GLYPH[last.rec.cls] || '', cx, cy + 1);

@@ -1,3 +1,4 @@
+const TAU = Math.PI * 2;
 /* UI core: shared state, settings application, the interactive board (click/drag, promotion, animation),
    sounds, arrows and the evaluation bar. Review-specific logic lives in 21-review.js. */
 const $ = id => document.getElementById(id);

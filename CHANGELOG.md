@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.5.1
+- Puzzles and Play boards: the ring that marks a capture square was drawn with part of its inner edge missing, so a wedge of it looked cut off. It is now a complete ring.
+
 ## 3.5.0
 **Phones**
 - **Bottom tab bar** with icons (Review, Library, Chess.com, Puzzles, Play, Settings), like a native app; the top bar is a single row (the Accuracy lab is under Settings).

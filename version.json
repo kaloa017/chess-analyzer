@@ -1,5 +1,5 @@
 {
-  "version": "3.5.0",
+  "version": "3.5.1",
   "url": "https://github.com/kaloa017/chess-analyzer/releases/latest/download/chess-analyzer.html",
-  "notes": "Phone layout: bottom tab bar, swipe to step through moves, move strip under the board, bigger buttons"
+  "notes": "Capture rings on the Puzzles and Play boards are complete circles again"
 }

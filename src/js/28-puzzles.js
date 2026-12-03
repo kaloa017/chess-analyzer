@@ -362,8 +362,8 @@ function pzDraw() {
   if (PZ.flash) { tint(PZ.flash.from, 'rgba(217,89,76,.55)'); tint(PZ.flash.to, 'rgba(217,89,76,.55)'); }
   for (const m of PZ.targets) {
     const [x, y] = xy(m.to); ctx.fillStyle = 'rgba(20,20,20,.22)'; ctx.beginPath();
-    if (PZ.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.5, 0, 7); ctx.arc(x + q / 2, y + q / 2, q * 0.4, 0, 7, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, 7);
-    ctx.fill();
+    if (PZ.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.5, 0, TAU); ctx.moveTo(x + q / 2 + q * 0.4, y + q / 2); ctx.arc(x + q / 2, y + q / 2, q * 0.4, 0, TAU, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, TAU);
+    ctx.fill('evenodd');   // a full ring: outer circle minus a complete inner circle
   }
   cvCoords('puzBoard', PZ.flip);
   const top = $('puzTop'), bot = $('puzBot');
