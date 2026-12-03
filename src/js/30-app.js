@@ -134,6 +134,7 @@ function renderNotice() {
 async function openGame(pgn, o = {}) {
   const game = parsePgn(pgn);
   if (!game.plies.length) { toast(game.error || 'This PGN contains no moves.', 'err'); return; }
+  setTimeout(swipeHint, 1200);
   { const gid0 = gameIdentity(game).id; if (S.view !== 'review' || S.gid !== gid0) navPush(); }
   cancelAnalysis();
   if (S.retry) stopRetry();
@@ -378,8 +379,31 @@ function setupWebApp() {
   add('manifest', 'manifest.webmanifest'); add('apple-touch-icon', 'apple-touch-icon.png'); add('icon', 'icon-192.png', { type: 'image/png' });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+/* Phones: swipe left/right on the board to step forward/back through the game. A touch that starts on a piece is a
+   move (drag) and never a swipe. A one-time hint explains it. */
+function setupSwipe() {
+  // listened for on the document: tapping a square re-renders the board, and touch events of a removed square no
+  // longer reach the board element
+  let t0 = null;
+  document.addEventListener('touchstart', e => { t0 = e.touches.length === 1 && !S.drag && S.view === 'review' && $('board').contains(e.target) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (t0 && e.touches.length === 1) { t0.lx = e.touches[0].clientX; t0.ly = e.touches[0].clientY; } }, { passive: true });
+  document.addEventListener('touchend', e => {
+    const st = t0; t0 = null; if (!st || S.drag || !S.game || !S.game.plies.length) return;
+    const t = e.changedTouches[0], ex = st.lx != null ? st.lx : t.clientX, ey = st.ly != null ? st.ly : t.clientY, dx = ex - st.x, dy = ey - st.y;
+    if (Math.abs(dx) < 45 || Math.abs(dy) > Math.abs(dx) * 0.6 || Date.now() - st.t > 800) return;
+    step(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+function swipeHint() {
+  if (document.documentElement.dataset.w !== 'phone' || !S.game || !S.game.plies.length) return;
+  try { if (localStorage.getItem('ca.swipeHint')) return; localStorage.setItem('ca.swipeHint', '1'); } catch (e) { return; }
+  const h = document.createElement('div'); h.className = 'swipehint'; h.textContent = '← Swipe the board to step through the moves →';
+  $('boardFrame').appendChild(h); setTimeout(() => h.remove(), 2800);
+}
 async function init() {
   setupWebApp();
+  setupSwipe();
+  $('goLab').onclick = () => showView('calibration');
   // desktop app: native confirm/alert dialogs that do not break typing afterwards (Electron on Windows)
   if (window.desktop && window.desktop.confirm) { window.confirm = m => window.desktop.confirm(String(m)); window.alert = m => { window.desktop.alert(String(m)); }; }
   // clicking a text field while the page has lost the keyboard: ask the window to give it back

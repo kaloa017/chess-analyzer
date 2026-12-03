@@ -1,5 +1,5 @@
 {
-  "version": "3.4.1",
+  "version": "3.5.0",
   "url": "https://github.com/kaloa017/chess-analyzer/releases/latest/download/chess-analyzer.html",
-  "notes": "iPhone home-screen app: the menu is no longer hidden under the Dynamic Island"
+  "notes": "Phone layout: bottom tab bar, swipe to step through moves, move strip under the board, bigger buttons"
 }

@@ -390,6 +390,30 @@ function drawGraph() {
   evalChart(el, { wins: w, total: n, marks, cur: inVar() ? S.v.base : S.idx, sig, onPick: i => goto(i),
     label: i => { if (!i) return 'Start · ' + fmtEval(S.res.evals[0] || { cp: 0 }); const p = S.game.plies[i - 1], m = S.res.moves[i - 1], e = S.res.evals[i]; return `${moveNum(p.ply, p.color)} ${p.san}${e ? ' · ' + fmtEval(e) : ''}${m ? ' · ' + CLS[m.cls].label : ''}`; } });
 }
+/* Keep an element visible inside its own scrolling box only: never scroll the page (on a phone that would push the
+   board off the screen while stepping through the moves). */
+function scrollWithin(el) {
+  let box = el.parentElement;
+  while (box && box !== document.body) { const o = getComputedStyle(box).overflowY; if ((o === 'auto' || o === 'scroll') && box.scrollHeight > box.clientHeight + 2) break; box = box.parentElement; }
+  if (!box || box === document.body) return;
+  const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+  if (r.top < b.top) box.scrollTop -= b.top - r.top + 4; else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 4;
+}
+/* Move strip under the board (phones): every move as a chip with its icon, the current one centred; tap to jump. */
+function renderStrip() {
+  const el = $('mstrip'); if (!el) return;
+  if (!S.game || !S.game.plies.length) { el.innerHTML = ''; el.dataset.key = ''; return; }
+  const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length : 0].join('|');
+  if (el.dataset.key !== key) {
+    el.dataset.key = key;
+    el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}">${pl.color === 'w' ? `<span class="no">${Math.ceil(pl.ply / 2)}.</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${CLS[m.cls].color}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
+    el.onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.i); };
+  }
+  const old = el.querySelector('.cur'); if (old) old.classList.remove('cur');
+  const cur = !inVar() && el.querySelector(`[data-i="${S.idx}"]`);
+  if (cur) { cur.classList.add('cur'); el.scrollLeft = cur.offsetLeft - el.clientWidth / 2 + cur.offsetWidth / 2; }
+  else if (!S.idx) el.scrollTo({ left: 0 });
+}
 const GLYPH = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss: '×', blunder: '??' };
 // the number shown next to a move in the compact list (SET.listValue)
 function listValue(j) {
@@ -451,7 +475,7 @@ function renderMoves() {
   }
   placeDetail(box);
   const cur = box.querySelector('.mr.cur');
-  if (cur) { const d = box.querySelector('.mdetail'); (d && +d.dataset.i === S.idx ? d : cur).scrollIntoView({ block: 'nearest' }); if (d && +d.dataset.i === S.idx) cur.scrollIntoView({ block: 'nearest' }); }
+  if (cur) { const d = box.querySelector('.mdetail'); if (d && +d.dataset.i === S.idx) scrollWithin(d); scrollWithin(cur); }
 }
 function renderMovesGrid() {
   // Stepping through a game only moves the highlight: rebuild the whole list only when its content changed.
@@ -460,7 +484,7 @@ function renderMovesGrid() {
   if (box && box.classList.contains('moves') && renderMoves.key === key) {
     const old = box.querySelector('.mv.cur'); if (old) old.classList.remove('cur');
     const now = inVar() ? null : box.querySelector(`.mv[data-i="${S.idx}"]`);
-    if (now) { now.classList.add('cur'); now.scrollIntoView({ block: 'nearest' }); }
+    if (now) { now.classList.add('cur'); scrollWithin(now); }
     return;
   }
   renderMoves.key = key;
@@ -483,7 +507,7 @@ function renderMovesGrid() {
   }
   $('panel').innerHTML = h + '</div>';
   $('panel').querySelectorAll('.mv[data-i]').forEach(e => e.onclick = () => goto(+e.dataset.i));
-  const cur = $('panel').querySelector('.cur'); if (cur) cur.scrollIntoView({ block: 'nearest' });
+  const cur = $('panel').querySelector('.cur'); if (cur) scrollWithin(cur);
 }
 function renderHow() {
   const m = S.res && ACCURACY_MODELS[S.res.accModel] ? S.res.accModel : SET.accuracyModel;
@@ -521,7 +545,7 @@ function renderAll(anim = null) {
     return;
   }
   scheduleLines(); scheduleThreats();
-  renderBoard(anim); renderVarBar(); renderLinesCard(); renderTools(); renderGameHead(); renderScoreboard(); drawGraph();
+  renderBoard(anim); renderVarBar(); renderLinesCard(); renderStrip(); renderTools(); renderGameHead(); renderScoreboard(); drawGraph();
   if (S.tab !== 'how' || !renderAll.howDone) { renderPanel(); renderAll.howDone = S.tab === 'how'; }
 }
 

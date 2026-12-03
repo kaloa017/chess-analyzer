@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.5.0
+**Phones**
+- **Bottom tab bar** with icons (Review, Library, Chess.com, Puzzles, Play, Settings), like a native app; the top bar is a single row (the Accuracy lab is under Settings).
+- **Swipe the board** left or right to step through the game (a touch that starts on a piece still moves it). A one-time hint shows how.
+- **Move strip** under the board: every move as a chip with its label icon, the current one centred; tap to jump.
+- Stepping through the moves no longer scrolls the page down to the move list; the board stays on screen and only the list scrolls.
+- **Big move buttons** right under the board, tools in one swipeable row, larger tap targets in lists and tabs.
+- Text fields no longer make iOS zoom in; dialogs use the full width; the evaluation bar shows a short number (2.4).
+
 ## 3.4.1
 - iPhone home-screen app: the top menu no longer sits under the Dynamic Island / notch. Notifications and progress panels also stay clear of the home indicator, and in landscape the page keeps clear of the rounded corners.
 

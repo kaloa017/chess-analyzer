@@ -267,7 +267,7 @@ function fillPlayer(id, side) {          // side 0 = white, 1 = black
   const rt = h[key + 'Elo'] ? `<span class="rt">${esc(h[key + 'Elo'])}</span>` : '';
   const a = S.res && !S.res.partial ? S.res.accuracy[c] : null;
   const acc = a != null ? `<span class="tag" title="Accuracy in this game"><small>accuracy</small>${a.toFixed(1)}</span>` : '';
-  $(id).innerHTML = `<span class="sw ${c}"></span>${esc(h[key] || key)} ${rt}${acc}`;
+  $(id).innerHTML = `<span class="sw ${c}"></span><span class="pn">${esc(h[key] || key)}</span> ${rt}${acc}`;
 }
 function shownEval() {
   if (inVar()) {
@@ -285,7 +285,8 @@ function renderEvalBar() {
   const w = sc.mate === 0 ? (sc.cp < 0 ? 0 : 100) : scoreToWin(sc);
   fill.style.height = w + '%';
   fill.style.top = S.flip ? '0' : 'auto'; fill.style.bottom = S.flip ? 'auto' : '0';
-  const label = fmtEval(sc).replace('+M', 'M').replace('-M', 'M');
+  let label = fmtEval(sc).replace('+M', 'M').replace('-M', 'M');
+  if (document.documentElement.dataset.w === 'phone' && sc.mate == null) label = Math.abs(sc.cp / 100).toFixed(1);   // narrow bar: "2.4" like Chess.com
   txt.textContent = SET.evalBarNumbers ? label : '';
   $('evalbar').title = 'Evaluation ' + fmtEval(sc) + ' (White’s view)';
   txt.style.color = w > 50 ? '#333' : '#eee';
