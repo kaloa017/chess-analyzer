@@ -634,3 +634,40 @@ html[data-w=phone] .boardcol .evalgraph{order:6}
 html[data-w=phone] #panel{max-height:calc(var(--vh,100vh) * .62);overflow:auto;overscroll-behavior:contain}
 html[data-w=phone] .side .tabblock{min-height:0}
 html[data-w=phone] #evaltxt{font-size:8px;letter-spacing:-.06em;white-space:nowrap;overflow:hidden}
+/* ---- phones: Chess.com app look (dark theme): warm brown-greys, white text, green call-to-action ---- */
+html[data-w=phone]:not([data-theme=light]){
+  --bg:#312e2b;--panel:#262522;--panel2:#2b2926;--raise:#3c3a37;--line:#3c3a37;--line2:#4b4845;
+  --text:#ffffff;--text2:#dedcd9;--mute:#989795;--faint:#6f6d6a;
+}
+html[data-w=phone] .pcoach,html[data-w=phone] .pact{display:flex}
+.pcoach,.pact{display:none}
+.pcoach{order:0;gap:8px;align-items:flex-start;margin:0 0 6px;cursor:pointer;min-height:58px}
+.pcoach .pcic{flex:none;width:40px;height:40px;border-radius:50%;background:var(--raise);display:flex;align-items:center;justify-content:center}
+.pcoach .pcic .ico{width:28px;height:28px;font-size:14px;margin:0}
+.pcoach .pcav{font-size:20px;color:var(--text)}
+.pcoach .pcbub{position:relative;flex:1;min-width:0;background:#fff;color:#312e2b;border-radius:8px;padding:7px 10px 8px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.pcoach .pcbub::before{content:'';position:absolute;left:-6px;top:14px;border:6px solid transparent;border-left:0;border-right-color:#fff}
+.pcoach .pchd{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;line-height:1.25}
+.pcoach .pcev{margin-left:auto;flex:none;font-family:var(--font-num);font-size:12px;font-weight:700;padding:2px 6px;border-radius:3px}
+.pcoach .pcev.w{background:#fff;color:#312e2b;box-shadow:inset 0 0 0 1px #d6d3cf}.pcoach .pcev.b{background:#403d39;color:#fff}
+.pcoach .pcbd{font-size:13px;line-height:1.4;color:#4b4847;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pcoach .pcbd p{margin:0}.pcoach .pcbd p+p{margin-top:5px}
+.pcoach .pcbd .mute{color:#8b8987}
+.pcoach .pcbd .bestmv{color:#5d9732}
+.pcoach.open .pcbd{display:block;-webkit-line-clamp:unset}
+.pact{order:5;gap:6px;margin:6px 0 2px}
+.pbtn{flex:1;min-width:0;height:50px;border:0;border-radius:6px;background:#45423e;color:#fff;font-size:16px;font-weight:800;box-shadow:0 4px 0 #2f2c29;letter-spacing:.01em}
+.pbtn.icon{flex:0 0 52px;font-size:22px;line-height:1}
+.pbtn.wide{flex:2}
+.pbtn.green{background:#81b64c;box-shadow:0 4px 0 #5d8c34;font-size:18px}
+.pbtn:active{transform:translateY(2px);box-shadow:0 2px 0 #2f2c29}
+.pbtn.green:active{box-shadow:0 2px 0 #5d8c34}
+html[data-w=phone]{
+  .boardcol .toolbar .controls{display:none}
+  .boardcol .toolbar{order:6}.boardcol .evalgraph{order:7}
+  .player{font-size:14px}
+  .player .pn{font-weight:700}
+  #nav button.on{color:#fff}
+  #nav button.on .ni{color:#81b64c;filter:none}
+  .btn:not(.ghost){background:#81b64c;border-color:#81b64c;color:#fff;font-weight:800;box-shadow:0 3px 0 #5d8c34}
+}

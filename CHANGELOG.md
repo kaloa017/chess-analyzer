@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.6.0
+**Phones: review in the style of the Chess.com app**
+- **Coach bubble** above the board: "Nf6 is a mistake" with the label icon, the evaluation and the start of the explanation; tap it for the whole explanation.
+- **Action bar** under the board: first / back, **Best** and **Retry** on errors, and a big green **Next** (*Start review* at the beginning, *Report* at the end). While exploring: *Back to game*.
+- Chess.com's warm dark colours and green buttons on phones (dark theme), player names in bold, the green tab icon for the open page.
+- After *Best*, *Back to game* returns to the move you were looking at.
+
+**Web version**
+- New releases show up the next time you open the app: the page is loaded from the internet first and the offline copy is only used without a connection (before, the old copy was shown first and the update only on the start after that).
+
 ## 3.5.1
 - Puzzles and Play boards: the ring that marks a capture square was drawn with part of its inner edge missing, so a wedge of it looked cut off. It is now a complete ring.
 

@@ -28,7 +28,7 @@ function step(d) {
   }
   goto(S.idx + d);
 }
-function backToGame() { if (!S.v) return; const b = S.v.base; S.v = null; S.idx = b; tabBack(); renderAll(); }
+function backToGame() { if (!S.v) return; const b = S.v.ret != null ? S.v.ret : S.v.base; S.v = null; S.idx = b; tabBack(); renderAll(); }   // "Play best instead" returns to the move it replaced
 function startVar(label) { if (!S.v) S.v = { base: S.idx, at: 0, moves: [], label }; S.v.moves.length = S.v.at; if (label) S.v.label = label; }
 
 /* ---------- moves made on the board ---------- */
@@ -189,7 +189,7 @@ function playBestAt(idx) {
   const mv = S.res && S.res.moves[idx - 1]; if (!mv || !mv.bestUci) return;
   S.v = null; S.idx = idx - 1;
   const seq = sanLine(curFen(), [mv.bestUci], 1); if (!seq.length) { S.idx = idx; renderAll(); return; }
-  startVar('Engine’s choice'); seq[0].lineEval = mv.evBefore; S.v.moves.push(seq[0]); S.v.at = 1;
+  startVar('Engine’s choice'); S.v.ret = idx; seq[0].lineEval = mv.evBefore; S.v.moves.push(seq[0]); S.v.at = 1;
   moveSound(seq[0].san);
   renderAll({ from: seq[0].from, to: seq[0].to, flag: seq[0].flag, capPiece: seq[0].cap });
 }
@@ -399,6 +399,54 @@ function scrollWithin(el) {
   const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
   if (r.top < b.top) box.scrollTop -= b.top - r.top + 4; else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 4;
 }
+/* ---------- phone review, styled after the Chess.com app ----------
+   A coach bubble above the board says what the current move was ("Nf6 is a mistake") with the first line of the
+   explanation (tap for all of it); under the board a bar with back, Retry / Best for errors, and a big green Next. */
+const PHRASE = { brilliant: 'is brilliant', great: 'is a great move', best: 'is best', excellent: 'is excellent', good: 'is good', book: 'is a book move', forced: 'is the only move', inaccuracy: 'is an inaccuracy', mistake: 'is a mistake', miss: 'is a miss', blunder: 'is a blunder' };
+const isPhone = () => document.documentElement.dataset.w === 'phone';
+function renderPhoneReview() {
+  const c = $('pcoach'), a = $('pact'); if (!c || !a) return;
+  if (!isPhone() || !S.game || !S.game.plies.length) { c.innerHTML = ''; a.innerHTML = ''; return; }
+  const h = S.game.headers, n = S.game.plies.length;
+  let ic = '<span class="pcav">♟</span>', head = '', body = '', ev = '';
+  if (S.retry) { ic = '<span class="pcav">↻</span>'; head = 'Retry'; body = 'Find a better move on the board.'; }
+  else if (inVar()) { ic = '<span class="pcav">⇄</span>'; head = esc(S.v.label || 'Exploring'); body = 'You are off the game line. Tap Back to game to return.'; }
+  else if (!S.idx) {
+    const acc = c2 => (S.res && S.res.accuracy && S.res.accuracy[c2] != null ? S.res.accuracy[c2].toFixed(1) : '…');
+    head = S.res && !S.res.partial ? 'Game reviewed' : S.running ? 'Analysing…' : 'Ready';
+    body = `${esc(h.White || 'White')} <b>${acc('w')}</b> · ${esc(h.Black || 'Black')} <b>${acc('b')}</b>${S.res && S.res.opening ? `<br><span class="mute">${esc(S.res.opening.name)}</span>` : ''}`;
+  } else {
+    const pl = S.game.plies[S.idx - 1], mv = S.res && S.res.moves[S.idx - 1];
+    if (mv) {
+      const ex = ensureExplanation(S.res, S.game, S.idx - 1) || { paras: [] };
+      ic = icon(mv.cls); head = `<span style="color:${CLS[mv.cls].color}">${esc(pl.san)} ${PHRASE[mv.cls] || ''}</span>`;
+      // the heading already says "Nf6 is a mistake": drop that opening from the first paragraph
+      const lead = new RegExp('^' + pl.san.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+(is|was)\\b[^:.]*[:.]\\s*', 'i');
+      body = ex.paras.map((t, k) => { let x = k ? t : t.replace(lead, ''); x = x.charAt(0).toUpperCase() + x.slice(1); return x ? `<p>${hiBest(x, mv.bestSan)}</p>` : ''; }).join('');
+      ev = `<span class="pcev ${mv.evAfter && (mv.evAfter.mate != null ? mv.evAfter.mate < 0 : mv.evAfter.cp < 0) ? 'b' : 'w'}">${esc(fmtEval(mv.evAfter))}</span>`;
+    } else { head = esc(pl.san); body = S.running ? 'Not analysed yet.' : ''; }
+  }
+  const open = !!S.pcoachOpen;
+  c.className = 'pcoach' + (open ? ' open' : '');
+  c.innerHTML = `<div class="pcic">${ic}</div><div class="pcbub"><div class="pchd">${head}${ev}</div><div class="pcbd">${body}</div></div>`;
+  c.onclick = () => { S.pcoachOpen = !S.pcoachOpen; renderPhoneReview(); };
+  // action bar
+  const mv = S.idx && S.res ? S.res.moves[S.idx - 1] : null, bad = mv && BAD.includes(mv.cls) && !inVar() && !S.retry;
+  const atEnd = !inVar() && S.idx >= n;
+  a.innerHTML = S.retry ? `<button class="pbtn" data-a="stop">Stop retry</button><button class="pbtn" data-a="hint">Hint</button><button class="pbtn green" data-a="skip">Skip ›</button>`
+    : inVar() ? `<button class="pbtn" data-a="back">‹</button><button class="pbtn green wide" data-a="game">Back to game</button>`
+    : `<button class="pbtn icon" data-a="first" aria-label="First move">⏮</button><button class="pbtn icon" data-a="prev" aria-label="Previous move">‹</button>
+      ${bad && mv.bestUci ? `<button class="pbtn" data-a="best">Best</button>${S.res.partial ? '' : '<button class="pbtn" data-a="retry">Retry</button>'}` : ''}
+      ${atEnd ? '<button class="pbtn green wide" data-a="report">Report</button>' : `<button class="pbtn green wide" data-a="next">${S.idx ? 'Next' : 'Start review'} ›</button>`}`;
+  a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    const k = b.dataset.a;
+    if (k === 'first') goto(0); else if (k === 'prev' || k === 'back') step(-1); else if (k === 'next') step(1);
+    else if (k === 'best') playBestAt(S.idx); else if (k === 'retry') startRetry(S.idx - 1);
+    else if (k === 'report') showTab('review'); else if (k === 'game') backToGame();
+    else if (k === 'stop') stopRetry(); else if (k === 'hint') { const h2 = $('coach') && $('coach').querySelector('[data-rhint], #rHint'); if (h2) h2.click(); else showTab('explain'); }
+    else if (k === 'skip') { const s2 = $('coach') && $('coach').querySelector('#rSkip, [data-rskip]'); if (s2) s2.click(); else stopRetry(); }
+  });
+}
 /* Move strip under the board (phones): every move as a chip with its icon, the current one centred; tap to jump. */
 function renderStrip() {
   const el = $('mstrip'); if (!el) return;
@@ -545,7 +593,7 @@ function renderAll(anim = null) {
     return;
   }
   scheduleLines(); scheduleThreats();
-  renderBoard(anim); renderVarBar(); renderLinesCard(); renderStrip(); renderTools(); renderGameHead(); renderScoreboard(); drawGraph();
+  renderBoard(anim); renderVarBar(); renderLinesCard(); renderStrip(); renderPhoneReview(); renderTools(); renderGameHead(); renderScoreboard(); drawGraph();
   if (S.tab !== 'how' || !renderAll.howDone) { renderPanel(); renderAll.howDone = S.tab === 'how'; }
 }
 

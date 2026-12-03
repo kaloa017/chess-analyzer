@@ -217,3 +217,26 @@ test('3.4: promotion picker, bot follows a named opening, PGN from Play and revi
     assert.deepEqual(p.errors, []);
   } finally { await ctx.browser.close(); }
 });
+
+test('phone review: coach bubble, Start review / Next / Best, swipe', { timeout: 240000 }, async () => {
+  const ctx = await launch({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true }); await setFast(ctx.context);
+  try {
+    const p = await openApp(ctx.context);
+    await p.keyboard.press('Escape');
+    await p.evaluate(pgn => importText(pgn), OPERA);
+    await p.waitForFunction(() => S.res && !S.res.partial && !S.running, null, { timeout: 180000 });
+    await p.evaluate(() => goto(0));
+    assert.match(await p.locator('#pcoach').innerText(), /Game reviewed/);
+    await p.click('#pact [data-a="next"]');
+    assert.equal(await p.evaluate(() => S.idx), 1);
+    assert.match(await p.locator('#pcoach').innerText(), /e4 is a book move/);
+    await p.evaluate(() => goto(12));
+    assert.match(await p.locator('#pcoach .pchd').innerText(), /^Nf6 is (an inaccuracy|a mistake|a blunder)/);
+    await p.click('#pact [data-a="best"]');
+    assert.equal(await p.evaluate(() => inVar()), true);
+    await p.click('#pact [data-a="game"]');
+    assert.equal(await p.evaluate(() => [inVar(), S.idx].join()), 'false,12');
+    assert.equal(await p.locator('#nav').evaluate(n => getComputedStyle(n).position), 'fixed', 'bottom tab bar');
+    assert.deepEqual(p.errors, []);
+  } finally { await ctx.browser.close(); }
+});

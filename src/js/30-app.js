@@ -377,7 +377,12 @@ function setupWebApp() {
   if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
   const add = (rel, href, extra = {}) => { const l = document.createElement('link'); l.rel = rel; l.href = href; Object.assign(l, extra); document.head.appendChild(l); };
   add('manifest', 'manifest.webmanifest'); add('apple-touch-icon', 'apple-touch-icon.png'); add('icon', 'icon-192.png', { type: 'image/png' });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update().catch(() => {})).catch(() => {});
+    // a new service worker took over (new release): reload once so the new page is shown, unless something is open
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || (S.game && S.game.plies.length) || S.running) return; reloaded = true; location.reload(); });
+  }
 }
 /* Phones: swipe left/right on the board to step forward/back through the game. A touch that starts on a piece is a
    move (drag) and never a swipe. A one-time hint explains it. */
