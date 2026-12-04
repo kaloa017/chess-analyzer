@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.1
+**Move labels in clearly won or lost positions**
+- Once one side was more than about ten pawns ahead, almost every move was labelled **Best**, even moves that left a piece hanging. The winning chances stop changing that far ahead, and scores were also capped at ten pawns. Now:
+  - **Best** is only given to the engine's choice, or a move it scores just as high.
+  - In decisive positions the real centipawn loss is used: missing a free piece is a Mistake, a smaller slip an Inaccuracy or Good. A slower mate is still fine.
+- Saved reviews are re-labelled automatically (accuracy figures don't change).
+
 ## 3.7.0
 **Chess.com profiles**
 - **Chess.com puzzle rating in the rating graph**: the player's puzzle rating over time is drawn as a dashed line next to their game ratings (any profile, not just yours), with a *puzzles* switch to hide it. It replaces the line for this app's own puzzle rating.

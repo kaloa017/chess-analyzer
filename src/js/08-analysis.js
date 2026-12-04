@@ -5,7 +5,7 @@
    3. optional deep verification of the most critical positions at depth + 2
    Partial results are published while the passes run, every engine job can be cancelled, and evaluations are
    cached in memory (and persistently through an optional store) keyed by position + relevant repetition history. */
-const ANALYSIS_VERSION = 5;            // bump when classification/explanation logic changes (invalidates saved reviews)
+const ANALYSIS_VERSION = 6;            // bump when classification/explanation logic changes (invalidates saved reviews)
 const EVAL_CACHE = new Map();          // key -> result (deepest search kept)
 const EVAL_CACHE_MAX = 6000;
 const flipScore = s => ({ ...(s.mate != null ? { mate: -s.mate } : {}), ...(s.cp != null ? { cp: -s.cp } : {}) });
@@ -73,6 +73,23 @@ async function evalPosition(engine, fen, depth, o = {}) {
 }
 
 // score of the move that was actually played (mover's view), taken from the root search when the engine ranked it
+/* Winning chances saturate: past about ±10 pawns every move scores ~97.5%, so the win-% loss alone cannot tell a
+   good move from one that throws a piece away. These use the engine's real (uncapped) centipawns, mover's view. */
+function rawCpLoss(bestSc, afterSc) {
+  const bm = bestSc.mate, am = afterSc.mate;
+  if (bm != null && bm > 0) {                                  // a forced mate was available
+    if (am != null && am > 0) return 0;                        // still mating (slower is not a loss)
+    const a = am != null ? -1e4 : afterSc.cp;
+    return a >= 1500 ? 100 : a >= 800 ? 200 : 1e4;             // missed the mate but still winning big / clearly / not
+  }
+  if (am != null && am > 0) return 0;
+  if (bm != null && bm < 0) return 0;                       // already being mated: nothing worse to lose
+  if (am != null && am < 0) return 1e4;                        // walks into a forced mate
+  return Math.max(0, bestSc.cp - afterSc.cp);
+}
+const scRaw = sc => (sc.mate != null && sc.mate !== 0 ? (sc.mate > 0 ? 1e5 : -1e5) : sc.mate === 0 ? (sc.cp < 0 ? -1e5 : 1e5) : sc.cp);
+// both the best move and the played move are past the point where winning chances stop changing (same side ahead)
+const decisiveScores = (bestSc, afterSc) => { const b = scRaw(bestSc), a = scRaw(afterSc); return (b >= 800 && a >= 800) || (b <= -800 && a <= -800); };
 function moveScores(e0, e1, pl) {
   const L0 = e0.lines, best = L0[0];
   const hit = L0.find(l => l.pv[0] === pl.uci && !l.approx);
@@ -113,7 +130,8 @@ function classifyPly(pl, e0, e1, ctx = {}) {
   const r = classifyMove({ winBest, winAfter, isTop, winSecond, book, forced, sac: sacInfo.sac, sacStatic, pvDiff: sacInfo.diff,
     afterMate: afterSc.mate != null ? afterSc.mate : 0, altMate, prevLoss: ctx.prevLoss || 0, isRecapture, givesMate: pl.san.endsWith('#'), elo: ctx.elo != null ? ctx.elo : null,
     prevBefore: prev && prev.evBefore ? winK(me === 'w' ? prev.evBefore : flipScore(prev.evBefore)) : null,
-    pvChecks: atk.checks, kingMoves: atk.kingMoves, oppOnly, checked, kingMove, lostAnyway, legalCount: pl.legalCount });
+    pvChecks: atk.checks, kingMoves: atk.kingMoves, oppOnly, checked, kingMove, lostAnyway, legalCount: pl.legalCount,
+    rawLoss: isTop ? 0 : rawCpLoss(best.score, afterSc), decisive: decisiveScores(best.score, afterSc) });
   const bestMove = best.pv[0] ? parseUci(posBefore, best.pv[0]) : null;
   const evB = me === 'w' ? best.score : flipScore(best.score), evA = me === 'w' ? afterSc : flipScore(afterSc);
   const rootHit = e0.lines.find(l => l.pv[0] === pl.uci);

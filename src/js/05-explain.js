@@ -25,7 +25,16 @@ function classifyMove(c) {
   if (kind) return { cls: 'brilliant', loss, kind };
   if (loss <= 0.005 && c.winSecond != null && c.winBest - c.winSecond >= greatGap(c.elo) && !c.isRecapture && !c.givesMate && c.winAfter >= 25)
     return { cls: 'great', loss };
-  if (loss <= 0.001) return { cls: 'best', loss };
+  // only the engine's choice (or a move it scores the same, within 10 cp) is Best
+  if (loss <= 0.001 && (c.isTop || c.rawLoss == null || c.rawLoss <= 10) && !(c.decisive && c.rawLoss > 10)) return { cls: 'best', loss };
+  // decisive positions: winning chances barely move, so grade the real centipawn loss (never harsher than Mistake)
+  if (c.decisive && c.rawLoss != null) {
+    const r = c.rawLoss <= 60 ? 'excellent' : c.rawLoss <= 150 ? 'good' : c.rawLoss <= 350 ? 'inaccuracy' : 'mistake';
+    const byWin = loss <= CLASS_LIMITS.excellent ? 'excellent' : loss <= CLASS_LIMITS.good ? 'good' : loss <= CLASS_LIMITS.inaccuracy ? 'inaccuracy' : loss <= CLASS_LIMITS.mistake ? 'mistake' : 'blunder';
+    const order = ['excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
+    return { cls: order[Math.max(order.indexOf(r), order.indexOf(byWin))], loss };
+  }
+  if (loss <= 0.001) return { cls: 'excellent', loss };
   if (loss <= CLASS_LIMITS.excellent) return { cls: 'excellent', loss };
   if (loss <= CLASS_LIMITS.good) return { cls: 'good', loss };
   if (isMiss(c, loss)) return { cls: 'miss', loss };

@@ -132,3 +132,15 @@ test('Chess.com puzzle chart parser accepts the common shapes and drops junk', (
   assert.deepEqual(J(L.parseTacticsChart({ chart: [{ day: d, close: 1222 }] }).map(p => p.y)), [1222]);
   assert.deepEqual(J(L.parseTacticsChart(null)), []); assert.deepEqual(J(L.parseTacticsChart({ message: 'nope' })), []);
 });
+
+test('won positions: a move that is not the engine choice is never Best, and real centipawn losses still count', () => {
+  const base = { winBest: 97.5, winAfter: 97.5, winSecond: 97.5, book: false, forced: false, sac: 0, sacStatic: 0, pvDiff: 0, afterMate: 0, prevLoss: 0, legalCount: 30 };
+  assert.equal(L.classifyMove({ ...base, isTop: true, rawLoss: 0, decisive: true }).cls, 'best');
+  assert.equal(L.classifyMove({ ...base, isTop: false, rawLoss: 5, decisive: true }).cls, 'best');          // equal alternative
+  assert.equal(L.classifyMove({ ...base, isTop: false, rawLoss: 40, decisive: true }).cls, 'excellent');
+  assert.equal(L.classifyMove({ ...base, isTop: false, rawLoss: 300, decisive: true }).cls, 'inaccuracy');  // drops a piece at +30
+  assert.equal(L.classifyMove({ ...base, isTop: false, rawLoss: 900, decisive: true }).cls, 'mistake');
+  assert.equal(L.rawCpLoss({ mate: 3 }, { mate: 5 }), 0);
+  assert.equal(L.rawCpLoss({ cp: 2600 }, { cp: 2300 }), 300);
+  assert.equal(L.decisiveScores({ cp: 2600 }, { cp: 2300 }), true); assert.equal(L.decisiveScores({ cp: 300 }, { cp: 100 }), false);
+});
