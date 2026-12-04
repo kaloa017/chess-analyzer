@@ -14,7 +14,8 @@ test("updates at start-up: asks first; skip a version; stop checking; what's new
   try {
     await ctx.context.addInitScript(() => { window.__testAutoUpdate = true; });
     await ctx.context.route('https://api.github.com/repos/kaloa017/chess-analyzer/releases/latest', r => r.fulfill(release('v99.0.0')));
-    await ctx.context.route('https://raw.githubusercontent.com/kaloa017/chess-analyzer/main/CHANGELOG.md', r => r.fulfill({ status: 200, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: '# Changelog\n\n## 99.0.0\n- **Robots** now play chess.\n\n## 3.0\n- old\n' }));
+    await ctx.context.route('https://raw.githubusercontent.com/kaloa017/chess-analyzer/v99.0.0/CHANGELOG.md', r => r.fulfill({ status: 200, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: '# Changelog\n\n## 99.0.0\n- **Robots** now play chess.\n\n## 3.0\n- old\n' }));
+    await ctx.context.route('https://raw.githubusercontent.com/kaloa017/chess-analyzer/main/CHANGELOG.md', r => r.fulfill({ status: 200, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: '# Changelog\n\n## 3.0\n- stale copy\n' }));
     const p = await openApp(ctx.context);
     await p.waitForFunction(() => $('newsDlg').open, null, { timeout: 10000 });
     assert.match(await p.locator('#newsTitle').innerText(), /99\.0\.0/);

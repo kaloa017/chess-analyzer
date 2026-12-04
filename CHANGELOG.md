@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.7.4
+**Updates**
+- The update dialog now always shows **what's new** before anything is installed. Before, the list was often empty right after a release.
+- **Check for updates** in Settings opens the same dialog (*What's new & install*) instead of installing straight away.
+
 ## 3.7.3
 **Fewer undeserved Best labels**
 - When a mate was on the board, almost any move was labelled **Best**. Now:

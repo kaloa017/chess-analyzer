@@ -459,6 +459,15 @@ test('updates: version shown; check says newer / up to date from the update addr
     await p.waitForFunction(() => /available/.test($('updMsg').textContent));
     assert.match(await p.locator('#updMsg').innerText(), /99\.0\.0.*More puzzles/);
     assert.equal(await p.locator('#updMsg a').count(), 1);
+    // the changelog is shown before installing, also from Settings
+    await p.evaluate(() => { window.__calls = []; window.desktop = { installUpdate: async (url, v) => { window.__calls.push(v); return { ok: true }; }, reload: async () => true }; });
+    await p.click('#updNews');
+    await p.waitForFunction(() => $('newsDlg').open);
+    assert.match(await p.locator('#newsBody').innerText(), /More puzzles/);
+    assert.equal(await p.evaluate(() => window.__calls.length), 0, 'nothing installed before the user agrees');
+    await p.click('#newsActs button:has-text("Download and install")');
+    await p.waitForFunction(() => window.__calls.length === 1);
+    await p.evaluate(() => { delete window.desktop; });
     // GitHub source: "owner/repo" reads the newest release and finds the html asset
     let tag = 'v99.1.0';
     await ctx.context.route('https://api.github.com/repos/me/chess/releases/latest', r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ tag_name: tag, name: 'Big release', html_url: 'https://github.com/me/chess/releases/tag/' + tag, assets: [{ name: 'chess-analyzer.html', browser_download_url: 'https://github.com/me/chess/releases/download/' + tag + '/chess-analyzer.html' }] }) }));

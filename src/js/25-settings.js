@@ -249,7 +249,7 @@ async function fetchUpdateInfo(addr) {
   if (r.status === 404) throw new Error('no release published yet in ' + repo);
   if (!r.ok) throw new Error('GitHub answered HTTP ' + r.status);
   const j = await r.json(), asset = (j.assets || []).find(a => /chess-analyzer.*\.html?$/i.test(a.name));
-  return { version: String(j.tag_name || '').replace(/^v/i, ''), url: asset ? asset.browser_download_url : j.html_url, notes: (j.name || '').slice(0, 120), page: j.html_url };
+  return { version: String(j.tag_name || '').replace(/^v/i, ''), url: asset ? asset.browser_download_url : j.html_url, notes: String(j.body || '').replace(/\r/g, '').split(/(?:^|\n)\*\*Full Changelog\*\*/)[0].trim(), title: (j.name || '').slice(0, 120), page: j.html_url };
 }
 async function checkForUpdates() {
   const msg = $('updMsg'), url = (SET.updateUrl || '').trim() || DEFAULT_UPDATE_REPO;
@@ -259,9 +259,11 @@ async function checkForUpdates() {
     const j = await fetchUpdateInfo(url);
     if (tok !== checkForUpdates.tok) return;
     if (!j.version || cmpVersion(j.version, APP_VERSION) <= 0) { msg.textContent = `You are up to date (${APP_VERSION}).`; return; }
-    msg.innerHTML = `Version <b>${esc(j.version)}</b> is available${j.notes ? ': ' + esc(j.notes) : ''}. `;
-    if (j.url && window.desktop && /\.html?(\?|$)/i.test(j.url)) { const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'Install now'; b.onclick = async () => { msg.textContent = 'Downloading…'; const x = await window.desktop.installUpdate(j.url, j.version, { reload: true }); msg.textContent = x && x.message || ''; }; msg.appendChild(b); }
-    else if (j.url || j.page) { const a = document.createElement('a'); a.href = j.url || j.page; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Download'; msg.appendChild(a); }
+    msg.innerHTML = `Version <b>${esc(j.version)}</b> is available${j.title || j.notes ? ': ' + esc(j.title || j.notes.split('\n')[0].slice(0, 120)) : ''}. `;
+    const b = document.createElement('button'); b.className = 'btn sm'; b.id = 'updNews';
+    b.textContent = window.desktop && j.url && /\.html?(\?|$)/i.test(j.url) ? 'What\'s new & install' : 'What\'s new';
+    b.onclick = () => offerUpdate(j, url); msg.appendChild(b);
+    if (!window.desktop && (j.url || j.page)) { const a = document.createElement('a'); a.href = j.url || j.page; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Download'; msg.append(' ', a); }
   } catch (e) { if (tok === checkForUpdates.tok) msg.textContent = 'Could not check: ' + e.message; }
 }
 
@@ -324,17 +326,37 @@ async function autoUpdate() {
   const src = (SET.updateUrl || '').trim() || DEFAULT_UPDATE_REPO;
   let j; try { j = await fetchUpdateInfo(src); } catch (e) { return null; }
   if (!j || !j.version || cmpVersion(j.version, APP_VERSION) <= 0 || SET.skipVersion === j.version) return null;
-  let notes = [];
+  await offerUpdate(j, src, true);
+  return j;
+}
+/* What changed between this version and j.version. The changelog is read at the release's own tag first: that address
+   is new for every release, so a CDN copy of main/CHANGELOG.md that is still a few minutes old cannot hide the notes. */
+async function updateNotes(j, src) {
   const repo = githubRepo(src);
-  if (repo) { try { const r = await fetch(`https://raw.githubusercontent.com/${repo}/main/CHANGELOG.md`, { cache: 'no-store' }); if (r.ok) notes = changesBetween(await r.text(), APP_VERSION, j.version); } catch (e) { /* notes are optional */ } }
+  if (repo) {
+    for (const ref of ['v' + j.version, 'main']) {
+      try {
+        const r = await fetch(`https://raw.githubusercontent.com/${repo}/${ref}/CHANGELOG.md`, { cache: 'no-store' });
+        if (!r.ok) continue;
+        const secs = changesBetween(await r.text(), APP_VERSION, j.version);
+        if (secs.length) return secs;
+      } catch (e) { /* try the next source */ }
+    }
+  }
+  return j.notes ? [{ v: j.version, md: j.notes }] : [];
+}
+// the changelog of a newer version, shown before anything is downloaded
+async function offerUpdate(j, src, startup = false) {
+  const notes = await updateNotes(j, src);
   const desktop = !!(window.desktop && j.url && /\.html?(\?|$)/i.test(j.url));
   showNews(`Update available: ${j.version} (you have ${APP_VERSION})`, notes, [
     { label: desktop ? 'Download and install' : 'Download', run: () => installUpdateNow(j, desktop) },
     { label: 'Not now', ghost: true, run: () => {} },
-    { label: 'Skip this version', ghost: true, run: () => { SET.skipVersion = j.version; saveSettings(SET); toast(`Version ${j.version} will not be offered again.`); } },
-    { label: 'Stop checking for updates', ghost: true, run: () => { SET.autoUpdate = false; saveSettings(SET); toast('Update checks at start-up are off. Turn them on again in Settings → About & updates.'); } },
+    ...(startup ? [
+      { label: 'Skip this version', ghost: true, run: () => { SET.skipVersion = j.version; saveSettings(SET); toast(`Version ${j.version} will not be offered again.`); } },
+      { label: 'Stop checking for updates', ghost: true, run: () => { SET.autoUpdate = false; saveSettings(SET); toast('Update checks at start-up are off. Turn them on again in Settings → About & updates.'); } },
+    ] : []),
   ]);
-  return j;
 }
 async function installUpdateNow(j, desktop) {
   if (!desktop) { window.open(j.url || j.page, '_blank', 'noopener'); return; }
