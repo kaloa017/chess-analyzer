@@ -5,7 +5,7 @@
    3. optional deep verification of the most critical positions at depth + 2
    Partial results are published while the passes run, every engine job can be cancelled, and evaluations are
    cached in memory (and persistently through an optional store) keyed by position + relevant repetition history. */
-const ANALYSIS_VERSION = 6;            // bump when classification/explanation logic changes (invalidates saved reviews)
+const ANALYSIS_VERSION = 7;            // bump when classification/explanation logic changes (invalidates saved reviews)
 const EVAL_CACHE = new Map();          // key -> result (deepest search kept)
 const EVAL_CACHE_MAX = 6000;
 const flipScore = s => ({ ...(s.mate != null ? { mate: -s.mate } : {}), ...(s.cp != null ? { cp: -s.cp } : {}) });
@@ -78,12 +78,12 @@ async function evalPosition(engine, fen, depth, o = {}) {
 function rawCpLoss(bestSc, afterSc) {
   const bm = bestSc.mate, am = afterSc.mate;
   if (bm != null && bm > 0) {                                  // a forced mate was available
-    if (am != null && am > 0) return 0;                        // still mating (slower is not a loss)
+    if (am != null && am > 0) return Math.min(150, 40 * Math.max(0, am - bm));   // still mating, but a slower mate is not Best
     const a = am != null ? -1e4 : afterSc.cp;
     return a >= 1500 ? 100 : a >= 800 ? 200 : 1e4;             // missed the mate but still winning big / clearly / not
   }
   if (am != null && am > 0) return 0;
-  if (bm != null && bm < 0) return 0;                       // already being mated: nothing worse to lose
+  if (bm != null && bm < 0) return am != null && am < 0 ? Math.min(350, 60 * Math.max(0, am - bm)) : 0;   // being mated: hastening the mate is a loss
   if (am != null && am < 0) return 1e4;                        // walks into a forced mate
   return Math.max(0, bestSc.cp - afterSc.cp);
 }

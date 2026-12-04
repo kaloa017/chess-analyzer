@@ -140,7 +140,11 @@ test('won positions: a move that is not the engine choice is never Best, and rea
   assert.equal(L.classifyMove({ ...base, isTop: false, rawLoss: 40, decisive: true }).cls, 'excellent');
   assert.equal(L.classifyMove({ ...base, isTop: false, rawLoss: 300, decisive: true }).cls, 'inaccuracy');  // drops a piece at +30
   assert.equal(L.classifyMove({ ...base, isTop: false, rawLoss: 900, decisive: true }).cls, 'mistake');
-  assert.equal(L.rawCpLoss({ mate: 3 }, { mate: 5 }), 0);
+  assert.equal(L.rawCpLoss({ mate: 3 }, { mate: 3 }), 0);
+  assert.ok(L.rawCpLoss({ mate: 2 }, { mate: 6 }) > 10, 'a slower mate is not Best');
+  assert.ok(L.rawCpLoss({ mate: -6 }, { mate: -2 }) > 150, 'walking into a faster mate is not Best');
+  assert.equal(L.rawCpLoss({ mate: -2 }, { mate: -6 }), 0);
+  assert.equal(L.classifyMove({ ...base, isTop: false, rawLoss: L.rawCpLoss({ mate: -6 }, { mate: -2 }), decisive: true }).cls, 'inaccuracy');
   assert.equal(L.rawCpLoss({ cp: 2600 }, { cp: 2300 }), 300);
   assert.equal(L.decisiveScores({ cp: 2600 }, { cp: 2300 }), true); assert.equal(L.decisiveScores({ cp: 300 }, { cp: 100 }), false);
 });

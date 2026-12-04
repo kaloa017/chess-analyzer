@@ -1,5 +1,5 @@
 {
-  "version": "3.7.2",
+  "version": "3.7.3",
   "url": "https://github.com/kaloa017/chess-analyzer/releases/latest/download/chess-analyzer.html",
-  "notes": "Player names with spaces now work in My names"
+  "notes": "No more Best for moves that allow a faster mate or play a slower one"
 }

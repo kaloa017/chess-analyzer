@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.3
+**Fewer undeserved Best labels**
+- When a mate was on the board, almost any move was labelled **Best**. Now:
+  - Letting yourself be mated faster (for example not taking a free queen) is an Inaccuracy, not Best.
+  - Choosing a slower mate when a quicker one exists is Excellent or Good, not Best.
+- Saved reviews are re-labelled automatically (accuracy figures don't change).
+
 ## 3.7.2
 **My names**
 - Player names containing spaces (e.g. *Magnus Carlsen*) are now recognised as yours. Separate several names with commas.
