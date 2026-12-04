@@ -121,3 +121,14 @@ test('share links round-trip and reject damaged input', async () => {
   const d2 = await L.decodeShare(bad);
   assert.equal(d2.ply, 7); assert.equal(d2.variation, null, 'illegal variations are dropped');
 });
+
+const J = v => JSON.parse(JSON.stringify(v));
+test('Chess.com puzzle chart parser accepts the common shapes and drops junk', () => {
+  const d = Date.UTC(2026, 0, 2) / 1000;
+  const a = [...L.parseTacticsChart([{ timestamp: d, rating: 1500 }, { timestamp: d - 86400, rating: 1480 }, { timestamp: d, rating: 'x' }])];
+  assert.deepEqual(J(a.map(p => p.y)), [1480, 1500]); assert.equal(a[1].t, d * 1000);
+  assert.deepEqual(J(L.parseTacticsChart({ data: [{ date: '2026-01-02', rating: 1700 }] }).map(p => p.y)), [1700]);
+  assert.deepEqual(J(L.parseTacticsChart([[d * 1000, 1900]]).map(p => [p.t, p.y])), [[d * 1000, 1900]]);
+  assert.deepEqual(J(L.parseTacticsChart({ chart: [{ day: d, close: 1222 }] }).map(p => p.y)), [1222]);
+  assert.deepEqual(J(L.parseTacticsChart(null)), []); assert.deepEqual(J(L.parseTacticsChart({ message: 'nope' })), []);
+});

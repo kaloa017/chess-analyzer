@@ -46,9 +46,11 @@ function renderCcPage() {
   const isMe = SET.ccUser && SET.ccUser.toLowerCase() === p.username.toLowerCase();
   // puzzle ratings: Chess.com publishes only the highest and lowest; this app's own puzzle rating is shown on your profile
   const pzSt = isMe ? pzStats() : null, pzH = isMe ? pzHistory() : [];
-  const pzCard = (st && st.tactics != null) || (isMe && pzH.length) ? `<div class="rcard"><div class="rc-h" style="color:${CC_COLORS.puzzles}">Puzzles</div>
-      <div class="rc-v">${isMe && pzH.length ? pzSt.rating : st.tactics}</div>
-      <div class="sm">${isMe && pzH.length ? `This app · ${pzSt.solved} solved · streak best ${pzSt.best}` : 'Chess.com highest'}</div>
+  const ccPz = CCV.pz && CCV.pz.user === p.username.toLowerCase() && CCV.pz.pts.length ? CCV.pz.pts[CCV.pz.pts.length - 1] : null;
+  const pzCard = (st && st.tactics != null) || ccPz || (isMe && pzH.length) ? `<div class="rcard" id="ccPzCard"><div class="rc-h" style="color:${CC_COLORS.puzzles}">Puzzles</div>
+      <div class="rc-v">${ccPz ? ccPz.y : st && st.tactics != null ? st.tactics : pzSt.rating}</div>
+      <div class="sm">${ccPz ? `Chess.com · ${esc(ccDate(ccPz.t / 1000))}` : st && st.tactics != null ? 'Chess.com highest' : `This app · ${pzSt.solved} solved`}</div>
+      ${isMe && pzH.length ? `<div class="sm">This app <b>${pzSt.rating}</b> · ${pzSt.solved} solved</div>` : ''}
       ${st && st.tactics != null ? `<div class="sm">Chess.com best <b>${st.tactics}</b>${st.tacticsDate ? ` <span class="mute">(${ccDate(st.tacticsDate)})</span>` : ''}${st.tacticsLow != null ? ` · lowest ${st.tacticsLow}` : ''}</div>` : ''}</div>` : '';
   body.innerHTML = `${back}<div class="pcard">${p.avatar ? `<img src="${esc(p.avatar)}" alt="" class="avatar" referrerpolicy="no-referrer" onerror="this.remove()">` : '<div class="avatar ph">♟</div>'}
     <div><div class="pname">${p.title ? `<span class="ptitle">${esc(p.title)}</span>` : ''}${esc(p.username)}${p.country ? ' ' + flagHtml(p.country) : ''}${p.verified ? ' <span title="Verified">✔</span>' : ''}${p.streamer ? ' <span class="chip">streamer</span>' : ''}</div>
@@ -88,8 +90,8 @@ function renderCcStats() {
       <div class="stat"><div class="k">As Black</div><div class="v">${rec.black.win + rec.black.draw + rec.black.loss}</div><div class="s">${rec.black.win}W ${rec.black.draw}D ${rec.black.loss}L</div></div>
       <div class="stat"><div class="k">With accuracy</div><div class="v">${accN}</div><div class="s">reviewed on Chess.com or here</div></div>
     </div>
-    <div class="panel"><div class="panelhd">Rating history<span class="sp"></span>${SET.ccUser && SET.ccUser.toLowerCase() === CCV.user && pzHistory().length ? `<label class="chipchk"><input type="checkbox" id="ccShowPz" ${CCV.showPz !== false ? 'checked' : ''}><i style="background:${CC_COLORS.puzzles}"></i>puzzles</label>` : ''}<span class="mute sm">rating after the last game of each day</span></div>
-      <div class="body"><div id="chRating" class="chartbox"></div><p class="note" style="margin-top:4px">One point per day: the rating after that day’s last game. Chess.com has no rating-history endpoint, so this is built from the loaded games.</p></div></div>
+    <div class="panel"><div class="panelhd">Rating history<span class="sp"></span>${CCV.pz && CCV.pz.user === CCV.user && (CCV.pz.pts.length || CCV.pz.loading) ? `<label class="chipchk" title="Your Chess.com puzzle rating"><input type="checkbox" id="ccShowPz" ${CCV.showPz !== false ? 'checked' : ''}><i style="background:${CC_COLORS.puzzles}"></i>puzzles${CCV.pz.loading ? ' <span class="spin"></span>' : ''}</label>` : ''}<span class="mute sm">rating after the last game of each day</span></div>
+      <div class="body"><div id="chRating" class="chartbox"></div><p class="note" style="margin-top:4px">One point per day: the rating after that day’s last game. Chess.com has no rating-history endpoint, so this is built from the loaded games.${CCV.pz && CCV.pz.user === CCV.user && CCV.pz.err ? ` <span id="ccPzNote">Puzzle rating not shown: ${esc(CCV.pz.err)}${/web page|not reachable|fetch/i.test(CCV.pz.err) && !(window.desktop && window.desktop.fetchJson) ? ' (it works in the desktop app)' : ''}.</span>` : ''}</p></div></div>
     <div class="grid2">
       <div class="panel"><div class="panelhd">Accuracy<span class="sp"></span><span class="mute sm">daily average</span></div>
         <div class="body"><div id="chAcc" class="chartbox"></div><p class="note" style="margin-top:4px">Chess.com’s figure appears for games reviewed on Chess.com; “This app” for games analysed here (Analyse games below).</p></div></div>
@@ -126,11 +128,11 @@ function drawCcCharts(gs) {
     const data = dailySeries(pts, 'last');
     return { name: c[0].toUpperCase() + c.slice(1), color: CC_COLORS[c], points: data };
   }).filter(s => s.points.length);
-  // your puzzle rating from this app's Puzzles page, over the same period
-  if (SET.ccUser && SET.ccUser.toLowerCase() === user && CCV.showPz !== false) {
+  // the player's Chess.com puzzle rating over the same period
+  if (CCV.pz && CCV.pz.user === user && CCV.pz.pts.length && CCV.showPz !== false) {
     const from = CCV.range === 'all' ? -Infinity : Date.now() - +CCV.range * 30.44 * 864e5;
-    const pts = pzHistory().filter(([t]) => t >= from).map(([t, y]) => ({ t, y }));
-    if (pts.length) ratingSeries.push({ name: 'Puzzles (this app)', color: CC_COLORS.puzzles, dashed: true, thin: true, points: dailySeries(pts, 'last') });
+    const pts = CCV.pz.pts.filter(p => p.t >= from);
+    if (pts.length) ratingSeries.push({ name: 'Puzzles', color: CC_COLORS.puzzles, dashed: true, thin: true, points: dailySeries(pts, 'last') });
   }
   const resTxt = p => `${p.res === 'win' ? 'won' : p.res === 'loss' ? 'lost' : 'drew'} vs ${p.opp}${p.oppR ? ' (' + p.oppR + ')' : ''}`;
   timeChart($('chRating'), { series: ratingSeries, daily: true, h: 250, empty: 'No rated games in this selection.', yFmt: v => Math.round(v), legend: ratingSeries.length > 1,
@@ -147,13 +149,18 @@ function drawCcCharts(gs) {
     stacks: [{ name: 'Wins', color: '#86b54f', values: per.map(e => e.win) }, { name: 'Draws', color: '#9a988f', values: per.map(e => e.draw) }, { name: 'Losses', color: '#d9594c', values: per.map(e => e.loss) }],
     tipTitle: i => `${per[i].period} · ${per[i].games} games · ${(((per[i].win + per[i].draw / 2) / per[i].games) * 100).toFixed(0)}% score` });
 }
+// full moves in a Chess.com game (from its PGN; remembered on the game object)
+function ccMoves(g) {
+  if (g._moves === undefined) { const n = g.pgn ? pgnPlyCount(g.pgn) : 0; g._moves = n ? Math.ceil(n / 2) : null; }
+  return g._moves;
+}
 function renderCcGames(gs, limit = 40) {
   const list = [...gs].sort((a, b) => b.end_time - a.end_time), host = $('ccGames');
-  host.innerHTML = `<table class="glist"><thead><tr><th>Date</th><th>Type</th><th>Opponent</th><th>Result</th><th>Rating</th><th title="Accuracy from this app's analysis (Chess.com's own value in brackets when available)">Accuracy</th><th></th></tr></thead><tbody>${list.slice(0, limit).map(g => {
+  host.innerHTML = `<table class="glist"><thead><tr><th>Date</th><th>Type</th><th>Opponent</th><th>Result</th><th>Rating</th><th class="num" title="Number of moves (each move = one by White and one by Black)">Moves</th><th title="Accuracy from this app's analysis (Chess.com's own value in brackets when available)">Accuracy</th><th></th></tr></thead><tbody>${list.slice(0, limit).map(g => {
     const o = ccOutcome(g, CCV.user), r = CCV.results[g.url], cc = g.accuracies && g.accuracies[o.side] != null ? g.accuracies[o.side].toFixed(1) : '';
     return `<tr><td class="nowrap">${fmtDate(g.end_time * 1000)}</td><td>${esc(g.time_class)}${g.rated === false ? ' <span class="mute">unrated</span>' : ''}</td>
       <td>${o.side === 'white' ? '⬜' : '⬛'} <button class="link" data-oprof="${esc(o.opp)}" title="Open ${esc(o.opp)}'s statistics">${esc(o.opp)}</button> <span class="mute">${o.oppRating ?? ''}</span></td>
-      <td class="res-${o.res[0]}" title="${esc(o.how)}">${o.res === 'win' ? 'Won' : o.res === 'draw' ? 'Draw' : 'Lost'} <span class="mute sm">${esc(o.how)}</span></td><td>${o.rating ?? '–'}</td>
+      <td class="res-${o.res[0]}" title="${esc(o.how)}">${o.res === 'win' ? 'Won' : o.res === 'draw' ? 'Draw' : 'Lost'} <span class="mute sm">${esc(o.how)}</span></td><td>${o.rating ?? '–'}</td><td class="num">${ccMoves(g) ?? '–'}</td>
       <td>${r ? r.acc.toFixed(1) + '%' : '–'}${cc ? ` <span class="mute sm">(${cc})</span>` : ''}</td>
       <td>${g.pgn ? `<button class="btn ghost xs" data-rev="${esc(g.url)}">Review</button>` : ''}</td></tr>`;
   }).join('')}</tbody></table>${list.length > limit ? `<button class="btn ghost sm" id="ccMoreGames">Show more (${list.length - limit} left)</button>` : ''}`;
@@ -194,6 +201,7 @@ async function ccOpen(user, o = {}) {
     addRecentProfile(profile.username, profile.avatar ? { avatar: profile.avatar } : {}); ccRecentList();
     renderCcPage();
     ccLoadGames({ force: !!o.force });
+    ccLoadPuzzles(profile.username, !!o.force);
   } catch (e) {
     CCV.loadingProfile = null;
     if (prevState) Object.assign(CCV, { profile: prevState.profile });
@@ -201,6 +209,25 @@ async function ccOpen(user, o = {}) {
     CCV.errExtra = (o.knownHtml || '') + (CCV.profile ? '<p><button class="btn ghost sm" id="ccErrBack">← Back</button></p>' : '');
     renderCcPage();
   }
+}
+// Chess.com puzzle rating history (unofficial chart address; kept for the session per player)
+const ccPzCache = new Map();
+async function ccLoadPuzzles(name, force) {
+  const user = name.toLowerCase();
+  const hit = ccPzCache.get(user);
+  if (hit && !force && Date.now() - hit.at < 36e5) { CCV.pz = hit; return; }
+  CCV.pz = { user, pts: [], loading: true };
+  let res;
+  try { res = { user, pts: await ccPuzzleHistory(user), at: Date.now() }; if (!res.pts.length) res.err = 'Chess.com sent no puzzle ratings for this player.'; }
+  catch (e) { res = { user, pts: [], at: Date.now(), err: e.message }; }
+  ccPzCache.set(user, res);
+  if (CCV.user !== user) return;
+  CCV.pz = res;
+  if (!$('ccStats') || CCV.loadingProfile) return;
+  // refresh the puzzle card and the charts in place (a full re-render would jump the page while games load)
+  const sc = document.scrollingElement, top = sc ? sc.scrollTop : 0, views = [...document.querySelectorAll('.view')].map(v => [v, v.scrollTop]);
+  renderCcPage();
+  if (sc) sc.scrollTop = top; views.forEach(([v, t]) => (v.scrollTop = t));
 }
 async function ccLoadGames(o = {}) {
   if (!CCV.profile) return;

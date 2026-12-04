@@ -168,3 +168,35 @@ function ccMonthsInRange(archives, fromMs) {
   const d = new Date(fromMs), key = d.getUTCFullYear() * 100 + d.getUTCMonth() + 1;
   return archives.filter(a => { const m = /\/(\d{4})\/(\d{2})$/.exec(a); return m && +m[1] * 100 + +m[2] >= key; });
 }
+
+/* Chess.com puzzle (tactics) rating over time. The official API only publishes the highest and lowest puzzle rating,
+   so this reads the chart behind Chess.com's own stats page (an unofficial address; its format is not documented).
+   The parser accepts the shapes seen in the wild: an array of points, or an object holding one, where a point has a
+   time (timestamp in s or ms, or a date string) and a rating. Returns [{ t (ms), y }] oldest first, or [] if unusable. */
+function parseTacticsChart(d) {
+  const arr = Array.isArray(d) ? d : d && typeof d === 'object' ? (Object.values(d).find(v => Array.isArray(v) && v.length) || []) : [];
+  const toMs = v => { if (typeof v === 'number' && isFinite(v)) return v < 1e11 ? v * 1000 : v; if (typeof v === 'string') { const t = Date.parse(v.length === 10 ? v + 'T12:00:00Z' : v); return isNaN(t) ? null : t; } return null; };
+  const out = [];
+  for (const p of arr) {
+    let t = null, y = null;
+    if (Array.isArray(p)) { t = toMs(p[0]); y = +p[1]; }
+    else if (p && typeof p === 'object') {
+      t = toMs(p.timestamp ?? p.date ?? p.day ?? p.time ?? p.x ?? p.created ?? null);
+      const r = p.rating ?? p.y ?? p.value ?? p.elo ?? p.close ?? p.max ?? null;
+      y = r == null ? null : +r;
+    }
+    if (t != null && Number.isFinite(y) && y > 50 && y < 4000) out.push({ t, y });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+// fetch JSON from a Chess.com page address: straight from the page when the browser allows it, otherwise through the
+// desktop app (which is not bound by the browser's cross-site rules)
+async function ccSiteJson(url) {
+  try { const r = await fetch(url, { credentials: 'omit' }); if (r.ok) return await r.json(); } catch (e) { /* blocked by the browser: try the desktop app */ }
+  if (typeof window !== 'undefined' && window.desktop && window.desktop.fetchJson) { const r = await window.desktop.fetchJson(url); if (r && r.ok) return r.data; throw new Error(r && r.message || 'not reachable'); }
+  throw new Error('Chess.com does not allow this from a web page');
+}
+async function ccPuzzleHistory(user, days = 3650) {
+  const d = await ccSiteJson(`https://www.chess.com/callback/tactics/stats/${encodeURIComponent(user)}/chart?daysAgo=${days}`);
+  return parseTacticsChart(d);
+}

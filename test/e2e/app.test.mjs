@@ -253,6 +253,12 @@ async function mockChesscom(ctx) {
     if (/\/player\/rivalone\/games\/archives$/.test(u)) return json({ archives: [] });
     return json({ code: 0, message: 'not found' }, 404);
   });
+  // Chess.com's puzzle-rating chart (unofficial): data for testuser, nothing for anyone else
+  await ctx.route('https://www.chess.com/callback/**', route => {
+    const u = route.request().url(), day = 864e5, t0 = Date.now();
+    const body = /tactics\/stats\/testuser\/chart/.test(u) ? [{ timestamp: Math.round((t0 - 9 * day) / 1000), rating: 1800 }, { timestamp: Math.round((t0 - 2 * day) / 1000), rating: 1834 }] : [];
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  });
   return () => calls;
 }
 
@@ -272,9 +278,16 @@ test('Chess.com: profile, ratings, charts, opponents, invalid and unknown userna
     assert.match(cards[0], /Rapid\s*1650/); assert.match(cards[1], /Blitz\s*1523/); assert.match(cards[2], /No data/);   // null ≠ 0
     await p.waitForSelector('#ccGames tbody tr');
     assert.equal(await p.locator('#ccGames tbody tr').count(), 4);
+    assert.equal((await p.locator('#ccGames tbody tr >> nth=0 >> td.num').innerText()).trim(), '7', 'the games list shows the number of moves');
     assert.equal(await p.locator('#chRating canvas').count(), 1);
     assert.ok(await p.evaluate(() => document.getElementById('chRating')._chart.data.datasets.reduce((a, d) => a + d.data.length, 0)) >= 2);
     assert.equal(await p.locator('#chPeriod canvas').count(), 1);
+    // Chess.com puzzle rating: on the card and as a line in the rating graph, with a toggle
+    await p.waitForFunction(() => document.getElementById('chRating')._chart?.data.datasets.some(d => d.label === 'Puzzles'));
+    assert.match(await p.locator('#ccPzCard').innerText(), /1834/);
+    await p.uncheck('#ccShowPz');
+    assert.equal(await p.evaluate(() => document.getElementById('chRating')._chart.data.datasets.some(d => d.label === 'Puzzles')), false);
+    await p.check('#ccShowPz');
     await p.uncheck('[data-cls="bullet"]');
     assert.equal(await p.locator('#ccGames tbody tr').count(), 3);
     await p.fill('#ccOppQ', 'rival');

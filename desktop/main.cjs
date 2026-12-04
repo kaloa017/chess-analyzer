@@ -71,6 +71,20 @@ ipcMain.on('alert-sync', (e, msg) => {
   e.returnValue = true; afterDialog();
 });
 ipcMain.on('refocus', () => afterDialog());
+// JSON from Chess.com's own pages (puzzle-rating chart), which the page itself may not read because of browser rules.
+// Only https://www.chess.com/callback/... addresses are allowed.
+ipcMain.handle('fetch-json', async (_e, url) => {
+  if (!/^https:\/\/www\.chess\.com\/callback\/[\w\/.-]+(\?[\w=&.-]*)?$/.test(String(url))) return { ok: false, message: 'address not allowed' };
+  return new Promise(resolve => {
+    const get = (u, hops) => https.get(u, { headers: { 'User-Agent': 'chess-analyzer (desktop)', Accept: 'application/json' } }, res => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 3) { res.resume(); return get(new URL(res.headers.location, u).toString(), hops + 1); }
+      if (res.statusCode !== 200) { res.resume(); return resolve({ ok: false, message: 'HTTP ' + res.statusCode }); }
+      let body = ''; res.setEncoding('utf8'); res.on('data', c => { body += c; if (body.length > 4e6) res.destroy(); });
+      res.on('end', () => { try { resolve({ ok: true, data: JSON.parse(body) }); } catch (e) { resolve({ ok: false, message: 'not JSON' }); } });
+    }).on('error', e => resolve({ ok: false, message: e.message }));
+    get(url, 0);
+  });
+});
 ipcMain.handle('reload-app', () => { if (win) win.loadFile(pageFile()); return true; });
 ipcMain.handle('install-update', async (_e, url, version, o = {}) => {
   if (!/^https:\/\//.test(url) || !/\.html?(\?|$)/i.test(url)) { shell.openExternal(url); return { ok: false, message: 'Opened the download page in your browser.' }; }

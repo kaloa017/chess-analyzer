@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.0
+**Chess.com profiles**
+- **Chess.com puzzle rating in the rating graph**: the player's puzzle rating over time is drawn as a dashed line next to their game ratings (any profile, not just yours), with a *puzzles* switch to hide it. It replaces the line for this app's own puzzle rating.
+- The **Puzzles** card shows the current Chess.com puzzle rating (your rating in this app is listed under it on your own profile).
+- The games list has a **Moves** column.
+- Note: Chess.com's public API has no puzzle-rating history, so this reads the chart behind Chess.com's own stats page. It works in the desktop app; in the browser and on phones Chess.com may block it, and the graph then says so.
+
 ## 3.6.0
 **Phones: review in the style of the Chess.com app**
 - **Coach bubble** above the board: "Nf6 is a mistake" with the label icon, the evaluation and the start of the explanation; tap it for the whole explanation.
