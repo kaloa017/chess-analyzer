@@ -115,7 +115,7 @@ function addRecentProfile(u, extra = {}) {
   list.unshift({ u: String(u), t: Date.now(), ...extra });
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 20))); } catch (e) { /* storage full or disabled */ }
 }
-const myNameSet = s => new Set(String(s.myNames || '').split(/[,\s]+/).concat(s.ccUser || '').map(x => x.trim().toLowerCase()).filter(Boolean));
+const myNameSet = s => new Set(String(s.myNames || '').split(/[,;\n]+/).concat(s.ccUser || '').map(x => x.trim().toLowerCase()).filter(Boolean));
 
 /* ---------- IndexedDB ---------- */
 let _dbp = null;

@@ -144,3 +144,8 @@ test('won positions: a move that is not the engine choice is never Best, and rea
   assert.equal(L.rawCpLoss({ cp: 2600 }, { cp: 2300 }), 300);
   assert.equal(L.decisiveScores({ cp: 2600 }, { cp: 2300 }), true); assert.equal(L.decisiveScores({ cp: 300 }, { cp: 100 }), false);
 });
+
+test('my names: names with spaces are kept whole; commas separate names', () => {
+  const s = [...L.myNameSet({ myNames: 'Magnus Carlsen, kasper_l', ccUser: 'Kaloa017' })].sort();
+  assert.deepEqual(s, ['kaloa017', 'kasper_l', 'magnus carlsen']);
+});

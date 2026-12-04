@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.7.2
+**My names**
+- Player names containing spaces (e.g. *Magnus Carlsen*) are now recognised as yours. Separate several names with commas.
+
 ## 3.7.1
 **Move labels in clearly won or lost positions**
 - Once one side was more than about ten pawns ahead, almost every move was labelled **Best**, even moves that left a piece hanging. The winning chances stop changing that far ahead, and scores were also capped at ten pawns. Now:
