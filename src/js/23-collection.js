@@ -1,6 +1,6 @@
 /* "My Move Collection": every classified move of every analysed game (one row per game+ply, so re-analysing a game
    replaces its rows instead of adding new ones), with category counts, filters, trends and saved-game management. */
-const C = { rows: null, games: new Map(), hist: null, cls: '', tab: 'moves', page: 1, f: { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: null, account: '' } };
+const C = { rows: null, games: new Map(), hist: null, cls: '', tab: 'games', page: 1, f: { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: null, account: '' } };
 const COL_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 const PAGE = 48;
 

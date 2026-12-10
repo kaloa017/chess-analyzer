@@ -70,7 +70,7 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 53 unit, 33 e2e).
+All unit and e2e tests must pass before pushing (currently 55 unit, 36 e2e). The full e2e run takes over 10 minutes; run the files one at a time if your tool has a time limit.
 
 ## 5. Releasing (automatic)
 
@@ -93,6 +93,9 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 - Brilliant rules are in `brilliantKind` (05-explain.js). They are never brilliant when escaping check, with ≤3 legal moves, or for material that is lost anyway.
 - Phone layout is selected by `html[data-w=phone]`, styled like the Chess.com app. Use the safe-area variables `--sat/--sar/--sab/--sal`. Don't use `scrollIntoView` (it jumps the page); use `scrollWithin()`.
 - Canvas rings use `TAU` + `fill('evenodd')`. Earlier attempts drew broken rings.
+- Desktop engine: the release build downloads official Stockfish (windows-x86-64-avx2) into `engine/` (gitignored) and electron-builder ships it as `resources/engine/stockfish.exe`. `desktop/native-engine.cjs` spawns it; the page reaches it through `window.desktop.engine` (IPC). `createEngine` prefers it unless the user picked an engine (`SET.engineChosen`) and falls back to Lite. Reviews on it use `SET.depth + NATIVE_EXTRA_DEPTH` (4). Test without Electron via `CA_ENGINE`/`CA_ENGINE_ARGS` (see test/e2e/v38.test.mjs).
+- Planning marks (right-click arrows/squares) live in `makeMarks()` in 20-ui-core.js and are attached to the review, puzzle and play boards.
+- Chess.com puzzle history in the desktop app: a hidden window loads `chess.com/member/<user>/stats/puzzles` and reads the `GetPuzzlesStats` response it receives (`cc-puzzle-stats` in main.cjs); parsed by `parseTacticsChart`.
 - The Chess.com public API has no puzzle-rating history. The app reads the unofficial `https://www.chess.com/callback/tactics/stats/{user}/chart?daysAgo=N`. The browser may block this (CORS); the Electron IPC `fetch-json` is the fallback and only allows `chess.com/callback/` URLs.
 - Respect licences: GPL-3.0 app; Stockfish GPL; flags from country-flag-icons (MIT); see THIRD_PARTY_NOTICES.md. Don't commit Chess.com's sounds or other copyrighted assets.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`.

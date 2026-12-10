@@ -1,5 +1,33 @@
 # Changelog
 
+## 3.8.0
+**Quicker to analyse games**
+- No more import pop-up at start-up. The Review page now opens on a **quick start**: your latest Chess.com games (one click to review), recently analysed games, and a box to paste a PGN. Pressing **Ctrl+V** anywhere on the Review page opens a copied PGN.
+- **Chess.com page**:
+  - Opens your own profile straight away.
+  - Split into tabs (**Games**, Ratings & stats, Fun statistics, Opponents), so your games are right at the top instead of three screens down.
+  - The games list has a side column with your record, recent form, the analyse box and your most-played opponents.
+  - Every game has a big **Review** button, and you can click the row itself too.
+- Analysing several games is one row (number of games, depth, *Analyse*); dates and the rest are under *Dates & more*.
+- The Library opens on **Games**.
+- Website: a **Windows app** download button (latest ChessAnalyzer.exe from GitHub).
+
+**Draw on the board, like Chess.com**
+- Hold the **right mouse button** and drag to draw an arrow (knight moves get an L-shaped arrow); right-click a square to mark it.
+- Hold **Shift** for green, **Ctrl** for red, **Alt** for blue.
+- The same mark again removes it. A left click, or the next move, clears everything.
+- Works on the review, puzzle and play boards.
+
+**Stronger engine in the desktop app**
+- The Windows app now includes **official native Stockfish** with the full neural network, running on all CPU cores. It is much stronger per position and typically 10–20× faster than the browser engine.
+- Reviews automatically search **4 plies deeper** than your depth setting.
+- It is picked automatically; you can switch back to Stockfish 19 Lite in Settings → Engine. If it cannot start (for example on a very old processor), the app uses Stockfish 19 Lite.
+- The website and phone version keep Stockfish 19 Lite.
+- To get it, download the new exe once: in-app updates only replace the page, not the program.
+
+**Chess.com puzzle rating**
+- The desktop app now gets the full puzzle-rating history from the same data Chess.com's own puzzle stats page receives, and draws it in the rating graph. In the browser, a link opens the graph on Chess.com.
+
 ## 3.7.4
 **Updates**
 - The update dialog now always shows **what's new** before anything is installed. Before, the list was often empty right after a release.

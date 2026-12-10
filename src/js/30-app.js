@@ -4,7 +4,7 @@ let ENGINE = null, ENGINE_P = null;
 function setStatus(m) { const el = $('status'); if (el) { el.textContent = m; el.title = m; } }
 async function getEngine() {
   if (ENGINE) return ENGINE;
-  if (!ENGINE_P) ENGINE_P = createEngine(SET.engine, setStatus).then(e => { ENGINE = e; setStatus(`${e.name} ready.`); return e; }, err => { ENGINE_P = null; throw err; });
+  if (!ENGINE_P) ENGINE_P = createEngine(SET.engine, setStatus, { settings: SET }).then(e => { ENGINE = e; setStatus(`${e.name} ready.`); return e; }, err => { ENGINE_P = null; throw err; });
   return ENGINE_P;
 }
 function resetEngine() {
@@ -12,7 +12,9 @@ function resetEngine() {
   if (ENGINE) { try { ENGINE.destroy(); } catch (e) { /* already stopped */ } }
   ENGINE = null; ENGINE_P = null;
 }
-const analysisCfg = () => ({ depth: SET.depth, selective: SET.selective, deep: SET.deep, budgetSec: SET.budgetSec, ratingAware: SET.ratingAware, explain: true, accuracyModel: SET.accuracyModel });
+// the desktop engine reaches a few plies deeper in the time the browser engine needs for SET.depth
+const NATIVE_EXTRA_DEPTH = 4;
+const analysisCfg = () => ({ depth: Math.min(30, SET.depth + (ENGINE && ENGINE.id === 'native' ? NATIVE_EXTRA_DEPTH : 0)), selective: SET.selective, deep: SET.deep, budgetSec: SET.budgetSec, ratingAware: SET.ratingAware, explain: true, accuracyModel: SET.accuracyModel });
 
 /* ---------- views + back navigation ----------
    NAV.back is a stack of "where was I" descriptors. Every move to another page or game pushes the place being left;
@@ -75,7 +77,7 @@ function showView(v) {
   S.view = v;
   for (const x of VIEWS) { $('view-' + x).hidden = x !== v; const b = document.querySelector(`#nav [data-view="${x}"]`); if (b) { b.classList.toggle('on', x === v); b.setAttribute('aria-current', x === v ? 'page' : 'false'); } }
   if (v === 'collection') loadCollection();
-  else if (v === 'chesscom') renderCcPage();
+  else if (v === 'chesscom') { if (!CCV.profile && !CCV.loadingProfile && !CCV.err && SET.ccUser && ccUserOk(SET.ccUser)) ccOpen(SET.ccUser, { noPush: true }); else renderCcPage(); }   // your own profile opens straight away
   else if (v === 'settings') renderSettings();
   else if (v === 'calibration') renderCalibration();
   else if (v === 'puzzles') renderPuzzles();
@@ -446,8 +448,10 @@ async function init() {
   window.addEventListener('hashchange', handleHash);
   S.game = { startFen: START_FEN, plies: [], headers: {}, result: '*' };
   renderBoard(); renderEvalBar(); renderCoach(); renderTools(); renderPanel();
+  // web version: offer the Windows app (not shown inside the app itself, nor on phones)
+  if (!window.desktop && /^https?:$/.test(location.protocol) && $('btnExe')) $('btnExe').hidden = false;
   if (!(await Store.available())) toast('Saving is unavailable in this browser (IndexedDB blocked); reviews will not be kept.', 'err', 8000);
-  if (!(await handleHash())) { if (VIEWS.includes(SET.startView) && SET.startView !== 'review') showView(SET.startView); else openImport(); }
+  if (!(await handleHash())) { if (VIEWS.includes(SET.startView) && SET.startView !== 'review') showView(SET.startView); }   // no import pop-up: the Review page shows the quick start
   document.documentElement.dataset.ready = '1';      // start-up finished (the e2e tests wait for this)
   getEngine().catch(() => {});
   setTimeout(() => upgradeSavedReviews().catch(() => {}), 2500);

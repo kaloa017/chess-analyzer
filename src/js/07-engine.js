@@ -3,6 +3,11 @@
    All engine work goes through one priority queue so interactive requests (your own moves, threats) jump ahead of
    background game analysis, and every job can be cancelled through its `signal` object ({ stop: boolean }). */
 const ENGINES = {
+  native: {
+    id: 'native', name: 'Stockfish (desktop)', reliable: true,
+    version: 'Official Stockfish · full NNUE network · native, all CPU cores',
+    notes: 'Desktop app only. The same engine as the strongest analysis sites: much stronger per move and typically 10–20× faster than the browser engine, so reviews go deeper in the same time. Falls back to Stockfish 19 Lite if it cannot start.',
+  },
   stockfish: {
     id: 'stockfish', name: 'Stockfish 19 Lite', reliable: true,
     version: 'Stockfish 19 · stockfish.js 19.0.1 · NNUE lite net · single-threaded WebAssembly',
@@ -14,9 +19,28 @@ const ENGINES = {
     notes: 'Weak fallback (roughly club level) for browsers without WebAssembly. Move labels are rough and rating estimates are hidden.',
   },
 };
-const ENGINE_STATUS = { stockfish: null };      // null = not tried yet, true = running, string = failure reason
+const ENGINE_STATUS = { stockfish: null, native: null };
+// the desktop app's native engine: { available, cores, memMB } once asked; null before / outside the desktop app
+let NATIVE_INFO = null;
+const hasNativeBridge = () => typeof window !== 'undefined' && !!(window.desktop && window.desktop.engine);
+async function nativeInfo() {
+  if (!hasNativeBridge()) return { available: false };
+  if (!NATIVE_INFO) { try { NATIVE_INFO = await window.desktop.engine.info(); } catch (e) { NATIVE_INFO = { available: false }; } }
+  return NATIVE_INFO;
+}
+/* "stockfish" is the setting everyone had before the desktop engine existed: on the desktop it means "the best engine
+   available" until the user picks one explicitly (engineChosen). */
+async function resolveEngineId(id, settings) {
+  if (id === 'native' || (id === 'stockfish' && !(settings && settings.engineChosen))) {
+    const i = await nativeInfo();
+    if (i.available && ENGINE_STATUS.native !== false && typeof ENGINE_STATUS.native !== 'string') return 'native';
+    return 'stockfish';
+  }
+  return id;
+}      // null = not tried yet, true = running, string = failure reason
 function engineAvailable(id) {
   if (id === 'basic') return true;
+  if (id === 'native') return !!(NATIVE_INFO && NATIVE_INFO.available) && typeof ENGINE_STATUS.native !== 'string';
   if (typeof WebAssembly !== 'object' || typeof Worker !== 'function') return false;
   return ENGINE_STATUS.stockfish === null || ENGINE_STATUS.stockfish === true;
 }
@@ -69,7 +93,8 @@ class UciEngine {
       const timer = setTimeout(() => { this.listener = null; reject(new Error('Stockfish initialization timed out')); }, timeoutMs);
       this.listener = line => {
         if (line === '__dead__') { clearTimeout(timer); this.listener = null; reject(this._dead); }
-        else if (line.includes('uciok')) { this.t.send('setoption name Hash value 64'); this.t.send('setoption name MultiPV value 3'); this._mpv = 3; this.t.send('isready'); }
+        else if (line.startsWith('id name ')) this.engineIdName = line.slice(8).trim();
+        else if (line.includes('uciok')) { for (const [k, v] of this.initOpts || []) this.t.send(`setoption name ${k} value ${v}`); if (!(this.initOpts || []).some(([k]) => k === 'Hash')) this.t.send('setoption name Hash value 64'); this.t.send('setoption name MultiPV value 3'); this._mpv = 3; this.t.send('isready'); }
         else if (line.includes('readyok')) { clearTimeout(timer); this.listener = null; resolve(); }
       };
       this.t.send('uci');
@@ -235,8 +260,47 @@ class MiniEngine {
   }
 }
 
-async function createEngine(id, onStatus) {
+/* UCI over the desktop app's IPC bridge to a native Stockfish process */
+const NATIVE_T = new Map();
+let nativeBusOn = false;
+class NativeTransport {
+  constructor() { this.onLine = null; this.onDead = null; this.id = null; this.pending = []; }
+  async start() {
+    if (!nativeBusOn) { nativeBusOn = true; window.desktop.engine.onEvent((id, kind, payload) => { const t = NATIVE_T.get(id); if (!t) return; if (kind === 'line') { if (t.onLine) t.onLine(payload); } else { NATIVE_T.delete(id); if (t.onDead) t.onDead(new Error('The desktop engine stopped (' + payload + ')')); } }); }
+    this.id = await window.desktop.engine.start();
+    NATIVE_T.set(this.id, this);
+    const q = this.pending; this.pending = null; for (const c of q) window.desktop.engine.send(this.id, c);
+  }
+  send(cmd) { if (this.id == null) { if (this.pending) this.pending.push(cmd); return; } window.desktop.engine.send(this.id, cmd); }
+  destroy() { if (this.id != null) { NATIVE_T.delete(this.id); window.desktop.engine.stop(this.id); } this.id = null; }
+}
+// o.threads: CPU threads for this instance (default: all cores but one); o.hash: MB
+async function createNativeEngine(o = {}) {
+  const info = await nativeInfo();
+  if (!info.available) throw new Error('not installed with this copy of the app');
+  const t = new NativeTransport();
+  await t.start();
+  const e = new UciEngine(t, ENGINES.native);
+  const threads = o.threads || Math.max(1, Math.min((info.cores || 2) - 1, 32)), hash = o.hash || (info.memMB >= 12000 ? 512 : info.memMB >= 6000 ? 256 : 128);
+  e.initOpts = [['Threads', threads], ['Hash', hash]];
+  try { await e.init(20000); } catch (err) { t.destroy(); throw err; }
+  e.name = (e.engineIdName || 'Stockfish') + ' (desktop)';
+  e.threads = threads;
+  return e;
+}
+async function createEngine(id, onStatus, o = {}) {
   if (id === 'basic') { onStatus && onStatus('Using the basic built-in engine.'); return new MiniEngine(); }
+  if ((await resolveEngineId(id, o.settings)) === 'native') {
+    try {
+      onStatus && onStatus('Starting the desktop engine (native Stockfish)…');
+      const e = await createNativeEngine(o);
+      ENGINE_STATUS.native = true;
+      return e;
+    } catch (err) {
+      ENGINE_STATUS.native = err.message || String(err);
+      onStatus && onStatus('The desktop engine could not be started (' + ENGINE_STATUS.native + '). Using Stockfish 19 Lite.');
+    }
+  }
   try {
     if (typeof WebAssembly !== 'object' || typeof Worker !== 'function') throw new Error('this browser has no WebAssembly/Web Worker support');
     const e = new StockfishEngine();

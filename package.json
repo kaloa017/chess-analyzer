@@ -1,6 +1,6 @@
 {
   "name": "chess-analyzer",
-  "version": "3.7.4",
+  "version": "3.8.0",
   "private": false,
   "description": "Offline single-file chess game review (Stockfish 19 Lite WASM) with a calibrated CAPS2-style accuracy model.",
   "type": "module",
@@ -47,7 +47,16 @@
     "portable": {
       "artifactName": "ChessAnalyzer.exe"
     },
-    "compression": "normal"
+    "compression": "normal",
+    "extraResources": [
+      {
+        "from": "engine",
+        "to": "engine",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ]
   },
   "license": "GPL-3.0-or-later",
   "keywords": [

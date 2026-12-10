@@ -1,0 +1,84 @@
+/* ---------- quick start: the Review page before a game is open ----------
+   One click to a review: your latest Chess.com games, recently analysed games from the Library, and a box to paste a
+   PGN. Pasting a PGN anywhere on the Review page (Ctrl+V) also opens it. */
+const QS = { cc: null, ccUser: null, ccErr: '', loading: false };
+
+function renderQuickStart(host) {
+  host.innerHTML = `<div class="qs" data-u="${esc(SET.ccUser || '')}">
+    <div class="qs-sec"><div class="qs-h">Analyse a game</div>
+      <textarea id="qsPgn" rows="3" placeholder="Paste a PGN here (or press Ctrl+V anywhere on this page)" aria-label="PGN"></textarea>
+      <div class="row tight"><button class="btn sm" id="qsGo">Analyse</button><button class="btn ghost sm" id="qsMore" title="Open a .pgn file or several games">Open file…</button></div></div>
+    <div class="qs-sec"><div class="qs-h">Your latest Chess.com games<span class="sp"></span>${SET.ccUser ? `<button class="link sm" id="qsAll">All games ›</button>` : ''}</div><div id="qsCc"></div></div>
+    <div class="qs-sec"><div class="qs-h">Recently analysed<span class="sp"></span><button class="link sm" id="qsLibAll">Library ›</button></div><div id="qsLib"><div class="sm mute">Loading…</div></div></div>
+  </div>`;
+  $('qsGo').onclick = () => { const t = $('qsPgn').value.trim(); if (!t) { $('qsPgn').focus(); return; } quickOpenText(t); };
+  $('qsPgn').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('qsGo').click(); };
+  $('qsMore').onclick = () => openImport();
+  if ($('qsAll')) $('qsAll').onclick = () => { showView('chesscom'); };
+  $('qsLibAll').onclick = () => showView('collection');
+  qsRenderCc(); qsRenderLib();
+}
+// a PGN (one game opens directly, several go to the chooser in the import dialog)
+function quickOpenText(t) {
+  const games = splitPgn(t);
+  if (games.length === 1) { const g = parsePgn(games[0]); if (g.plies.length) { openGame(games[0]); return true; } }
+  if (games.length > 1) { openImport(); $('pgnText').value = t; importText(t); return true; }
+  toast('No game found in that text. Paste a PGN (with or without headers).', 'err');
+  return false;
+}
+
+async function qsRenderCc(force) {
+  const host = $('qsCc'); if (!host) return;
+  if (!SET.ccUser) {
+    host.innerHTML = `<div class="row tight"><input type="text" id="qsUser" placeholder="Your Chess.com username" autocomplete="off" spellcheck="false"><button class="btn sm" id="qsUserGo">Show my games</button></div>`;
+    const go = () => { const u = $('qsUser').value.trim(); if (!ccUserOk(u)) { toast('That is not a valid Chess.com username.', 'err'); return; } SET.ccUser = u; saveSettings(SET); renderQuickStart($('panel')); };
+    $('qsUserGo').onclick = go; $('qsUser').onkeydown = e => { if (e.key === 'Enter') go(); };
+    return;
+  }
+  const user = SET.ccUser.toLowerCase();
+  if (QS.ccUser !== user || force) { QS.cc = null; QS.ccErr = ''; QS.ccUser = user; }
+  if (!QS.cc && !QS.ccErr) {
+    host.innerHTML = '<div class="sm mute"><span class="spin"></span> Loading your games…</div>';
+    if (QS.loading) return;
+    QS.loading = true;
+    try {
+      const arch = await ccClient.archives(user, { force: !!force });
+      let games = [];
+      for (const url of arch.slice(-2).reverse()) { games = games.concat(await ccClient.month(url)); if (games.length >= 10) break; }
+      QS.cc = games.filter(g => g.pgn && (g.rules || 'chess') === 'chess').sort((a, b) => b.end_time - a.end_time).slice(0, 10);
+    } catch (e) { QS.ccErr = e.message || 'Could not load your games.'; }
+    QS.loading = false;
+    if (!$('qsCc')) return;
+  }
+  if (QS.ccErr) { $('qsCc').innerHTML = `<div class="sm mute">${esc(QS.ccErr)} <button class="link sm" id="qsRetry">Try again</button></div>`; $('qsRetry').onclick = () => qsRenderCc(true); return; }
+  if (!QS.cc.length) { $('qsCc').innerHTML = '<div class="sm mute">No recent games.</div>'; return; }
+  $('qsCc').innerHTML = `<div class="qs-list">${QS.cc.map((g, k) => {
+    const o = ccOutcome(g, user) || { res: 'draw', opp: '?', side: 'white' };
+    return `<button class="qs-row" data-k="${k}" title="Review this game"><i class="qs-dot ${o.res}"></i><span class="qs-main"><b>${esc(o.opp)}</b> <span class="mute">${o.oppRating ?? ''}</span></span>
+      <span class="qs-meta">${esc(g.time_class)} · ${esc(agoText(g.end_time * 1000))}</span><span class="qs-go">Review ›</span></button>`;
+  }).join('')}</div>`;
+  $('qsCc').querySelectorAll('.qs-row').forEach(b => b.onclick = () => { const g = QS.cc[+b.dataset.k], o = ccOutcome(g, user); openGame(g.pgn, { flip: !!o && o.side === 'black' }); });
+}
+
+async function qsRenderLib() {
+  const host = $('qsLib'); if (!host) return;
+  let rows = [];
+  try { if (await Store.available()) rows = await Store.allGames(); } catch (e) { rows = []; }
+  if (!$('qsLib')) return;
+  rows = rows.filter(r => r.pgn).sort((a, b) => (b.analysed || b.added || 0) - (a.analysed || a.added || 0)).slice(0, 6);
+  if (!rows.length) { $('qsLib').innerHTML = '<div class="sm mute">Games you analyse are kept here.</div>'; return; }
+  const acc = r => (r.acc && r.acc.w != null ? `${r.acc.w.toFixed(0)} · ${r.acc.b != null ? r.acc.b.toFixed(0) : '–'}` : '');
+  $('qsLib').innerHTML = `<div class="qs-list">${rows.map(r => `<button class="qs-row" data-id="${esc(r.id)}" title="Open the saved review"><span class="qs-main"><b>${esc(r.white || 'White')}</b> <span class="mute">vs</span> <b>${esc(r.black || 'Black')}</b></span>
+    <span class="qs-meta">${esc(r.result || '')}${acc(r) ? ` · <span title="Accuracy White · Black">${acc(r)}</span>` : ''}</span><span class="qs-go">Open ›</span></button>`).join('')}</div>`;
+  $('qsLib').querySelectorAll('.qs-row').forEach(b => b.onclick = () => openSaved(b.dataset.id));
+}
+
+// Ctrl+V on the Review page (outside text fields) opens a pasted PGN
+document.addEventListener('paste', e => {
+  if (S.view !== 'review' || (document.querySelector('dialog[open]'))) return;
+  const t = e.target; if (t && t.closest && t.closest('input,textarea,select,[contenteditable]')) return;
+  const text = (e.clipboardData || window.clipboardData).getData('text') || '';
+  if (!/\d+\.\s*\S/.test(text)) return;
+  e.preventDefault();
+  quickOpenText(text.trim());
+});

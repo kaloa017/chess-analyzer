@@ -109,8 +109,10 @@ function renderPlay() {
         <div class="panel"><div class="panelhd">Statistics</div><div class="body" id="plStats"></div></div>
       </div></div>`;
     const cv = $('plBoard');
-    cv.addEventListener('pointerdown', plDown); cv.addEventListener('pointerup', plUp);
     cv.addEventListener('contextmenu', e => { if (PL.edit) { e.preventDefault(); const s = plSquareAt(e); if (s != null) { PL.edit.b[s] = ''; plDraw(); } } });
+    // planning arrows (not in the board editor, where right-click removes a piece)
+    PL.marks = makeMarks({ el: cv, squareAt: e => (PL.edit ? null : plSquareAt(e)), flip: () => !!PL.flip, key: () => (PL.edit ? 'edit' : PL.pos ? toFen(PL.pos) : ''), redraw: () => plDraw() });
+    cv.addEventListener('pointerdown', plDown); cv.addEventListener('pointerup', plUp);
     PL.built = true;
     if (!PL.pos) plNew();
     setTimeout(plDraw, 250);   // piece images may still be decoding
@@ -208,7 +210,7 @@ function plDown(e) {
   plDraw();
 }
 function plUp(e) {
-  if (PL.edit || PL.down == null) return;
+  if (e.button !== 0 || PL.edit || PL.down == null) return;
   const sq = plSquareAt(e), from = PL.down; PL.down = null;
   if (sq != null && sq !== from && PL.sel === from && PL.targets.some(m => m.to === sq)) plTry(from, sq);
 }
@@ -282,7 +284,7 @@ async function plBotMove() {
     if (book && legal.some(m => uciOf(m) === book)) uci = book;
     else if (lv.rand && Math.random() < lv.rand) uci = uciOf(legal[Math.floor(Math.random() * legal.length)]);
     else {
-      if (!PL.botP) PL.botP = createEngine(SET.engine).then(e => (PL.bot = e), err => { PL.botP = null; throw err; });
+      if (!PL.botP) PL.botP = createEngine(SET.engine, null, { settings: SET, threads: 2, hash: 64 }).then(e => (PL.bot = e), err => { PL.botP = null; throw err; });
       const bot = await PL.botP;
       uci = await bot.play(fen, lv.uci ? { elo: lv.uci, movetime: lv.ms } : { skill: lv.skill, depth: lv.depth, movetime: lv.ms || 1500 });
     }
@@ -383,7 +385,7 @@ function plDraw() {
   const cv = $('plBoard'); if (!cv) return;
   plPalette();
   const pos = PL.edit || PL.pos, fen = toFen(pos), last = !PL.edit && PL.hist[PL.hist.length - 1];
-  drawBoardCanvas(cv, fen, { hl: last ? [last.from, last.to] : [], hlColor: last && last.rec ? CLS[last.rec.cls].color : '#f7c631', flip: PL.flip });
+  drawBoardCanvas(cv, fen, { hl: last ? [last.from, last.to] : [], hlColor: last && last.rec ? CLS[last.rec.cls].color : '#f7c631', flip: PL.flip, marks: PL.edit ? null : PL.marks });
   const ctx = cv.getContext('2d'), q = cv.width / 8;
   const xy = s => [(PL.flip ? 7 - (s & 7) : s & 7) * q, (PL.flip ? s >> 3 : 7 - (s >> 3)) * q];
   if (PL.sel != null) { const [x, y] = xy(PL.sel); ctx.fillStyle = 'rgba(120,200,60,.45)'; ctx.fillRect(x, y, q, q); }
@@ -405,6 +407,7 @@ function plDraw() {
     ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.round(r * 1.05)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(PL_GLYPH[last.rec.cls] || '', cx, cy + 1);
   }
+  if (PL.marks && !PL.edit) PL.marks.paintCanvas(ctx);
   cvCoords('plBoard', PL.flip);
   const top = $('plTop'), bot = $('plBot');
   if (top && bot) {

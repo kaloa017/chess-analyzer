@@ -284,7 +284,7 @@ function gameDuration(game) {
 const fmtDur = ms => { const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${m} min` : m ? `${m} min ${s % 60} s` : `${s} s`; };
 function renderGameHead() {
   const el = $('gamehead'); if (!el) return;
-  if (!S.game || !S.game.plies.length) { el.innerHTML = '<div class="gh1">No game loaded</div><div class="gh2">Import a PGN or pick a game from the Library or the Chess.com page.</div>'; return; }
+  if (!S.game || !S.game.plies.length) { el.innerHTML = '<div class="gh1">No game loaded</div><div class="gh2">Pick one of your games below, paste a PGN, or press <b>Import game</b>.</div>'; return; }
   const h = S.game.headers, r = S.res, op = r && r.opening;
   const tc = timeClassOf(h.TimeControl), dur = gameDuration(S.game), date = (h.UTCDate || h.Date || '').replace(/\.\?\?/g, '');
   const bits = [
@@ -574,7 +574,7 @@ function renderExplainTab() {
 }
 function renderPanel() {
   document.querySelectorAll('#rtabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === S.tab); b.setAttribute('aria-selected', b.dataset.tab === S.tab); });
-  if (!S.game || !S.game.plies.length) { if (S.tab !== 'how') { $('panel').innerHTML = '<div class="empty">No game loaded.</div>'; return; } }
+  if (!S.game || !S.game.plies.length) { if (S.tab !== 'how') { { const q = $('panel').querySelector('.qs'); if (!q || q.dataset.u !== (SET.ccUser || '')) renderQuickStart($('panel')); } return; } }
   ({ review: renderReview, moves: renderMoves, explain: renderExplainTab, how: renderHow })[S.tab]();
 }
 function renderTools() {

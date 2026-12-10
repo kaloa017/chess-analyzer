@@ -153,3 +153,12 @@ test('my names: names with spaces are kept whole; commas separate names', () => 
   const s = [...L.myNameSet({ myNames: 'Magnus Carlsen, kasper_l', ccUser: 'Kaloa017' })].sort();
   assert.deepEqual(s, ['kaloa017', 'kasper_l', 'magnus carlsen']);
 });
+
+test('Chess.com puzzle stats (GetPuzzlesStats, real shape): daily closing rating', () => {
+  const d = { puzzlesRating: { rating: 614, historicalStats: [{ timestamp: '2026-09-11T07:00:00Z', stat: 400.0 }, { timestamp: '2026-12-10T08:00:00Z', stat: 614.0 }] },
+    puzzlesStats: { highestRating: 614, historicalPuzzleStats: [{ timestamp: '2026-09-10T11:22:57Z', ratingHigh: 400, ratingOpen: 400, ratingClose: 400 },
+      { timestamp: '2026-11-27T08:00:00Z', ratingHigh: 493, ratingOpen: 435, ratingClose: 356 }, { timestamp: '2026-12-10T08:00:00Z', ratingHigh: 614, ratingOpen: 551, ratingClose: 614 }] } };
+  assert.deepEqual(J(L.parseTacticsChart(d).map(p => p.y)), [400, 356, 614]);
+  assert.equal(L.parseTacticsChart(d)[2].t, Date.parse('2026-12-10T08:00:00Z'));
+  assert.deepEqual(J(L.parseTacticsChart({ puzzlesRating: { historicalStats: [{ timestamp: '2026-12-10T08:00:00Z', stat: 614 }] } }).map(p => p.y)), [614]);
+});

@@ -91,11 +91,11 @@ function setControl(it) {
   if (it.type === 'select') return `<div class="srow"><label for="${id}">${esc(it.label)}${hint}</label><select id="${id}" data-k="${it.k}" data-num="${typeof DEFAULT_SETTINGS[it.k] === 'number' ? 1 : ''}">${(typeof it.opts === 'function' ? it.opts() : it.opts).map(([o, l]) => `<option value="${o}"${String(o) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
   if (it.type === 'text') return `<div class="srow"><label for="${id}">${esc(it.label)}${hint}</label><input type="text" id="${id}" data-k="${it.k}" value="${esc(v)}" placeholder="${esc(it.ph || '')}" spellcheck="false"></div>`;
   if (it.type === 'board') return `<div class="srow"><span>${esc(it.label)}</span><span class="row tight">${Object.entries(BOARD_THEMES).map(([k, [light, dark, name]]) => `<button class="bsw${k === v ? ' on' : ''}" data-board="${k}" title="${esc(name)}" aria-label="${esc(name)} board"><i style="background:${light}"></i><i style="background:${dark}"></i></button>`).join('')}</span></div>`;
-  if (it.type === 'engine') return `<div class="srow col"><span>${esc(it.label)}</span>${Object.values(ENGINES).map(e => {
-    const ok = engineAvailable(e.id), st = e.id === 'stockfish' ? ENGINE_STATUS.stockfish : true;
+  if (it.type === 'engine') { const eff = ENGINE ? ENGINE.id : (v === 'stockfish' && !SET.engineChosen && engineAvailable('native') ? 'native' : v); return `<div class="srow col"><span>${esc(it.label)}</span>${Object.values(ENGINES).filter(e => e.id !== 'native' || hasNativeBridge()).map(e => {
+    const ok = engineAvailable(e.id), st = e.id === 'stockfish' ? ENGINE_STATUS.stockfish : e.id === 'native' ? ENGINE_STATUS.native : true;
     const state = !ok ? `<span class="chip bad">unavailable${typeof st === 'string' ? ': ' + esc(st) : ''}</span>` : ENGINE && ENGINE.id === e.id ? '<span class="chip okc">running</span>' : '';
-    return `<label class="eng${ok ? '' : ' dis'}"><input type="radio" name="engine" value="${e.id}" ${v === e.id ? 'checked' : ''}${ok ? '' : ' disabled'}><span><b>${esc(e.name)}</b> ${state}<br><span class="sm mute">${esc(e.version)}</span><br><span class="sm">${esc(e.notes)}</span></span></label>`;
-  }).join('')}</div>`;
+    return `<label class="eng${ok ? '' : ' dis'}"><input type="radio" name="engine" value="${e.id}" ${eff === e.id ? 'checked' : ''}${ok ? '' : ' disabled'}><span><b>${esc(e.name)}</b> ${state}<br><span class="sm mute">${esc(e.version)}</span><br><span class="sm">${esc(e.notes)}</span></span></label>`;
+  }).join('')}${ENGINE && ENGINE.id === 'native' ? `<span class="sm mute">Running on ${ENGINE.threads} CPU threads. Reviews search ${NATIVE_EXTRA_DEPTH} plies deeper than the depth below.</span>` : ''}</div>`; }
   return '';
 }
 const setMatches = (text, q) => q.split(/\s+/).filter(Boolean).every(w => text.includes(w));
@@ -169,7 +169,7 @@ function bindSetControls() {
   host.querySelectorAll('input[type=text][data-k]').forEach(el => el.onchange = () => commit(el.dataset.k, el.value.trim()));
   host.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { commit('board', b.dataset.board); host.querySelectorAll('[data-board]').forEach(x => x.classList.toggle('on', x === b)); });
   host.querySelectorAll('input[name=engine]').forEach(el => el.onchange = () => {
-    SET.engine = el.value; saveSettings(SET);
+    SET.engine = el.value; SET.engineChosen = true; saveSettings(SET);
     if (ENGINE && ENGINE.id !== el.value) resetEngine();
     toast(`Engine set to ${ENGINES[el.value].name}. New analyses will use it.`, 'ok');
     const y = window.scrollY; renderSetSections(); window.scrollTo(0, y);

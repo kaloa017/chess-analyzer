@@ -52,6 +52,7 @@ function renderPuzzles() {
         <div class="panel"><div class="panelhd">Your puzzle record</div><div class="body" id="puzStats"></div></div>
       </div></div>`;
     const cv = $('puzBoard');
+    PZ.marks = makeMarks({ el: cv, squareAt: pzSquareAt, flip: () => !!PZ.flip, key: () => (PZ.pos ? toFen(PZ.pos) : ''), redraw: () => pzDraw() });
     cv.addEventListener('pointerdown', pzDown); cv.addEventListener('pointerup', pzUp);
     PZ.built = true;
     PZ.flip = false;
@@ -222,6 +223,7 @@ function pzLoad(p) {
   pzTimer(pzTopUp, 600);
 }
 function pzDown(e) {
+  if (e.button !== 0) return;
   if (PZ.state !== 'play' || PZ.locked) return;
   e.preventDefault();
   const sq = pzSquareAt(e); if (sq == null) return;
@@ -233,6 +235,7 @@ function pzDown(e) {
   pzDraw();
 }
 function pzUp(e) {
+  if (e.button !== 0) return;
   if (PZ.state !== 'play' || PZ.locked || PZ.down == null) return;
   const sq = pzSquareAt(e), from = PZ.down; PZ.down = null;
   if (sq != null && sq !== from && PZ.sel === from && PZ.targets.some(m => m.to === sq)) pzAttempt(from, sq);
@@ -353,7 +356,7 @@ function pzAnalyse() {
 function pzDraw() {
   const cv = $('puzBoard'); if (!cv) return;
   const fen = PZ.pos ? toFen(PZ.pos) : START_FEN, hl = PZ.lastMove ? [PZ.lastMove.from, PZ.lastMove.to] : [];
-  drawBoardCanvas(cv, fen, { hl, hlColor: '#f7c631', flip: PZ.flip });
+  drawBoardCanvas(cv, fen, { hl, hlColor: '#f7c631', flip: PZ.flip, marks: PZ.marks });
   const ctx = cv.getContext('2d'), q = cv.width / 8;
   const xy = s => [(PZ.flip ? 7 - (s & 7) : s & 7) * q, (PZ.flip ? s >> 3 : 7 - (s >> 3)) * q];
   const tint = (s, c) => { const [x, y] = xy(s); ctx.fillStyle = c; ctx.fillRect(x, y, q, q); };
@@ -365,6 +368,7 @@ function pzDraw() {
     if (PZ.pos.b[m.to] || m.flag === 'e') { ctx.arc(x + q / 2, y + q / 2, q * 0.5, 0, TAU); ctx.moveTo(x + q / 2 + q * 0.4, y + q / 2); ctx.arc(x + q / 2, y + q / 2, q * 0.4, 0, TAU, true); } else ctx.arc(x + q / 2, y + q / 2, q * 0.15, 0, TAU);
     ctx.fill('evenodd');   // a full ring: outer circle minus a complete inner circle
   }
+  if (PZ.marks) PZ.marks.paintCanvas(ctx);
   cvCoords('puzBoard', PZ.flip);
   const top = $('puzTop'), bot = $('puzBot');
   if (top && bot) {

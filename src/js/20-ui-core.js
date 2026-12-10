@@ -201,6 +201,7 @@ function renderBoard(anim = null) {
     d.dataset.sq = s;
     if (lm && SET.highlights && (s === lm.from || s === lm.to) && !hideBadge) { d.classList.add('hl'); if (lm.cls) d.style.setProperty('--hlc', CLS[lm.cls].color); }
     if (S.sel === s) d.classList.add('selsq');
+    const mk = UI.marks && UI.marks.squareColor(s); if (mk) { d.classList.add('mk'); d.style.setProperty('--mk', mk); }
     const p = pos.b[s];
     if (p) d.insertAdjacentHTML('beforeend', `<span class="pc${S.drag && S.drag.from === s ? ' ghosted' : ''}"><img src="${pieceAsset(p)}" alt="${(isWhite(p) ? 'white ' : 'black ') + pname(p)}" draggable="false"></span>`);
     if (targets.some(m => m.to === s)) d.insertAdjacentHTML('beforeend', `<span class="${p ? 'tgt cap' : 'tgt'}"></span>`);
@@ -261,6 +262,7 @@ function renderArrows() {
     }
   }
   if (S.retry && S.retry.hint != null && !S.retry.locked) ar += ringSvg(S.retry.hint, '#ffd54a');
+  if (UI.marks) ar += UI.marks.svg();
   $('arrows').innerHTML = ar;
 }
 function fillPlayer(id, side) {          // side 0 = white, 1 = black
@@ -293,6 +295,79 @@ function renderEvalBar() {
   txt.style.color = w > 50 ? '#333' : '#eee';
   txt.style.top = S.flip ? (w > 50 ? '0' : 'auto') : (w > 50 ? 'auto' : '0');
   txt.style.bottom = S.flip ? (w > 50 ? 'auto' : '0') : (w > 50 ? '0' : 'auto');
+}
+
+/* ---------- planning marks, like Chess.com ----------
+   Right-drag from one square to another: arrow (knight jumps get an L-shaped arrow). Right-click a square: highlight it.
+   The same mark again removes it. Hold Shift for green, Ctrl (⌘) for red, Alt for blue; plain is orange (arrows) / red
+   (squares). A left click on the board, or a different position, clears them all. Marks are per board. */
+const MARK_COLORS = { arrow: { '': '#ffaa00', s: '#9fcf3f', c: '#eb6150', a: '#48c1f9' }, sq: { '': '#eb6150', s: '#9fcf3f', c: '#ffaa00', a: '#48c1f9' } };
+const markMod = e => (e.shiftKey ? 's' : e.ctrlKey || e.metaKey ? 'c' : e.altKey ? 'a' : '');
+/* o = { el: element receiving pointer events, squareAt(e) -> square|null, flip() -> bool, key() -> position id, redraw() } */
+function makeMarks(o) {
+  const M = { key: null, arrows: new Map(), squares: new Map(), drag: null };
+  const sync = () => { const k = o.key(); if (k !== M.key) { M.key = k; M.arrows.clear(); M.squares.clear(); M.drag = null; } };
+  M.any = () => { sync(); return !!(M.arrows.size || M.squares.size || M.drag); };
+  M.clear = () => { const had = M.arrows.size || M.squares.size; M.arrows.clear(); M.squares.clear(); M.drag = null; if (had) o.redraw(); return had; };
+  M.toggleArrow = (from, to, mod = '') => { sync(); const k = from + '-' + to, c = MARK_COLORS.arrow[mod]; if (M.arrows.get(k) === c) M.arrows.delete(k); else M.arrows.set(k, c); };
+  M.toggleSquare = (sq, mod = '') => { sync(); const c = MARK_COLORS.sq[mod]; if (M.squares.get(sq) === c) M.squares.delete(sq); else M.squares.set(sq, c); };
+  M.squareColor = sq => { sync(); return M.squares.get(sq) || null; };
+  // shapes in a 0..800 board space: [{ d: shaft path, head: polygon points, color }]
+  M.arrowShapes = () => {
+    sync();
+    const list = [...M.arrows].map(([k, c]) => { const [f, t] = k.split('-').map(Number); return [f, t, c]; });
+    if (M.drag && M.drag.to != null && M.drag.to !== M.drag.from) list.push([M.drag.from, M.drag.to, MARK_COLORS.arrow[M.drag.mod]]);
+    return list.map(([f, t, c]) => markArrowShape(f, t, o.flip(), c));
+  };
+  M.svg = () => M.arrowShapes().map(a => `<g opacity=".8"><path d="${a.d}" fill="none" stroke="${a.color}" stroke-width="${a.w}" stroke-linejoin="miter"/><polygon points="${a.head}" fill="${a.color}"/></g>`).join('');
+  M.paintCanvas = ctx => {   // after the pieces (arrows) — squares are painted by drawBoardCanvas under the pieces
+    const k = ctx.canvas.width / 800;
+    ctx.save(); ctx.scale(k, k); ctx.globalAlpha = 0.8;
+    for (const a of M.arrowShapes()) {
+      ctx.strokeStyle = ctx.fillStyle = a.color; ctx.lineWidth = a.w; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+      ctx.stroke(new Path2D(a.d)); ctx.fill(new Path2D('M' + a.head.replace(/ /g, ' L') + ' Z'));
+    }
+    ctx.restore();
+  };
+  o.el.addEventListener('contextmenu', e => e.preventDefault());
+  o.el.addEventListener('pointerdown', e => {
+    if (e.button === 2) {
+      const s = o.squareAt(e); if (s == null) return;
+      e.preventDefault(); e.stopImmediatePropagation(); sync();
+      M.drag = { from: s, to: s, mod: markMod(e) };
+      try { o.el.setPointerCapture(e.pointerId); } catch (_) {}
+    } else if (e.button === 0) M.clear();
+  }, true);
+  o.el.addEventListener('pointermove', e => {
+    if (!M.drag) return;
+    const s = o.squareAt(e);
+    if (s != null && s !== M.drag.to) { M.drag.to = s; o.redraw(); }
+  });
+  o.el.addEventListener('pointerup', e => {
+    if (!M.drag || e.button !== 2) return;
+    e.stopImmediatePropagation();
+    const d = M.drag; M.drag = null; d.mod = markMod(e) || d.mod;
+    const s = o.squareAt(e);
+    if (s == null || s === d.from) M.toggleSquare(d.from, d.mod); else M.toggleArrow(d.from, s, d.mod);
+    o.redraw();
+  }, true);
+  return M;
+}
+function markArrowShape(from, to, flip, color) {
+  const pt = s => { let f = s & 7, r = s >> 3; if (flip) { f = 7 - f; r = 7 - r; } return [f * 100 + 50, (7 - r) * 100 + 50]; };
+  const [x1, y1] = pt(from), [x2, y2] = pt(to), df = Math.abs((to & 7) - (from & 7)), dr = Math.abs((to >> 3) - (from >> 3));
+  const w = 22, hl = 40, hw = 26;   // shaft width, head length, head half-width
+  let pts;
+  if ((df === 1 && dr === 2) || (df === 2 && dr === 1)) pts = df === 2 ? [[x1, y1], [x2, y1], [x2, y2]] : [[x1, y1], [x1, y2], [x2, y2]];   // knight: long leg first
+  else pts = [[x1, y1], [x2, y2]];
+  const [px, py] = pts[pts.length - 2], dx = x2 - px, dy = y2 - py, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+  const tipX = x2 - ux * 8, tipY = y2 - uy * 8, bx = tipX - ux * hl, by = tipY - uy * hl;   // tip slightly short of the centre
+  const start = pts[0], sx = pts[1][0] - start[0], sy = pts[1][1] - start[1], sl = Math.hypot(sx, sy) || 1;
+  const s0 = [start[0] + sx / sl * 20, start[1] + sy / sl * 20];   // start just off the centre of the first square
+  const shaft = [s0, ...pts.slice(1, -1), [bx + ux, by + uy]];
+  const r = v => Math.round(v * 10) / 10;
+  return { color, w, d: 'M' + shaft.map(([x, y]) => r(x) + ' ' + r(y)).join(' L'),
+    head: `${r(tipX)},${r(tipY)} ${r(bx - uy * hw)},${r(by + ux * hw)} ${r(bx + uy * hw)},${r(by - ux * hw)}` };
 }
 
 /* ---------- board input: click-click or drag, with promotion ---------- */
@@ -331,6 +406,7 @@ function canMoveFrom(s) {
 }
 function bindBoardInput() {
   const b = $('board');
+  UI.marks = makeMarks({ el: b, squareAt: e => squareAt(e.clientX, e.clientY), flip: () => !!S.flip, key: () => (S.game ? curFen() : ''), redraw: () => renderBoard() });
   b.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !S.game || !$('promo').hidden) return;
     const s = squareAt(e.clientX, e.clientY); if (s == null) return;
@@ -384,6 +460,7 @@ function drawBoardCanvas(cv, fen, o = {}) {
     let f = s & 7, r = s >> 3; const x = (flip ? 7 - f : f) * q, y = (flip ? r : 7 - r) * q;
     ctx.fillStyle = (f + r) % 2 ? l : d; ctx.fillRect(x, y, q, q);
     if (o.hl && o.hl.includes(s)) { ctx.fillStyle = (o.hlColor || '#f7c631') + '99'; ctx.fillRect(x, y, q, q); }
+    const mk = o.marks && o.marks.squareColor(s); if (mk) { ctx.fillStyle = mk + 'cc'; ctx.fillRect(x, y, q, q); }
     const p = pos.b[s];
     if (p) { const im = PIECE_IMG[(isWhite(p) ? 'w' : 'b') + p.toLowerCase()]; if (im && im.complete) ctx.drawImage(im, x, y, q, q); }
   }

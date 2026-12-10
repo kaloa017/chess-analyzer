@@ -57,6 +57,7 @@ test('Library: show another account’s moves; old reviews are re-classified wit
     await p.waitForFunction(async () => (await Store.count('reviews')) === 1);
     await p.evaluate(() => { addRecentProfile('Paul Morphy'); addRecentProfile('hikaru'); });
     await p.click('#nav [data-view="collection"]');
+    await p.click('#coltabs [data-ctab="moves"]');
     await p.waitForSelector('.acctbar');
     assert.ok(await p.locator('.acctbar [data-acct="hikaru"]').count(), 'recently viewed profiles are offered');
     await p.click('.acctbar [data-acct="Paul Morphy"]');

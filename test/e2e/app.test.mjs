@@ -15,7 +15,8 @@ after(async () => { if (browser) await browser.close(); });
 test('browser found', () => assert.ok(BROWSER, 'no browser'));
 
 test('import → progressive analysis → finished review without console errors', async () => {
-  assert.equal(await page.locator('#dlg').evaluate(d => d.open), true, 'import dialog opens on first start');
+  assert.equal(await page.locator('#dlg').evaluate(d => d.open), false, 'no import pop-up at start-up');
+  await page.waitForSelector('#panel .qs');                                                  // the quick start instead
   await importPgn(page, OPERA);
   await page.waitForFunction(() => S.res && S.res.partial, null, { timeout: 60000 });       // partial results first
   assert.equal(await page.locator('#runbar').isVisible(), true);
@@ -162,6 +163,7 @@ test('collection shows categories, filters and opens a move', async () => {
   await importPgn(page, SHORT);
   await waitAnalysed(page);
   await page.click('#nav [data-view="collection"]');
+  await page.click('#coltabs [data-ctab="moves"]');
   await page.waitForSelector('.ccard');
   const bl = Number(await page.locator('.ccard[data-cls="brilliant"] b').textContent());
   assert.ok(bl >= 1);
@@ -184,6 +186,7 @@ test('collection shows categories, filters and opens a move', async () => {
   await page.reload(); await page.waitForFunction(() => typeof S === 'object');
   await page.keyboard.press('Escape');
   await page.click('#nav [data-view="collection"]');
+  await page.click('#coltabs [data-ctab="moves"]');
   await page.waitForSelector('.ccard');
   assert.equal(Number(await page.locator('.ccard[data-cls="brilliant"] b').textContent()), bl);
 });
@@ -279,6 +282,8 @@ test('Chess.com: profile, ratings, charts, opponents, invalid and unknown userna
     await p.waitForSelector('#ccGames tbody tr');
     assert.equal(await p.locator('#ccGames tbody tr').count(), 4);
     assert.equal((await p.locator('#ccGames tbody tr >> nth=0 >> td.num').innerText()).trim(), '7', 'the games list shows the number of moves');
+    assert.ok(await p.locator('.ccside').count(), 'the Games tab has the side column');
+    await p.click('[data-cct="stats"]');
     assert.equal(await p.locator('#chRating canvas').count(), 1);
     assert.ok(await p.evaluate(() => document.getElementById('chRating')._chart.data.datasets.reduce((a, d) => a + d.data.length, 0)) >= 2);
     assert.equal(await p.locator('#chPeriod canvas').count(), 1);
@@ -289,22 +294,26 @@ test('Chess.com: profile, ratings, charts, opponents, invalid and unknown userna
     assert.equal(await p.evaluate(() => document.getElementById('chRating')._chart.data.datasets.some(d => d.label === 'Puzzles')), false);
     await p.check('#ccShowPz');
     await p.uncheck('[data-cls="bullet"]');
+    await p.click('[data-cct="games"]');
     assert.equal(await p.locator('#ccGames tbody tr').count(), 3);
+    await p.click('[data-cct="opp"]');
     await p.fill('#ccOppQ', 'rival');
     assert.equal(await p.locator('#ccOppList tr').count(), 1);
     await p.click('[data-ovs="rivalOne"]');
     assert.equal(await p.locator('#ccGames tbody tr').count(), 2);
     await p.click('#ccOppClr');
-    await p.click('#ccOppList [data-oprof="rivalOne"], #ccGames [data-oprof="rivalOne"] >> nth=0');
+    await p.click('#ccGames [data-oprof="rivalOne"] >> nth=0');
     await p.waitForSelector('.pname:has-text("rivalOne")');
     assert.equal(await p.locator('#btnBack').isDisabled(), false, 'the global Back button is enabled after opening a profile');
     await p.click('#btnBack');
     await p.waitForSelector('.pname:has-text("testuser")');
     assert.match(await p.locator('.pcard').innerText(), /Last online/);
+    await p.click('[data-cct="fun"]');
     await p.waitForSelector('#ccFun .fun');
     assert.ok(await p.locator('#ccFun .fun').count() >= 6, 'fun statistics are shown');
     assert.equal(await p.locator('#funHours canvas').count(), 1);
     const before = calls();
+    await p.click('[data-cct="games"]');
     await p.click('[data-rev] >> nth=0');
     await p.waitForFunction(() => S.view === 'review' && S.game && S.game.plies.length === 14);
     assert.equal(calls(), before, 'reviewing a game needs no extra request');
@@ -319,13 +328,14 @@ test('Chess.com batch: plan with estimate, period filter, time left, results kep
     await p.keyboard.press('Escape');
     await p.click('#nav [data-view="chesscom"]');
     await p.fill('#ccQ', 'TestUser'); await p.click('#ccGo');
-    await p.waitForSelector('#ccBatchBox .bplan');
+    await p.waitForSelector('#ccBatchBox .bplan1');
     await p.selectOption('#bLimit', 'all'); await p.selectOption('#bDepth', '8');
-    assert.match(await p.locator('.bplan').innerText(), /4 to analyse[\s\S]*Estimated time ≈/);
+    assert.match(await p.locator('.bplan1').innerText(), /4 to analyse · ≈/);
+    await p.click('#ccBMore');
     // a period that holds only the two newest games
     const from = await p.evaluate(() => { const d = new Date(Date.now() - 2 * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });   // local date: games 1 and 2 days old
     await p.fill('#bFrom', from); await p.locator('#bFrom').dispatchEvent('change');
-    assert.match(await p.locator('.bplan').innerText(), /2 to analyse/);
+    assert.match(await p.locator('.bplan1').innerText(), /2 to analyse/);
     await p.click('#ccBatch');
     await p.waitForFunction(() => !CCV.batch && Object.keys(CCV.results).length === 2, null, { timeout: 240000 });
     assert.match(await p.locator('#toast').innerText(), /2 games added to your Library/);
@@ -336,6 +346,7 @@ test('Chess.com batch: plan with estimate, period filter, time left, results kep
     assert.equal(await p.evaluate(() => Object.keys(CCV.results).length), 2);
     // the recently viewed profile is offered in the Library
     await p.click('#nav [data-view="collection"]');
+    await p.click('#coltabs [data-ctab="moves"]');
     await p.waitForSelector('.acctbar [data-acct="testuser"]');
     assert.deepEqual(p.errors, []);
   } finally { await ctx.browser.close(); }

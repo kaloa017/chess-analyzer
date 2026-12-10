@@ -4,6 +4,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron')
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const { createHost } = require('./native-engine.cjs');
 
 const bundled = path.join(__dirname, '..', 'chess-analyzer.html');
 const updated = () => path.join(app.getPath('userData'), 'chess-analyzer.html');
@@ -73,6 +74,35 @@ ipcMain.on('alert-sync', (e, msg) => {
 ipcMain.on('refocus', () => afterDialog());
 // JSON from Chess.com's own pages (puzzle-rating chart), which the page itself may not read because of browser rules.
 // Only https://www.chess.com/callback/... addresses are allowed.
+/* Chess.com puzzle-rating history. Chess.com's stats page loads it from its own service; there is no public address.
+   Open that page in a hidden window and read the GetPuzzlesStats response it receives (nothing is sent by us). */
+ipcMain.handle('cc-puzzle-stats', async (_e, user) => {
+  if (!/^[A-Za-z0-9_-]{3,25}$/.test(String(user))) return { ok: false, message: 'bad username' };
+  const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, javascript: true, images: false } });
+  const dbg = w.webContents.debugger;
+  try {
+    return await new Promise(resolve => {
+      const done = r => { clearTimeout(timer); resolve(r); };
+      const timer = setTimeout(() => done({ ok: false, message: 'Chess.com did not send puzzle stats in time' }), 25000);
+      const want = new Set();
+      try { dbg.attach('1.3'); } catch (e) { return done({ ok: false, message: e.message }); }
+      dbg.on('message', async (_ev, method, params) => {
+        if (method === 'Network.responseReceived' && /StatsService\/GetPuzzlesStats/.test(params.response.url)) {
+          if (params.response.status !== 200) return done({ ok: false, message: 'HTTP ' + params.response.status });
+          want.add(params.requestId);
+        }
+        if (method === 'Network.loadingFinished' && want.has(params.requestId)) {
+          try {
+            const b = await dbg.sendCommand('Network.getResponseBody', { requestId: params.requestId });
+            const txt = b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body;
+            done({ ok: true, data: JSON.parse(txt) });
+          } catch (e) { done({ ok: false, message: 'unreadable response' }); }
+        }
+      });
+      dbg.sendCommand('Network.enable').then(() => w.loadURL(`https://www.chess.com/member/${encodeURIComponent(user)}/stats/puzzles`)).catch(e => done({ ok: false, message: e.message }));
+    });
+  } finally { try { dbg.detach(); } catch (e) {} w.destroy(); }
+});
 ipcMain.handle('fetch-json', async (_e, url) => {
   if (!/^https:\/\/www\.chess\.com\/callback\/[\w\/.-]+(\?[\w=&.-]*)?$/.test(String(url))) return { ok: false, message: 'address not allowed' };
   return new Promise(resolve => {
@@ -103,6 +133,17 @@ ipcMain.handle('install-update', async (_e, url, version, o = {}) => {
     return r;
   } catch (e) { try { fs.unlinkSync(tmp); } catch { /* nothing to remove */ } return { ok: false, message: 'Download failed: ' + e.message }; }
 });
+
+// native Stockfish (resources/engine/stockfish.exe, added by the release build); see native-engine.cjs
+const engines = createHost({
+  dirs: [path.join(process.resourcesPath || '', 'engine'), path.join(__dirname, '..', 'engine')],
+  emit: (id, kind, payload) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('engine-event', id, kind, payload); },
+});
+ipcMain.handle('engine-info', () => engines.info());
+ipcMain.handle('engine-start', () => engines.start());
+ipcMain.on('engine-send', (_e, id, cmd) => { engines.send(id, cmd); });
+ipcMain.handle('engine-stop', (_e, id) => engines.stop(id));
+app.on('before-quit', () => engines.stopAll());
 
 app.whenReady().then(() => { Menu.setApplicationMenu(null); cleanup(updated()); open(); app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) open(); }); });
 app.on('window-all-closed', () => app.quit());

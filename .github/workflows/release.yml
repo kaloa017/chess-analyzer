@@ -35,6 +35,24 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: npm test
+      - name: Native Stockfish for the desktop app (official release, GPL-3.0)
+        # Optional: if this fails the exe is still built and the app uses Stockfish 19 Lite instead.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e +o pipefail
+          mkdir -p engine sfdl
+          gh release download --repo official-stockfish/Stockfish --pattern 'stockfish-windows-x86-64-avx2.zip' --dir sfdl \
+            && 7z x -osfdl sfdl/*.zip > /dev/null
+          f=$(find sfdl -iname 'stockfish*avx2*.exe' | head -n 1)
+          if [ -z "$f" ]; then echo "::warning::Native Stockfish not downloaded; the exe will use Stockfish 19 Lite"; exit 0; fi
+          cp "$f" engine/stockfish.exe
+          out=$(printf 'uci\nquit\n' | ./engine/stockfish.exe)
+          if ! echo "$out" | grep -q uciok; then echo "::warning::Native Stockfish did not answer; leaving it out"; rm -f engine/stockfish.exe; exit 0; fi
+          TAG=$(gh release view --repo official-stockfish/Stockfish --json tagName -q .tagName)
+          printf '%s (official build, x86-64-avx2), GPL-3.0.\nSource: https://github.com/official-stockfish/Stockfish/releases/tag/%s\n' "$(echo "$out" | grep -m1 '^id name' | cut -c9-)" "$TAG" > engine/README.txt
+          cat engine/README.txt
       - run: npm run exe
       - name: Release notes from CHANGELOG.md
         shell: bash

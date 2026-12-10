@@ -174,6 +174,13 @@ function ccMonthsInRange(archives, fromMs) {
    The parser accepts the shapes seen in the wild: an array of points, or an object holding one, where a point has a
    time (timestamp in s or ms, or a date string) and a rating. Returns [{ t (ms), y }] oldest first, or [] if unusable. */
 function parseTacticsChart(d) {
+  // Chess.com's stats service (GetPuzzlesStats): daily close in puzzlesStats.historicalPuzzleStats, else puzzlesRating.historicalStats
+  if (d && typeof d === 'object' && !Array.isArray(d) && (d.puzzlesStats || d.puzzlesRating)) {
+    const ps = d.puzzlesStats && d.puzzlesStats.historicalPuzzleStats, pr = d.puzzlesRating && d.puzzlesRating.historicalStats;
+    if (Array.isArray(ps) && ps.length) return parseTacticsChart(ps.map(x => ({ timestamp: x.timestamp, rating: x.ratingClose ?? x.ratingOpen })));
+    if (Array.isArray(pr) && pr.length) return parseTacticsChart(pr.map(x => ({ timestamp: x.timestamp, rating: x.stat })));
+    return [];
+  }
   const arr = Array.isArray(d) ? d : d && typeof d === 'object' ? (Object.values(d).find(v => Array.isArray(v) && v.length) || []) : [];
   const toMs = v => { if (typeof v === 'number' && isFinite(v)) return v < 1e11 ? v * 1000 : v; if (typeof v === 'string') { const t = Date.parse(v.length === 10 ? v + 'T12:00:00Z' : v); return isNaN(t) ? null : t; } return null; };
   const out = [];
@@ -197,6 +204,11 @@ async function ccSiteJson(url) {
   throw new Error('Chess.com does not allow this from a web page');
 }
 async function ccPuzzleHistory(user, days = 3650) {
+  // desktop app: read what Chess.com's own puzzle-stats page receives (the only source of the full history)
+  if (typeof window !== 'undefined' && window.desktop && window.desktop.ccPuzzleStats) {
+    const r = await window.desktop.ccPuzzleStats(user);
+    if (r && r.ok) { const pts = parseTacticsChart(r.data); if (pts.length) return pts; }
+  }
   const d = await ccSiteJson(`https://www.chess.com/callback/tactics/stats/${encodeURIComponent(user)}/chart?daysAgo=${days}`);
   return parseTacticsChart(d);
 }

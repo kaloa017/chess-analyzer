@@ -22,6 +22,7 @@
   </nav>
   <span class="sp"></span>
   <span id="status" role="status">Ready</span>
+  <a class="btn ghost" id="btnExe" hidden href="https://github.com/kaloa017/chess-analyzer/releases/latest/download/ChessAnalyzer.exe" title="Download the Windows app (ChessAnalyzer.exe from GitHub): faster native engine, works offline" rel="noreferrer"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="currentColor" style="vertical-align:-2px;margin-right:5px"><path d="M11 3h2v10l3.5-3.5 1.4 1.4L12 16.8l-5.9-5.9 1.4-1.4L11 13zM4 19h16v2H4z"/></svg>Windows app</a>
   <button class="btn" id="btnImport"><span class="imfull">Import game</span><span class="imshort">Import</span></button>
 </header>
 
@@ -63,7 +64,7 @@
 </main>
 
 <section id="view-collection" class="page" hidden>
-  <div class="pagehd"><h2>Library</h2><div class="tabs inline" id="coltabs" role="tablist"><button data-ctab="games" role="tab">Games</button><button data-ctab="stats" role="tab">Statistics</button><button data-ctab="openings" role="tab">Openings</button><button data-ctab="moves" class="on" role="tab">Move catalogue</button></div></div>
+  <div class="pagehd"><h2>Library</h2><div class="tabs inline" id="coltabs" role="tablist"><button data-ctab="games" class="on" role="tab">Games</button><button data-ctab="stats" role="tab">Statistics</button><button data-ctab="openings" role="tab">Openings</button><button data-ctab="moves" role="tab">Move catalogue</button></div></div>
   <div id="colBody"></div>
 </section>
 

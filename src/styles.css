@@ -299,7 +299,7 @@ main.review{display:grid;grid-template-columns:auto var(--sidew,440px);gap:22px;
 .avatar.ph{display:flex;align-items:center;justify-content:center;background:var(--panel2);font-size:26px;color:var(--mute)}
 .pname{font-size:16px;font-weight:600}
 .ptitle{background:var(--bad);color:#fff;font-size:11px;font-weight:700;padding:0 4px;border-radius:2px;margin-right:6px}
-.rcards{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);background:var(--panel);margin-bottom:14px}
+.rcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border:1px solid var(--line);background:var(--panel);margin-bottom:14px}
 .rcard{padding:8px 12px;border-right:1px solid var(--line)}.rcard:last-child{border-right:0}
 .rc-h{font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
 .rc-v{font-family:var(--font-num);font-size:22px;font-weight:600}.rc-v.na{font-size:13px;color:var(--mute);font-family:var(--font-ui);padding:6px 0}
@@ -671,3 +671,56 @@ html[data-w=phone]{
   #nav button.on .ni{color:#81b64c;filter:none}
   .btn:not(.ghost){background:#81b64c;border-color:#81b64c;color:#fff;font-weight:800;box-shadow:0 3px 0 #5d8c34}
 }
+
+/* planning marks (right-click a square) */
+#board .sq.mk::after{content:"";position:absolute;inset:0;z-index:1;background:var(--mk);opacity:.8;pointer-events:none}
+
+/* quick start (Review page without a game) */
+.qs{display:flex;flex-direction:column;gap:14px;padding:12px 14px}
+.qs-h{display:flex;align-items:center;gap:8px;font-weight:600;margin-bottom:6px}
+.qs-h .sp{flex:1}
+.qs textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:56px;font-family:inherit}
+.qs .row.tight{margin-top:6px}
+.qs-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.qs-row{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;background:transparent;border:0;border-bottom:1px solid var(--line);color:inherit;text-align:left;cursor:pointer;font:inherit}
+.qs-row:last-child{border-bottom:0}
+.qs-row:hover,.qs-row:focus-visible{background:var(--hover)}
+.qs-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qs-meta{font-size:.85em;opacity:.7;white-space:nowrap}
+.qs-go{font-size:.85em;color:var(--accent2);white-space:nowrap;opacity:0;transition:opacity .12s}
+.qs-row:hover .qs-go,.qs-row:focus-visible .qs-go{opacity:1}
+.qs-dot{width:9px;height:9px;border-radius:50%;flex:none;background:#8a8a8a}
+.qs-dot.win{background:var(--good)}.qs-dot.loss{background:var(--bad)}
+html[data-w=phone] .qs-go{opacity:1}
+.cctabs{margin:4px 0 12px}
+.bquick{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.bquick select{width:auto}
+.bplan1{opacity:.85}
+.bquick .link{margin-left:auto}
+.bmore{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.qs textarea{height:64px;min-height:48px}
+tr.clickrow{cursor:pointer}
+tr.clickrow:hover td{background:var(--hover)}
+.ccgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.ccgrid .ccmain{margin:0;min-width:0}
+.ccside{display:flex;flex-direction:column;gap:14px}
+.ccside .panel{margin:0}
+@media (max-width:1100px){.ccgrid{grid-template-columns:1fr}}
+.ccsum-top{display:flex;gap:18px;margin-bottom:10px}
+.ccsum .k{font-size:.72em;text-transform:uppercase;letter-spacing:.04em;opacity:.65}
+.ccsum .v{font-size:1.35em;font-weight:700;font-variant-numeric:tabular-nums}
+.wdl{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line)}
+.wdl i{display:block}.wdl .w{background:var(--good)}.wdl .d{background:#9a9a9a}.wdl .l{background:var(--bad)}
+.wdlt{margin:5px 0 8px}
+.ccsides{width:100%;border-collapse:collapse}.ccsides td{padding:3px 0}.ccsides td:last-child{text-align:right}
+.form{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.form i{font-style:normal;font-size:.72em;font-weight:700;width:20px;height:20px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#fff;background:#8a8a8a}
+.form i.win{background:var(--good)}.form i.loss{background:var(--bad)}
+#ccTopOpp{display:flex;flex-direction:column;padding:0}
+#ccTopOpp .qs-row{border-bottom:1px solid var(--line)}
+#ccTopOpp .qs-row:last-child{border-bottom:0}
+.revcell{text-align:right;white-space:nowrap}
+.revbtn{min-width:84px}
+#btnExe{text-decoration:none;margin-right:8px}
+html[data-w=phone] #btnExe{display:none}
+#btnExe[hidden]{display:none}

@@ -83,44 +83,56 @@ function renderCcStats() {
   const pct = v => (v == null ? '–' : v.toFixed(1) + '%');
   const seg = (id, cur, opts) => `<span class="seg" id="${id}">${opts.map(([v, l, t]) => `<button data-v="${v}" class="${v === cur ? 'on' : ''}" title="${esc(t || '')}">${l}</button>`).join('')}</span>`;
   const accN = gs.filter(g => { const o = ccOutcome(g, CCV.user); return (g.accuracies && g.accuracies[o.side] != null) || CCV.results[g.url]; }).length;
-  host.innerHTML = `<div class="stats">
+  const tab = CCV.tab || 'games', tabs = [['games', `Games <span class="mute">${gs.length}</span>`], ['stats', 'Ratings & stats'], ['fun', 'Fun statistics'], ['opp', 'Opponents']];
+  const tabBar = `<div class="tabs inline cctabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-cct="${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>`;
+  const statsHtml = `<div class="stats">
       <div class="stat"><div class="k">Games</div><div class="v">${rec.games}</div><div class="s">${gs.length !== CCV.games.length ? 'in this selection' : 'loaded'}</div></div>
       <div class="stat"><div class="k">Score</div><div class="v">${rec.games ? (((rec.win + rec.draw / 2) / rec.games) * 100).toFixed(1) + '%' : '–'}</div><div class="s"><span class="res-w">${rec.win}</span> / <span class="res-d">${rec.draw}</span> / <span class="res-l">${rec.loss}</span></div></div>
       <div class="stat"><div class="k">As White</div><div class="v">${rec.white.win + rec.white.draw + rec.white.loss}</div><div class="s">${rec.white.win}W ${rec.white.draw}D ${rec.white.loss}L</div></div>
       <div class="stat"><div class="k">As Black</div><div class="v">${rec.black.win + rec.black.draw + rec.black.loss}</div><div class="s">${rec.black.win}W ${rec.black.draw}D ${rec.black.loss}L</div></div>
       <div class="stat"><div class="k">With accuracy</div><div class="v">${accN}</div><div class="s">reviewed on Chess.com or here</div></div>
     </div>
-    <div class="panel"><div class="panelhd">Rating history<span class="sp"></span>${CCV.pz && CCV.pz.user === CCV.user && (CCV.pz.pts.length || CCV.pz.loading) ? `<label class="chipchk" title="Your Chess.com puzzle rating"><input type="checkbox" id="ccShowPz" ${CCV.showPz !== false ? 'checked' : ''}><i style="background:${CC_COLORS.puzzles}"></i>puzzles${CCV.pz.loading ? ' <span class="spin"></span>' : ''}</label>` : ''}<span class="mute sm">rating after the last game of each day</span></div>
-      <div class="body"><div id="chRating" class="chartbox"></div><p class="note" style="margin-top:4px">One point per day: the rating after that day’s last game. Chess.com has no rating-history endpoint, so this is built from the loaded games.${CCV.pz && CCV.pz.user === CCV.user && CCV.pz.err ? ` <span id="ccPzNote">Puzzle rating not shown: ${esc(CCV.pz.err)}${/web page|not reachable|fetch/i.test(CCV.pz.err) && !(window.desktop && window.desktop.fetchJson) ? ' (it works in the desktop app)' : ''}.</span>` : ''}</p></div></div>
+`;
+  const ratingHtml = `<div class="panel"><div class="panelhd">Rating history<span class="sp"></span>${CCV.pz && CCV.pz.user === CCV.user && (CCV.pz.pts.length || CCV.pz.loading) ? `<label class="chipchk" title="Your Chess.com puzzle rating"><input type="checkbox" id="ccShowPz" ${CCV.showPz !== false ? 'checked' : ''}><i style="background:${CC_COLORS.puzzles}"></i>puzzles${CCV.pz.loading ? ' <span class="spin"></span>' : ''}</label>` : ''}<span class="mute sm">rating after the last game of each day</span></div>
+      <div class="body"><div id="chRating" class="chartbox"></div><p class="note" style="margin-top:4px">One point per day: the rating after that day’s last game. Chess.com has no rating-history endpoint, so this is built from the loaded games.${CCV.pz && CCV.pz.user === CCV.user && CCV.pz.err ? ` <span id="ccPzNote">Puzzle rating not shown: ${esc(CCV.pz.err)}${/web page|not reachable|fetch/i.test(CCV.pz.err) && !(window.desktop && window.desktop.fetchJson) ? ' (it works in the desktop app)' : ''}. <a href="https://www.chess.com/member/${encodeURIComponent(CCV.user)}/stats/puzzles" target="_blank" rel="noreferrer">Puzzle graph on Chess.com ↗</a></span>` : ''}</p></div></div>
     <div class="grid2">
       <div class="panel"><div class="panelhd">Accuracy<span class="sp"></span><span class="mute sm">daily average</span></div>
         <div class="body"><div id="chAcc" class="chartbox"></div><p class="note" style="margin-top:4px">Chess.com’s figure appears for games reviewed on Chess.com; “This app” for games analysed here (Analyse games below).</p></div></div>
       <div class="panel"><div class="panelhd">Results per month</div><div class="body"><div id="chPeriod" class="chartbox"></div>
         <div class="sect" style="margin-top:8px">How games ended</div><div class="sm">${Object.entries(rec.how).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => { const [r, h] = k.split(':'); return `<span class="chip ${r === 'win' ? 'okc' : r === 'loss' ? 'bad' : ''}">${r} by ${esc(h)} · ${v}</span>`; }).join(' ')}</div></div></div>
     </div>
-    <div class="panel"><div class="panelhd">Fun statistics<span class="sp"></span><span class="mute sm">from the ${gs.length} games in this selection · your local time</span></div><div class="body" id="ccFun"></div></div>
-    <div class="grid2">
-      <div class="panel"><div class="panelhd">Opponents</div><div class="body"><input type="text" id="ccOppQ" placeholder="Search opponents in these games…" value="${esc(CCV.oppQ)}"><div id="ccOppList"></div></div></div>
-      <div class="panel"><div class="panelhd">Analyse games<span class="sp"></span><span class="mute sm">results go to your Library</span></div><div class="body" id="ccBatchBox"></div></div>
-    </div>
-    <div class="panel flush"><div class="panelhd">Games${CCV.opp ? ' vs ' + esc(CCV.opp) : ''} <span class="mute">(${gs.length})</span></div><div class="body" id="ccGames"></div></div>`;
-  drawCcCharts(gs); renderFunStats(gs);
+`;
+  const funHtml = `<div class="panel"><div class="panelhd">Fun statistics<span class="sp"></span><span class="mute sm">from the ${gs.length} games in this selection · your local time</span></div><div class="body" id="ccFun"></div></div>
+`;
+  const oppHtml = `<div class="panel"><div class="panelhd">Opponents</div><div class="body"><input type="text" id="ccOppQ" placeholder="Search opponents in these games…" value="${esc(CCV.oppQ)}"><div id="ccOppList"></div></div></div>`;
+  const gamesHtml = `<div class="ccgrid"><div class="panel flush ccmain"><div class="panelhd">Games${CCV.opp ? ' vs ' + esc(CCV.opp) : ''} <span class="mute">(${gs.length})</span><span class="sp"></span><span class="mute sm">click a game to review it</span></div><div class="body" id="ccGames"></div></div>
+    <aside class="ccside">${ccSideSummary(gs, rec)}
+      <div class="panel"><div class="panelhd">Analyse several games</div><div class="body" id="ccBatchBox"></div></div>
+      <div class="panel"><div class="panelhd">Most played</div><div class="body" id="ccTopOpp"></div></div></aside></div>`;
+  host.innerHTML = tabBar + ({ games: gamesHtml, stats: statsHtml + ratingHtml, fun: funHtml, opp: oppHtml })[tab];
+  host.querySelectorAll('[data-cct]').forEach(b => b.onclick = () => { CCV.tab = b.dataset.cct; renderCcStats(); });
+  if (tab === 'stats') drawCcCharts(gs);
+  if (tab === 'fun') renderFunStats(gs);
   if ($('ccShowPz')) $('ccShowPz').onchange = e => { CCV.showPz = e.target.checked; drawCcCharts(gs); };
   const oppList = () => {
     const ops = ccOpponents(ccFilter(CCV.games, CCV.user, { classes: CCV.classes, from: CCV.range === 'all' ? null : Date.now() - +CCV.range * 30.44 * 864e5 }), CCV.user, CCV.oppQ).slice(0, 12);
     $('ccOppList').innerHTML = ops.length ? `<table class="glist sm">${ops.map(o => `<tr><td><b>${esc(o.username)}</b> <span class="mute">${o.lastRating ?? ''}</span></td><td class="nowrap">${o.games} · <span class="res-w">${o.win}</span>/<span class="res-d">${o.draw}</span>/<span class="res-l">${o.loss}</span></td>
       <td class="nowrap"><button class="btn ghost xs" data-ovs="${esc(o.username)}" title="Show only games against ${esc(o.username)}">Games</button> <button class="btn ghost xs" data-oprof="${esc(o.username)}" title="Open ${esc(o.username)}'s statistics">Profile</button></td></tr>`).join('')}</table>` : `<div class="empty sm">${CCV.oppQ ? 'No opponent in these games matches “' + esc(CCV.oppQ) + '”.' : 'No opponents.'}</div>`;
-    $('ccOppList').querySelectorAll('[data-ovs]').forEach(b => b.onclick = () => { CCV.opp = b.dataset.ovs; renderCcPage(); });
+    $('ccOppList').querySelectorAll('[data-ovs]').forEach(b => b.onclick = () => { CCV.opp = b.dataset.ovs; CCV.tab = 'games'; renderCcPage(); });
     $('ccOppList').querySelectorAll('[data-oprof]').forEach(b => b.onclick = () => ccOpen(b.dataset.oprof));
   };
-  oppList();
-  $('ccOppQ').oninput = e => { CCV.oppQ = e.target.value; oppList(); };
-  renderCcBatch(gs);
-  renderCcGames(gs);
+  if (tab === 'opp') { oppList(); $('ccOppQ').oninput = e => { CCV.oppQ = e.target.value; oppList(); }; }
+  if (tab === 'games') {
+    renderCcBatch(gs); renderCcGames(gs);
+    const top = ccOpponents(gs, CCV.user, '').sort((a, b) => b.games - a.games).slice(0, 5);
+    $('ccTopOpp').innerHTML = top.length ? top.map(o => `<button class="qs-row" data-ovs="${esc(o.username)}" title="Show only games against ${esc(o.username)}"><span class="qs-main"><b>${esc(o.username)}</b> <span class="mute">${o.lastRating ?? ''}</span></span><span class="qs-meta">${o.games} · <span class="res-w">${o.win}</span>/<span class="res-d">${o.draw}</span>/<span class="res-l">${o.loss}</span></span></button>`).join('') : '<div class="sm mute">No opponents.</div>';
+    $('ccTopOpp').querySelectorAll('[data-ovs]').forEach(b => b.onclick = () => { CCV.opp = b.dataset.ovs; renderCcPage(); });
+  }
 }
 /* Charts of the Chess.com page. Rating: daily = last rating of each day (all games of the day kept in the tooltip),
    per game = every game at its end time. Accuracy: daily mean or per game; Chess.com's own accuracy and this app's. */
 function drawCcCharts(gs) {
+  if (!$('chRating')) return;
   const user = CCV.user, cls = CC_CLASSES.filter(c => CCV.classes.has(c));
   const recs = gs.map(g => ({ g, o: ccOutcome(g, user) })).filter(x => x.o);
   const ratingSeries = cls.map(c => {
@@ -149,23 +161,41 @@ function drawCcCharts(gs) {
     stacks: [{ name: 'Wins', color: '#86b54f', values: per.map(e => e.win) }, { name: 'Draws', color: '#9a988f', values: per.map(e => e.draw) }, { name: 'Losses', color: '#d9594c', values: per.map(e => e.loss) }],
     tipTitle: i => `${per[i].period} · ${per[i].games} games · ${(((per[i].win + per[i].draw / 2) / per[i].games) * 100).toFixed(0)}% score` });
 }
+// the side column of the Games tab: record of the selection and the recent form
+function ccSideSummary(gs, rec) {
+  const n = rec.games || 0, pct = v => (n ? Math.round((v / n) * 100) : 0);
+  const score = n ? (((rec.win + rec.draw / 2) / n) * 100).toFixed(1) + '%' : '–';
+  const opps = gs.map(g => (ccOutcome(g, CCV.user) || {}).oppRating).filter(v => v != null);
+  const avgOpp = opps.length ? Math.round(opps.reduce((a, b) => a + b, 0) / opps.length) : null;
+  const last = [...gs].sort((a, b) => b.end_time - a.end_time).slice(0, 12).map(g => ccOutcome(g, CCV.user)).filter(Boolean);
+  const side = c => { const x = rec[c]; const t = x.win + x.draw + x.loss; return t ? `${t} · <span class="res-w">${x.win}</span>/<span class="res-d">${x.draw}</span>/<span class="res-l">${x.loss}</span>` : '–'; };
+  return `<div class="panel"><div class="panelhd">This selection</div><div class="body ccsum">
+    <div class="ccsum-top"><div><div class="k">Score</div><div class="v">${score}</div></div><div><div class="k">Games</div><div class="v">${n}</div></div>${avgOpp ? `<div><div class="k">Avg. opponent</div><div class="v">${avgOpp}</div></div>` : ''}</div>
+    <div class="wdl" title="${rec.win} wins · ${rec.draw} draws · ${rec.loss} losses"><i class="w" style="width:${pct(rec.win)}%"></i><i class="d" style="width:${pct(rec.draw)}%"></i><i class="l" style="width:${pct(rec.loss)}%"></i></div>
+    <div class="sm wdlt"><span class="res-w">${rec.win} won</span> · <span class="res-d">${rec.draw} drawn</span> · <span class="res-l">${rec.loss} lost</span></div>
+    <table class="sm ccsides"><tr><td>⬜ As White</td><td>${side('white')}</td></tr><tr><td>⬛ As Black</td><td>${side('black')}</td></tr></table>
+    ${last.length ? `<div class="k" style="margin-top:8px">Recent form <span class="mute">(newest first)</span></div><div class="form">${last.map(o => `<i class="${o.res}" title="${o.res === 'win' ? 'Won' : o.res === 'loss' ? 'Lost' : 'Draw'} vs ${esc(o.opp)}">${o.res === 'win' ? 'W' : o.res === 'loss' ? 'L' : 'D'}</i>`).join('')}</div>` : ''}
+  </div></div>`;
+}
 // full moves in a Chess.com game (from its PGN; remembered on the game object)
 function ccMoves(g) {
   if (g._moves === undefined) { const n = g.pgn ? pgnPlyCount(g.pgn) : 0; g._moves = n ? Math.ceil(n / 2) : null; }
   return g._moves;
 }
 function renderCcGames(gs, limit = 40) {
-  const list = [...gs].sort((a, b) => b.end_time - a.end_time), host = $('ccGames');
+  const list = [...gs].sort((a, b) => b.end_time - a.end_time), host = $('ccGames'); if (!host) return;
   host.innerHTML = `<table class="glist"><thead><tr><th>Date</th><th>Type</th><th>Opponent</th><th>Result</th><th>Rating</th><th class="num" title="Number of moves (each move = one by White and one by Black)">Moves</th><th title="Accuracy from this app's analysis (Chess.com's own value in brackets when available)">Accuracy</th><th></th></tr></thead><tbody>${list.slice(0, limit).map(g => {
     const o = ccOutcome(g, CCV.user), r = CCV.results[g.url], cc = g.accuracies && g.accuracies[o.side] != null ? g.accuracies[o.side].toFixed(1) : '';
     return `<tr><td class="nowrap">${fmtDate(g.end_time * 1000)}</td><td>${esc(g.time_class)}${g.rated === false ? ' <span class="mute">unrated</span>' : ''}</td>
       <td>${o.side === 'white' ? '⬜' : '⬛'} <button class="link" data-oprof="${esc(o.opp)}" title="Open ${esc(o.opp)}'s statistics">${esc(o.opp)}</button> <span class="mute">${o.oppRating ?? ''}</span></td>
       <td class="res-${o.res[0]}" title="${esc(o.how)}">${o.res === 'win' ? 'Won' : o.res === 'draw' ? 'Draw' : 'Lost'} <span class="mute sm">${esc(o.how)}</span></td><td>${o.rating ?? '–'}</td><td class="num">${ccMoves(g) ?? '–'}</td>
       <td>${r ? r.acc.toFixed(1) + '%' : '–'}${cc ? ` <span class="mute sm">(${cc})</span>` : ''}</td>
-      <td>${g.pgn ? `<button class="btn ghost xs" data-rev="${esc(g.url)}">Review</button>` : ''}</td></tr>`;
+      <td class="revcell">${g.pgn ? `<button class="btn sm revbtn" data-rev="${esc(g.url)}">Review</button>` : ''}</td></tr>`;
   }).join('')}</tbody></table>${list.length > limit ? `<button class="btn ghost sm" id="ccMoreGames">Show more (${list.length - limit} left)</button>` : ''}`;
   host.querySelectorAll('[data-rev]').forEach(b => b.onclick = () => { const g = CCV.games.find(x => x.url === b.dataset.rev); openGame(g.pgn, { flip: ccOutcome(g, CCV.user).side === 'black' }); });
   host.querySelectorAll('[data-oprof]').forEach(b => b.onclick = () => ccOpen(b.dataset.oprof));
+  // the whole row opens the review (buttons and links inside keep their own action)
+  host.querySelectorAll('tbody tr').forEach(tr => { const b = tr.querySelector('[data-rev]'); if (!b) return; tr.classList.add('clickrow'); tr.onclick = e => { if (!e.target.closest('button,a')) b.click(); }; });
   const more = $('ccMoreGames'); if (more) more.onclick = () => renderCcGames(gs, limit + 60);
 }
 // suggestions for the search box: recently viewed profiles
@@ -286,23 +316,25 @@ function renderCcBatch(gs) {
   const o = CCV.bopt, plan = ccBatchPlan(), older = ccNeedsOlder();
   const sel = (id, opts, v) => `<select id="${id}">${opts.map(([val, lab]) => `<option value="${val}"${String(val) === String(v) ? ' selected' : ''}>${lab}</option>`).join('')}</select>`;
   const quick = [['', 'This selection'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 3 months'], ['365', 'Last year'], ['year', 'This year']];
-  box.innerHTML = `<div class="bform">
-      <label>Games ${sel('bLimit', [[10, 'Latest 10'], [25, 'Latest 25'], [50, 'Latest 50'], [100, 'Latest 100'], [250, 'Latest 250'], [500, 'Latest 500'], ['all', 'All in the period']], o.limit)}</label>
-      <label>From <input type="date" id="bFrom" value="${esc(o.from)}"></label><label>To <input type="date" id="bTo" value="${esc(o.to)}"></label>
-      <label>Depth ${sel('bDepth', [[8, '8 · very fast'], [10, '10 · fast'], [12, '12 · normal'], [14, '14 · careful'], [16, '16 · thorough']], o.depth)}</label></div>
+  const more = !!CCV.bmore || !!(o.from || o.to);
+  const planTxt = `${o.from || o.to ? `<b>${plan.inRange}</b> games ${o.from ? 'from ' + esc(o.from) : ''}${o.to ? ' to ' + esc(o.to) : ''}` : `<b>${plan.inRange}</b> games in this selection`}
+      · ${plan.already ? `${plan.already} already analysed · ` : ''}<b>${plan.todo.length}</b> to analyse${plan.todo.length ? ` · ≈ <b>${fmtEta(plan.sec)}</b> · ${fmtBytes(plan.bytes)}` : ''}`;
+  box.innerHTML = `<div class="bquick">
+      ${sel('bLimit', [[10, 'Latest 10'], [25, 'Latest 25'], [50, 'Latest 50'], [100, 'Latest 100'], [250, 'Latest 250'], [500, 'Latest 500'], ['all', 'All in the period']], o.limit)}
+      ${sel('bDepth', [[8, 'Depth 8 · very fast'], [10, 'Depth 10 · fast'], [12, 'Depth 12 · normal'], [14, 'Depth 14 · careful'], [16, 'Depth 16 · thorough']], o.depth)}
+      <button class="btn sm" id="ccBatch"${plan.todo.length || older ? '' : ' disabled'}>Analyse ${plan.todo.length && !older ? plan.todo.length + ' game' + (plan.todo.length === 1 ? '' : 's') : 'games'}</button>
+      <span class="bplan1 sm">${planTxt}</span>
+      <button class="link sm" id="ccBMore" aria-expanded="${more}">${more ? 'Fewer options' : 'Dates & more'} ${more ? '▴' : '▾'}</button></div>
+    ${older ? '<div class="sm mute">Older months will be downloaded from Chess.com first, so the count can grow.</div>' : ''}
+    ${more ? `<div class="bmore"><div class="bform"><label>From <input type="date" id="bFrom" value="${esc(o.from)}"></label><label>To <input type="date" id="bTo" value="${esc(o.to)}"></label></div>
     <div class="row tight" style="margin:4px 0 6px">${quick.map(([v, l]) => `<button class="chip pick" data-bq="${v}">${l}</button>`).join('')}</div>
-    <div class="bplan">${o.from || o.to ? `<b>${plan.inRange}</b> games ${o.from ? 'from ' + esc(o.from) : ''}${o.to ? ' to ' + esc(o.to) : ''}` : `<b>${plan.inRange}</b> games in this selection`}
-      · ${plan.already ? `${plan.already} already analysed · ` : ''}<b>${plan.todo.length}</b> to analyse${plan.todo.length ? ` (${plan.plies} moves)` : ''}
-      ${plan.todo.length ? `<div class="sm">Estimated time <b>≈ ${fmtEta(plan.sec)}</b> · about <b>${fmtBytes(plan.bytes)}</b> more storage</div>` : ''}
-      ${older ? '<div class="sm mute">Older months will be downloaded from Chess.com first, so the count can grow.</div>' : ''}</div>
-    <div class="row"><button class="btn sm" id="ccBatch"${plan.todo.length || older ? '' : ' disabled'}>Analyse ${plan.todo.length && !older ? plan.todo.length + ' game' + (plan.todo.length === 1 ? '' : 's') : 'games'}</button>
-      <button class="btn ghost sm" id="ccToLab" title="Add the games in this selection that have Chess.com accuracies to the Accuracy lab">Add reviewed games to Accuracy lab</button></div>
-    <div class="sm mute" id="ccStore"></div>`;
+    <div class="row"><button class="btn ghost sm" id="ccToLab" title="Add the games in this selection that have Chess.com accuracies to the Accuracy lab">Add reviewed games to Accuracy lab</button></div>
+    <div class="sm mute" id="ccStore"></div></div>` : ''}`;
+  $('ccBMore').onclick = () => { CCV.bmore = !more; if (more) { o.from = ''; o.to = ''; lsPut(BATCH_OPT_KEY, CCV.bopt); } renderCcBatch(gs); };
   const save = () => { lsPut(BATCH_OPT_KEY, CCV.bopt); renderCcBatch(gs); };
   $('bLimit').onchange = e => { o.limit = e.target.value === 'all' ? 'all' : +e.target.value; save(); };
   $('bDepth').onchange = e => { o.depth = +e.target.value; save(); };
-  $('bFrom').onchange = e => { o.from = e.target.value; save(); };
-  $('bTo').onchange = e => { o.to = e.target.value; save(); };
+  if ($('bFrom')) { $('bFrom').onchange = e => { o.from = e.target.value; save(); }; $('bTo').onchange = e => { o.to = e.target.value; save(); }; }
   box.querySelectorAll('[data-bq]').forEach(b => b.onclick = () => {
     const v = b.dataset.bq, d = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
     if (!v) { o.from = ''; o.to = ''; } else if (v === 'year') { o.from = new Date().getFullYear() + '-01-01'; o.to = ''; } else { o.from = d(+v); o.to = ''; }
@@ -310,7 +342,7 @@ function renderCcBatch(gs) {
     save();
   });
   $('ccBatch').onclick = () => ccBatch();
-  $('ccToLab').onclick = () => calAddFromChesscom(gs || ccFilterNow());
+  if ($('ccToLab')) $('ccToLab').onclick = () => calAddFromChesscom(gs || ccFilterNow());
   Store.usage().then(u => {
     const el = $('ccStore'); if (!el || !u) return;
     el.innerHTML = `Storage used: <b>${fmtBytes(u.usage)}</b>${u.quota ? ` of ${fmtBytes(u.quota)}` : ''} · ${u.counts.games ?? 0} saved games. Storage grows with every analysed game; manage it in Settings → Data &amp; storage.`;
