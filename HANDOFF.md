@@ -4,10 +4,20 @@ Owner: **Kasper** (GitHub `kaloa017`). He writes short messages, often in Norweg
 
 ## 1. Where the code is
 
+- **On Kasper's PC:** `C:\Users\Kasper L\chess-analyzer` (a git clone of the repo below; Windows 11, PowerShell, Brave).
+  - That copy was at **3.7.4** on 11 Dec 2026, but GitHub is at **3.9.1**. Before anything else, run:
+    ```
+    cd "C:\Users\Kasper L\chess-analyzer"
+    git status        # if anything is modified, ask Kasper before touching it
+    git pull          # bring it up to the latest main
+    npm ci            # dependencies changed since 3.7.4
+    ```
+  - `build-exe.bat` in that folder builds `dist\ChessAnalyzer.exe` locally (npm install + npm run exe).
 - GitHub: https://github.com/kaloa017/chess-analyzer (public, GPL-3.0, branch `main`)
-- Clone: `git clone https://github.com/kaloa017/chess-analyzer.git`
+- Clone elsewhere: `git clone https://github.com/kaloa017/chess-analyzer.git`
 - Web app (GitHub Pages): https://kaloa017.github.io/chess-analyzer/
 - Releases (exe + single HTML): https://github.com/kaloa017/chess-analyzer/releases
+- Data the desktop app keeps: `%APPDATA%\Chess Analyzer\` (Electron's userData; `%APPDATA%\chess-analyzer\` when started with `npm run desktop`): the updated page (`chess-analyzer.html`) and the downloaded engine (`engine\stockfish.exe`). Reviews, puzzles and settings live in the app's IndexedDB/localStorage, per device (the phone and the PC do not share them).
 
 ## 2. Git rules: no other contributors (important)
 
@@ -43,10 +53,12 @@ src/js/0*-1*.js        pure logic, no DOM (unit-tested in Node via test/helpers/
   06-openings  07-engine (UciEngine)  08-analysis (classifyPly, evaluateUserMove, ANALYSIS_VERSION)
   09-accuracy (CAPS2 fit)  10-store (IndexedDB)  11-chesscom (API client)  12-pdf  13-share
   14-history  15-puzzles (generator, SRS)  16-funstats  17-batch  18-insights
-src/js/2*-3*.js        UI: 20-ui-core  21-review  22-retry  23-collection (Library)  24-chesscom (profiles)
-                       25-settings  26-charts  27-calibration  28-puzzles  29-play (bot)  30-app (startup, updater)
+src/js/2*-3*.js        UI: 20-ui-core (boards, makeMarks right-click arrows)  21-review  22-retry  23-collection (Library)
+                       24-chesscom (profiles, tabs)  25-settings  26-charts  27-calibration  28-puzzles  29-play (bot)
+                       30-app (startup, updater)  31-quickstart (empty Review page: your games, recent reviews, paste PGN)
 src/assets/            stockfish, flags.json, openings, puzzles, icons
-desktop/               Electron main.cjs / preload.cjs (IPC: updates, native dialogs, fetch-json for chess.com callbacks)
+desktop/               Electron main.cjs / preload.cjs (IPC: updates, native dialogs, fetch-json, cc-puzzle-stats, engine-*)
+                       native-engine.cjs: spawns native Stockfish, downloads/installs it (installEngine), testable without Electron
 web/                   manifest, service worker sw.js, icons (copied into the Pages site)
 test/unit/*.test.mjs   node:test, logic only
 test/e2e/*.test.mjs    Playwright (playwright-core) against the built HTML with a local Chromium-type browser
@@ -100,41 +112,66 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 - Respect licences: GPL-3.0 app; Stockfish GPL; flags from country-flag-icons (MIT); see THIRD_PARTY_NOTICES.md. Don't commit Chess.com's sounds or other copyrighted assets.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`.
 
-## 7. What needs improvement (and how)
+## 7. What to add next / make better (and how)
 
-Ordered roughly by value.
+Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* smoother. Ordered by value:
 
-1. **Verify the Chess.com puzzle-rating graph with real data (3.7.0).** The response format of the unofficial chart endpoint was never seen; the parser (`parseTacticsChart` in 11-chesscom.js) guesses common shapes.
-   - *How:* in the desktop app, open a profile and log the raw JSON. Adjust the parser and add the real shape to the unit test.
-   - If the web/phone version is blocked by CORS, either accept "desktop only" or add a tiny optional proxy (not on by default).
-2. **Wrong "Brilliant" reported by Kasper.** Still waiting for him to send the PGN and the move.
+1. **Smoother UI.**
+   - Short fade/slide transitions between pages (`showView`) and review tabs (`showTab`), using CSS only. Respect `prefers-reduced-motion`.
+   - Animate the eval bar and the eval graph to new values instead of jumping.
+   - Skeleton placeholders while Chess.com profiles, games and the quick start load, so the layout does not jump when data arrives.
+   - Remove remaining layout shifts, e.g. panels changing height while stepping through moves, or the coach bubble resizing.
+   - Arrows and highlights fade in; a softer piece lift when dragging; on phones, tap feedback that feels native.
+   - *How to check:* record before/after in Playwright (screenshots at 1400×900 and 390×844) and count layout shifts with a `PerformanceObserver('layout-shift')`.
+2. **Sync between phone and PC.** Data is per device today.
+   - Simple, serverless options: an export/import file kept in OneDrive or Google Drive (Settings already has backup/restore to build on), or a QR/one-time-code transfer.
+3. **Faster batch analysis on the desktop.** Run several games in parallel (one native engine per game, `Threads` 1–2 each) instead of one game on all cores. Stockfish does not scale perfectly over threads, so batches should finish faster. Measure before claiming numbers.
+4. **Test the 3.9 engine download on Kasper's PC.**
+   - 3.9.0 failed there with `getaddrinfo ENOTFOUND api.github.com` (Node's DNS). 3.9.1 downloads through Electron's `net.fetch` (Chromium's network stack) and adds **Choose a file…**. This has not yet been confirmed on his PC.
+5. **Verify the Chess.com puzzle graph in the real exe.**
+   - The real data comes from Chess.com's own service `GetPuzzlesStats` (shape in the unit tests: `puzzlesStats.historicalPuzzleStats[].ratingClose`).
+   - The desktop app opens `chess.com/member/<user>/stats/puzzles` in a hidden window and reads that response. This was never run in real Electron (it could not be installed in the build sandbox).
+6. **Wrong "Brilliant" reported by Kasper.** Still waiting for him to send the PGN and the move.
    - *How:* reproduce with the real engine like `test/helpers/engine.mjs`, find which `brilliantKind` branch fired, tighten it, and add the position as a regression test. Bump `ANALYSIS_VERSION`.
-3. **Calibrate move labels, not just accuracy.** The 3.7.1 thresholds for decisive positions (≤60 cp Excellent, ≤150 Good, ≤350 Inaccuracy, else Mistake) are assumptions. So are the Great/Miss magnitudes.
+7. **Calibrate move labels, not just accuracy.** The 3.7.1 thresholds for decisive positions (≤60 cp Excellent, ≤150 Good, ≤350 Inaccuracy, else Mistake) are assumptions. So are the Great/Miss magnitudes.
    - *How:* extend the reference collector (`tools/calibrate/collect.mjs`, plus the in-app collector) to save Chess.com's per-move labels, then measure label agreement per class and tune.
-4. **Hard puzzles are sparse.** Levels 6–10 have only 47 / 20 / 12 / 4 / 5 puzzles.
+8. **Training from his own games.**
+   - Endgame practice: positions from his games where a win was not converted, played out against the engine.
+   - Opening drill: his repertoire, taken from his games, tested move by move; the explorer (`openingTree`) already has the data.
+   - Time insights: clock data is already parsed (`pl.clk`); show blunders under time pressure.
+9. **Hard puzzles are sparse.** Levels 6–10 have only 47 / 20 / 12 / 4 / 5 puzzles.
    - *How:* run `npm run puzzles` much longer (e.g. `--minutes 240`). Better: import a filtered slice of the Lichess puzzle database (CC0), rating ≥ 2000, verified with our engine. Mind the bundle size (store compactly, or load lazily).
-5. **Real-device testing.** The exe and the iPhone home-screen app were only tested in emulated sizes and CI.
-   - *How:* ask Kasper for screenshots of the phone review, swipe, Dynamic Island area, the update dialog in the exe, and the typing in Electron.
-6. **Bug: `myNameSet` splits player names on spaces** (names with spaces break "my side" detection). Split only on commas.
-7. **Performance on phones.** One 4 MB HTML plus single-threaded WASM Stockfish.
-   - Lazy-load puzzles and openings data.
-   - Show depth presets tuned for phones.
-   - Profile the first load time.
-8. **Lichess import.** Only Chess.com and PGN are supported. `gameIdentity` already knows Lichess ids.
-   - *How:* use `https://lichess.org/api/games/user/{name}` (NDJSON, CORS-enabled) with the same batch and ETA UI as Chess.com.
-9. **Code health.**
-   - Large UI files (21-review.js, 24-chesscom.js) could be split.
-   - Add `// @ts-check` + JSDoc and run `tsc --noEmit --checkJs` in CI to catch mistakes.
-   - Add a lint step.
-10. **Bot (Play page).** Elo-limited Stockfish feels engine-like at low levels.
-    - *How:* add human-like move choice, e.g. sampling from MultiPV weighted by level, occasional blunders at low levels, and time-use simulation.
-11. **Accessibility.** Keyboard play on the board, screen-reader move announcements, and colour-blind-safe label colours.
-12. **Data safety.** Everything is in IndexedDB.
-    - Remind users to export a backup (Settings has backup/restore); maybe an auto-export reminder.
-    - Ask for persistent storage (`navigator.storage.persist()`).
+10. **Lichess import.** Only Chess.com and PGN are supported; `gameIdentity` already knows Lichess ids.
+    - *How:* use `https://lichess.org/api/games/user/{name}` (NDJSON, CORS-enabled) with the same batch and ETA UI as Chess.com.
+11. **Smaller desktop app (Tauri).** Electron is ~65–74 MB and cannot shrink further. Tauri uses Windows' own WebView2 (a few MB).
+    - The UI stays; rewrite the desktop shell in Rust: updater, engine bridge, engine download, puzzle-graph window, native dialogs.
+    - Needs careful testing on Kasper's PC.
+12. **Smaller things.**
+    - Bot on the Play page: human-like move choice (sample from MultiPV by level).
+    - Accessibility: keyboard play, screen-reader move announcements, colour-blind-safe label colours.
+    - Code health: `// @ts-check` + `tsc --checkJs` and a lint step in CI. Linting the combined bundle on 11 Dec found no undefined names, only 12 unused variables.
+    - Data safety: `navigator.storage.persist()` and a backup reminder.
+    - Phones: lazy-load the puzzle and opening data; profile the first load.
+
+Fixed since the first handoff: `myNameSet` (names are split on commas only); the Chess.com puzzle data format (now known).
 
 ## 8. Working style that has worked
 
 - Make the change, build, run the unit and e2e tests, bump the version, write the changelog, push, check CI. Then give Kasper a short summary.
 - Reproduce analysis bugs with the real engine in Node before changing rules (see the `/tmp/repro.mjs` pattern: `loadLogic()` + `nodeStockfish()` + `evaluateUserMove`).
 - Be honest when something is unverified (real devices, unofficial endpoints).
+- Electron cannot be installed in some sandboxes. The desktop pieces are built so they can be tested without it: `native-engine.cjs` in plain Node, and the page's `window.desktop.engine` bridge faked in Playwright (`test/e2e/v38.test.mjs`).
+
+## 9. Before you finish: write your handoff back
+
+Kasper switches between AI assistants, so whoever works on this next should leave notes for the one after. **When you stop, write `HANDOFF-LOG.md` in the repo root** (add a new dated section at the top, keep the older ones), commit it as Kasper, and push. Include:
+
+- **What you changed**, by version, and *why*: the problem Kasper reported, in his words when possible.
+- **What you verified, and how.** Name the tests you ran, and say what was checked on his real PC versus only in a sandbox or emulator.
+- **What is unverified or half-done**: files, functions, and what to check next.
+- **Anything you learned** that is not in this file: gotchas, failed approaches, measurements, his preferences.
+- **Open questions** for Kasper.
+- **Updates to this HANDOFF.md** when something here became wrong: paths, versions, the "next" list.
+
+Also tell Kasper in chat, in a few lines, that the notes are written.
+
