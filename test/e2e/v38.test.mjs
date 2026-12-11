@@ -66,6 +66,45 @@ test('quick start on the empty Review page: paste a PGN and analyse; username bo
   } finally { await ctx.browser.close(); }
 });
 
+test('quick start ignores late games from the previous account and skips variant-only archives', async () => {
+  const ctx = await launch();
+  try {
+    const p = await openApp(ctx.context);
+    const names = await p.evaluate(async () => {
+      let finish;
+      const late = new Promise(resolve => { finish = resolve; });
+      ccClient.archives = async user => user === 'first' ? ['old'] : ['standard', 'variants'];
+      const game = opp => ({ rules: 'chess', pgn: '1. e4', end_time: 1, white: { username: 'second' }, black: { username: opp } });
+      ccClient.month = async url => url === 'old' ? late : url === 'variants' ? Array(10).fill({ rules: 'bughouse', pgn: '1. e4' }) : [game('CurrentOpponent')];
+      SET.ccUser = 'first';
+      const first = qsRenderCc();
+      await Promise.resolve();
+      SET.ccUser = 'second';
+      await qsRenderCc();
+      finish([game('OldOpponent')]); await first;
+      return [...document.querySelectorAll('#qsCc .qs-main b')].map(e => e.textContent);
+    });
+    assert.deepEqual(names, ['CurrentOpponent']);
+  } finally { await ctx.browser.close(); }
+});
+
+test('stopping an in-flight monthly archive keeps the game list unchanged and clears loading', async () => {
+  const ctx = await launch();
+  try {
+    const p = await openApp(ctx.context);
+    const result = await p.evaluate(async () => {
+      Object.assign(CCV, { profile: { username: 'alice' }, user: 'alice', range: 'all', archives: ['month'] });
+      let finish;
+      ccClient.month = () => new Promise(resolve => { finish = resolve; });
+      const load = ccLoadGames();
+      CCV.loadTok.stop = true;
+      finish([{ url: 'cancelled' }]); await load;
+      return [CCV.games.length, CCV.months.size, CCV.loading, CCV.loadTok];
+    });
+    assert.deepEqual(result, [0, 0, null, null]);
+  } finally { await ctx.browser.close(); }
+});
+
 /* The desktop engine path: window.desktop.engine is backed by desktop/native-engine.cjs (the module the Electron main
    process uses), which spawns a real UCI process. Here that process is the bundled Stockfish run by Node, standing in
    for the official native binary that the release build ships. */

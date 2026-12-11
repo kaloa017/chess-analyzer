@@ -13,11 +13,11 @@ function countryName(code) {
   if (CC_REGIONS[c]) return CC_REGIONS[c][0];
   try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c) || c; } catch (e) { return c; }
 }
-function flagHtml(code) {
+function flagHtml(code, textFallback = true) {
   const c = String(code || '').toUpperCase(), name = countryName(c);
   if (!FLAGS) { try { FLAGS = JSON.parse(document.getElementById('flags-data').textContent); } catch (e) { FLAGS = {}; } }
   const key = CC_REGIONS[c] ? CC_REGIONS[c][1] : c, svg = key && FLAGS[key];
-  return svg ? `<span class="flag" title="${esc(name)}" role="img" aria-label="${esc(name)}">${svg}</span>` : `<span class="flag none" title="${esc(name)}">${esc(name)}</span>`;
+  return svg ? `<span class="flag" title="${esc(name)}" role="img" aria-label="${esc(name)}">${svg}</span>` : textFallback ? `<span class="flag none" title="${esc(name)}">${esc(name)}</span>` : '';
 }
 const ccDate = s => (s ? fmtDate(s * 1000) : '–');
 
@@ -218,12 +218,15 @@ async function ccSearch(q) {
   }
   await ccOpen(q, { knownHtml });
 }
+let ccProfileRequest = 0;
 async function ccOpen(user, o = {}) {
+  const request = ++ccProfileRequest;
   const prev = CCV.profile ? CCV.profile.username : null;
   const prevState = prev ? { ...CCV } : null;
   CCV.loadingProfile = user; CCV.err = ''; renderCcPage();
   try {
     const [profile, stats] = await Promise.all([ccClient.profile(user, { force: !!o.force }), ccClient.stats(user, { force: !!o.force }).catch(e => (e.status === 404 ? null : Promise.reject(e)))]);
+    if (request !== ccProfileRequest) return;
     if (prev && !o.noPush && S.view === 'chesscom' && prev.toLowerCase() !== profile.username.toLowerCase()) navPush();
     if (!prev || prev.toLowerCase() !== profile.username.toLowerCase()) Object.assign(CCV, { games: [], months: new Set(), archives: null, opp: '', oppQ: '', results: {} });
     Object.assign(CCV, { user: profile.username.toLowerCase(), profile, stats, loadingProfile: null });
@@ -233,6 +236,7 @@ async function ccOpen(user, o = {}) {
     ccLoadGames({ force: !!o.force });
     ccLoadPuzzles(profile.username, !!o.force);
   } catch (e) {
+    if (request !== ccProfileRequest) return;
     CCV.loadingProfile = null;
     if (prevState) Object.assign(CCV, { profile: prevState.profile });
     CCV.err = e.status === 404 ? `No Chess.com player named “${user}” was found.` : e.message;
@@ -265,19 +269,29 @@ async function ccLoadGames(o = {}) {
   const tok = CCV.loadTok = { stop: false }, user = CCV.user;
   try {
     CCV.loading = 'Loading game archives…'; renderCcStats();
-    if (!CCV.archives || o.force) CCV.archives = await ccClient.archives(user, { force: !!o.force });
+    if (!CCV.archives || o.force) {
+      const archives = await ccClient.archives(user, { force: !!o.force });
+      if (tok.stop || CCV.user !== user) return;
+      CCV.archives = archives;
+    }
     const from = CCV.range === 'all' ? null : Date.now() - +CCV.range * 30.44 * 864e5;
     const months = ccMonthsInRange(CCV.archives, from).slice().reverse().filter(m => o.force || !CCV.months.has(m));
     for (let k = 0; k < months.length; k++) {
       if (tok.stop || CCV.user !== user) break;
       CCV.loading = `Loading ${months[k].split('/').slice(-2).join('-')} (${k + 1}/${months.length})…`; renderCcStats();
       const gs = await ccClient.month(months[k], { force: !!o.force });
+      if (tok.stop || CCV.user !== user) return;
       const seen = new Set(CCV.games.map(g => g.url));
       CCV.games.push(...gs.filter(g => !seen.has(g.url)));
       CCV.months.add(months[k]);
     }
-  } catch (e) { if (CCV.user === user) toast('Could not load games: ' + e.message, 'err', 7000); }
-  if (CCV.loadTok === tok) { CCV.loading = null; CCV.loadTok = null; }
+  } catch (e) { if (!tok.stop && CCV.user === user) toast('Could not load games: ' + e.message, 'err', 7000); }
+  finally {
+    if (CCV.loadTok === tok) {
+      CCV.loading = null; CCV.loadTok = null;
+      if (tok.stop && S.view === 'chesscom') renderCcStats();
+    }
+  }
   if (CCV.user === user) await ccFillResults().catch(() => 0);
   if (CCV.user === user && S.view === 'chesscom') renderCcStats();
 }
@@ -466,7 +480,7 @@ function renderFunStats(gs) {
   if (f.bestHour) cards.push(card('Luckiest hour', hour(f.bestHour.i), `${pc(f.bestHour.score)} score in ${f.bestHour.games} games`, 'Hour of the day in your time zone (at least a few games)'));
   if (f.worstHour && f.worstHour.i !== (f.bestHour || {}).i) cards.push(card('Toughest hour', hour(f.worstHour.i), `${pc(f.worstHour.score)} score in ${f.worstHour.games} games`));
   if (f.busiestDay) cards.push(card('Favourite weekday', WEEKDAYS[f.busiestDay.i], `${f.busiestDay.games} games${f.bestDay ? ` · best on ${WEEKDAYS[f.bestDay.i]}s (${pc(f.bestDay.score)})` : ''}`));
-  cards.push(card('Night owl score', pc(f.nightShare), 'of games started between 00:00 and 05:00'));
+  cards.push(card('Night owl score', pc(f.nightShare), 'of games finished between 00:00 and 05:00'));
   cards.push(card('Busiest day', f.busiestDate.games + ' games', `${esc(d(new Date(...f.busiestDate.day.split('-').map((x, i) => (i === 1 ? +x - 1 : +x))).getTime()))} · ${f.activeDays} active days`));
   if (f.topBeaten) cards.push(card('Highest-rated win', f.topBeaten.rating, `vs ${esc(f.topBeaten.opp)} · ${d(f.topBeaten.t)}`));
   if (f.upset) cards.push(card('Biggest upset', `+${f.upset.gap}`, `beat ${esc(f.upset.opp)} (${f.upset.oppRating}) as ${f.upset.mine}`));
@@ -501,7 +515,8 @@ function renderCountries(gs) {
   const status = busy ? `<span class="spin"></span> Looking up opponents’ countries… ${done} / ${s.opponents}`
     : job && job.err && s.pending.length ? `Could not look up ${s.pending.length} opponents (${esc(job.err)}). <button class="btn ghost xs" id="ccCtyRetry">Try again</button>` : '';
   const head = s.rows.length ? `<b>${s.rows.length}</b> ${s.rows.length === 1 ? 'country' : 'countries'} · ${s.known} games${s.none ? ` · ${s.none} vs players without a country` : ''}` : (busy ? '' : 'No opponent countries known.');
-  host.innerHTML = `<div class="sm mute" style="margin-bottom:6px">${head}${head && status ? ' · ' : ''}${status}</div>${shown.length ? `<table class="glist sm ctys"><tbody>${shown.map(r => `<tr><td>${CC_REGIONS[r.code] && !CC_REGIONS[r.code][1] ? '' : flagHtml(r.code)}${esc(countryName(r.code))}</td><td class="cbar"><i style="width:${(100 * r.games) / top}%"></i></td><td class="nowrap">${r.games} ${r.games === 1 ? 'game' : 'games'}</td><td class="nowrap mute">${r.opponents} ${r.opponents === 1 ? 'player' : 'players'}</td><td class="nowrap"><span class="res-w">${r.win}</span>/<span class="res-d">${r.draw}</span>/<span class="res-l">${r.loss}</span></td><td>${pc(r.score)}</td></tr>`).join('')}</tbody></table>` : ''}${s.rows.length > 12 ? `<button class="btn ghost xs" id="ccCtyAll" style="margin-top:6px">${CCV.ctyAll ? 'Show fewer' : `Show all ${s.rows.length} countries`}</button>` : ''}`;
+  const rows = shown.map(r => `<tr><td>${flagHtml(r.code, false)}${esc(countryName(r.code))}</td><td class="cbar"><i style="width:${(100 * r.games) / top}%"></i></td><td>${r.games}</td><td>${r.opponents}</td><td class="nowrap"><span class="res-w">${r.win}</span>/<span class="res-d">${r.draw}</span>/<span class="res-l">${r.loss}</span></td><td>${pc(r.score)}</td></tr>`);
+  host.innerHTML = `<div class="sm mute" style="margin-bottom:6px">${head}${head && status ? ' · ' : ''}${status}</div>${rows.length ? `<table class="glist sm ctys"><thead><tr><th>Country</th><th class="cbar"></th><th>Games</th><th>Players</th><th>W/D/L</th><th>Score</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}${s.rows.length > 12 ? `<button class="btn ghost xs" id="ccCtyAll" style="margin-top:6px">${CCV.ctyAll ? 'Show fewer' : `Show all ${s.rows.length} countries`}</button>` : ''}`;
   const all = $('ccCtyAll'); if (all) all.onclick = () => { CCV.ctyAll = !CCV.ctyAll; renderCountries(gs); };
   const retry = $('ccCtyRetry'); if (retry) retry.onclick = () => { ccCtyJob = null; ccLoadCountries(gs); renderCountries(gs); };
 }
@@ -517,7 +532,7 @@ async function ccLoadCountries(gs) {
       const todo = ccCountryStats(job.gs, user, ccCountryOf).pending;
       if (!todo.length) break;
       for (const u of todo) {
-        if (ccCtyJob !== job || CCV.user !== user) return;
+        if (ccCtyJob !== job || CCV.user !== user || S.view !== 'chesscom' || CCV.tab !== 'fun') return;
         if (job.dirty) break;
         if (ccCountryOf.has(u)) continue;
         try { ccCountryOf.set(u, await ccClient.country(u)); }

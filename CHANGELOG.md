@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.10.1
+**Review and profiles**
+- Switching accounts while games are loading no longer mixes their results. **All games** opens your own games, and stopping an archive download no longer adds the cancelled month.
+- Quick Start now looks in the previous archive if the newest one contains only variants or games without a PGN.
+
+**Phone and Fun statistics**
+- The active navigation label stays readable in light mode. The opponent-country table labels its columns and drops the decorative bars on phones so counts and scores fit.
+- Leaving Fun statistics stops further country lookups after the current one. The Night owl statistic now correctly says it counts games by finish time.
+
 ## 3.10.0
 **Opponents by country**
 - **Fun statistics** now has an **Opponents by country** table: how many games you have played against each country, with flags, the number of different players, your wins/draws/losses and your score.

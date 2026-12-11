@@ -314,7 +314,14 @@ test('Chess.com: profile, ratings, charts, opponents, invalid and unknown userna
     assert.equal(await p.locator('#funHours canvas').count(), 1);
     // opponents by country: rivalOne is Norwegian (2 games), the others have no profile (404)
     await p.waitForFunction(() => /1 country/.test(document.getElementById('ccCountries').textContent) && !document.querySelector('#ccCountries .spin'));
-    assert.match(await p.locator('#ccCountries tr').first().innerText(), /Norway[\s\S]*2 games/);
+    const country = p.locator('#ccCountries tbody tr').first();
+    assert.match(await country.locator('td').first().innerText(), /Norway/);
+    assert.equal(await country.locator('td').nth(2).innerText(), '2');
+    await p.setViewportSize({ width: 320, height: 800 });
+    await p.waitForFunction(() => document.documentElement.dataset.w === 'phone');
+    assert.equal(await country.locator('.cbar').isVisible(), false);
+    assert.ok(await p.locator('.ctys').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await p.setViewportSize({ width: 1400, height: 950 });
     const before = calls();
     await p.click('[data-cct="games"]');
     await p.click('[data-rev] >> nth=0');

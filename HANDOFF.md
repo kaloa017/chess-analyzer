@@ -5,7 +5,7 @@ Owner: **Kasper** (GitHub `kaloa017`). He writes short messages, often in Norweg
 ## 1. Where the code is
 
 - **On Kasper's PC:** `C:\Users\Kasper L\chess-analyzer` (a git clone of the repo below; Windows 11, PowerShell, Brave).
-  - It was brought up to date on 11 Dec 2026 (3.10.0). Before anything else, still run:
+  - It was brought up to date on 11 Dec 2026 (3.10.1). Before anything else, still run:
     ```
     cd "C:\Users\Kasper L\chess-analyzer"
     git status        # if anything is modified, ask Kasper before touching it
@@ -82,7 +82,7 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 57 unit, 37 e2e). The full e2e run takes over 10 minutes; run the files one at a time if your tool has a time limit.
+All unit and e2e tests must pass before pushing (currently 57 unit, 39 e2e). The full e2e run can take several minutes; run the files one at a time if your tool has a time limit.
 
 ## 5. Releasing (automatic)
 
@@ -128,7 +128,8 @@ Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* sm
 2. **Sync between phone and PC.** Data is per device today.
    - Simple, serverless options: an export/import file kept in OneDrive or Google Drive (Settings already has backup/restore to build on), or a QR/one-time-code transfer.
 3. **Faster batch analysis on the desktop.** Run several games in parallel (one native engine per game, `Threads` 1–2 each) instead of one game on all cores. Stockfish does not scale perfectly over threads, so batches should finish faster. Measure before claiming numbers.
-4. *(Done 11 Dec 2026.)* The engine download and the Chess.com puzzle graph were verified in real Electron on Kasper's PC (see HANDOFF-LOG.md). Still worth a look: Kasper running the **released 3.10.0 exe** himself.. **Lichess / more countries ideas**: the Fun statistics country table (3.10.0) could also show a world map; low priority.
+4. *(Done 11 Dec 2026.)* The engine download and the Chess.com puzzle graph were verified in real Electron on Kasper's PC (see HANDOFF-LOG.md). Still worth a look: running the released exe itself.
+5. **More country statistics:** the Fun statistics country table could also show a world map; low priority.
 6. **Wrong "Brilliant" reported by Kasper.** Still waiting for him to send the PGN and the move.
    - *How:* reproduce with the real engine like `test/helpers/engine.mjs`, find which `brilliantKind` branch fired, tighten it, and add the position as a regression test. Bump `ANALYSIS_VERSION`.
 7. **Calibrate move labels, not just accuracy.** The 3.7.1 thresholds for decisive positions (≤60 cp Excellent, ≤150 Good, ≤350 Inaccuracy, else Mistake) are assumptions. So are the Great/Miss magnitudes.

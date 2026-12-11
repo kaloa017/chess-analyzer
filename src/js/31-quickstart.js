@@ -1,7 +1,7 @@
 /* ---------- quick start: the Review page before a game is open ----------
    One click to a review: your latest Chess.com games, recently analysed games from the Library, and a box to paste a
    PGN. Pasting a PGN anywhere on the Review page (Ctrl+V) also opens it. */
-const QS = { cc: null, ccUser: null, ccErr: '', loading: false };
+const QS = { cc: null, ccUser: null, ccErr: '', loading: null };
 
 function renderQuickStart(host) {
   host.innerHTML = `<div class="qs" data-u="${esc(SET.ccUser || '')}">
@@ -15,7 +15,12 @@ function renderQuickStart(host) {
   $('qsGo').onclick = () => { const t = $('qsPgn').value.trim(); if (!t) { $('qsPgn').focus(); return; } quickOpenText(t); };
   $('qsPgn').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('qsGo').click(); };
   $('qsMore').onclick = () => openImport();
-  if ($('qsAll')) $('qsAll').onclick = () => { showView('chesscom'); };
+  if ($('qsAll')) $('qsAll').onclick = () => {
+    const user = SET.ccUser.toLowerCase();
+    CCV.tab = 'games'; CCV.opp = '';
+    showView('chesscom');
+    if ((CCV.loadingProfile || CCV.user).toLowerCase() !== user || CCV.err) ccOpen(user, { noPush: true });
+  };
   $('qsLibAll').onclick = () => showView('collection');
   qsRenderCc(); qsRenderLib(); qsRenderEngineOffer();
 }
@@ -46,24 +51,30 @@ function quickOpenText(t) {
 async function qsRenderCc(force) {
   const host = $('qsCc'); if (!host) return;
   if (!SET.ccUser) {
+    Object.assign(QS, { cc: null, ccUser: null, ccErr: '', loading: null });
     host.innerHTML = `<div class="row tight"><input type="text" id="qsUser" placeholder="Your Chess.com username" autocomplete="off" spellcheck="false"><button class="btn sm" id="qsUserGo">Show my games</button></div>`;
     const go = () => { const u = $('qsUser').value.trim(); if (!ccUserOk(u)) { toast('That is not a valid Chess.com username.', 'err'); return; } SET.ccUser = u; saveSettings(SET); renderQuickStart($('panel')); };
     $('qsUserGo').onclick = go; $('qsUser').onkeydown = e => { if (e.key === 'Enter') go(); };
     return;
   }
   const user = SET.ccUser.toLowerCase();
-  if (QS.ccUser !== user || force) { QS.cc = null; QS.ccErr = ''; QS.ccUser = user; }
+  if (QS.ccUser !== user || force) { QS.cc = null; QS.ccErr = ''; QS.ccUser = user; QS.loading = null; }
   if (!QS.cc && !QS.ccErr) {
     host.innerHTML = '<div class="sm mute"><span class="spin"></span> Loading your games…</div>';
     if (QS.loading) return;
-    QS.loading = true;
+    const request = QS.loading = {};
     try {
       const arch = await ccClient.archives(user, { force: !!force });
       let games = [];
-      for (const url of arch.slice(-2).reverse()) { games = games.concat(await ccClient.month(url)); if (games.length >= 10) break; }
-      QS.cc = games.filter(g => g.pgn && (g.rules || 'chess') === 'chess').sort((a, b) => b.end_time - a.end_time).slice(0, 10);
-    } catch (e) { QS.ccErr = e.message || 'Could not load your games.'; }
-    QS.loading = false;
+      for (const url of arch.slice(-2).reverse()) {
+        if (QS.loading !== request) return;
+        games = games.concat((await ccClient.month(url)).filter(g => g.pgn && (g.rules || 'chess') === 'chess'));
+        if (games.length >= 10) break;
+      }
+      if (QS.loading !== request) return;
+      QS.cc = games.sort((a, b) => b.end_time - a.end_time).slice(0, 10);
+    } catch (e) { if (QS.loading !== request) return; QS.ccErr = e.message || 'Could not load your games.'; }
+    QS.loading = null;
     if (!$('qsCc')) return;
   }
   if (QS.ccErr) { $('qsCc').innerHTML = `<div class="sm mute">${esc(QS.ccErr)} <button class="link sm" id="qsRetry">Try again</button></div>`; $('qsRetry').onclick = () => qsRenderCc(true); return; }

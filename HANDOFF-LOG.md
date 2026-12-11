@@ -2,6 +2,12 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-11 · UI and game-loading fixes · 3.10.1
+
+- Fixed stale account and archive responses, late results after Stop, and Quick Start skipping playable games after a variant-only month. Its All games link now returns to the configured player's Games tab.
+- Corrected phone light-theme navigation contrast, added country table column labels and compact phone layout, stopped off-tab country lookups, and corrected the night-game description to match the finish timestamps.
+- Checked navigation at desktop and phone widths, the country table at 320 px, and account routing in Chromium. Passed 57 unit and 39 browser tests, including delayed-response and cancellation cases. Physical phone and packaged executable not tested in this pass.
+
 ## 2026-12-11 · GitHub Copilot CLI (Claude Opus 5.5), on Kasper's PC · 3.9.1 → 3.10.0
 
 **Changed**

@@ -669,7 +669,7 @@ html[data-w=phone]{
   .boardcol .toolbar{order:6}.boardcol .evalgraph{order:7}
   .player{font-size:14px}
   .player .pn{font-weight:700}
-  #nav button.on{color:#fff}
+  #nav button.on{color:var(--text)}
   #nav button.on .ni{color:#81b64c;filter:none}
   .btn:not(.ghost){background:#81b64c;border-color:#81b64c;color:#fff;font-weight:800;box-shadow:0 3px 0 #5d8c34}
 }
@@ -733,5 +733,7 @@ html[data-w=phone] #ccGames .glist th:nth-child(6),html[data-w=phone] #ccGames .
 html[data-w=phone] #ccGames .glist{width:100%;table-layout:auto}
 html[data-w=phone] #ccGames .glist td,html[data-w=phone] #ccGames .glist th{padding-left:6px;padding-right:6px}
 html[data-w=phone] #ccGames .revbtn{min-width:0;padding:6px 10px}
+html[data-w=phone] .ctys .cbar{display:none}
+html[data-w=phone] .ctys :is(td,th){padding:5px 3px}
 .qs-offer{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--hover)}
 .engdl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
