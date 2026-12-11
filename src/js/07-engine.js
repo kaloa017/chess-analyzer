@@ -30,17 +30,17 @@ async function nativeInfo() {
 }
 /* One-time download of the desktop engine (it is not inside the exe). NATIVE_DL: { busy, phase, got, total, err } */
 let NATIVE_DL = null, nativeDlBus = false;
-const nativeDlText = d => (!d ? '' : d.err ? 'Download failed: ' + d.err : `${d.phase || 'Starting'}…${d.total ? ` ${(d.got / 1048576).toFixed(0)} of ${(d.total / 1048576).toFixed(0)} MB (${Math.floor((d.got / d.total) * 100)}%)` : ''}`);
-async function installNativeEngine(onUpdate) {
+const nativeDlText = d => (!d ? '' : d.err ? 'Download failed: ' + d.err + '. You can download Stockfish for Windows in your browser (stockfishchess.org) and use “Choose a file…” in Settings → Engine.' : `${d.phase || 'Starting'}…${d.total ? ` ${(d.got / 1048576).toFixed(0)} of ${(d.total / 1048576).toFixed(0)} MB (${Math.floor((d.got / d.total) * 100)}%)` : ''}`);
+async function installNativeEngine(onUpdate, how) {
   if (!hasNativeBridge() || !window.desktop.engine.install) return { ok: false, message: 'only in the desktop app' };
   if (NATIVE_DL && NATIVE_DL.busy) { NATIVE_DL.cb = onUpdate; return NATIVE_DL.p; }
   if (!nativeDlBus) { nativeDlBus = true; window.desktop.engine.onInstallProgress(x => { if (NATIVE_DL && NATIVE_DL.busy) { Object.assign(NATIVE_DL, x); if (NATIVE_DL.cb) NATIVE_DL.cb(); } }); }
   NATIVE_DL = { busy: true, phase: 'Starting', got: 0, total: 0, cb: onUpdate };
   if (onUpdate) onUpdate();
-  NATIVE_DL.p = window.desktop.engine.install().then(async r => {
+  NATIVE_DL.p = window.desktop.engine.install(how).then(async r => {
     const cb = NATIVE_DL && NATIVE_DL.cb;
     NATIVE_INFO = null; ENGINE_STATUS.native = null;
-    NATIVE_DL = r && r.ok ? null : { busy: false, err: (r && r.message) || 'unknown error' };
+    NATIVE_DL = r && (r.ok || r.cancelled) ? null : { busy: false, err: (r && r.message) || 'unknown error' };
     await nativeInfo();
     if (cb) cb();
     return r;

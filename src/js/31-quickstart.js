@@ -31,7 +31,7 @@ async function qsRenderEngineOffer() {
     $('qsEngGo').disabled = true;
     const r = await installNativeEngine(() => { const t = $('qsEngDl'); if (t) t.textContent = nativeDlText(NATIVE_DL); });
     if (r && r.ok) { if (!SET.engineChosen || SET.engine === 'native') resetEngine(); toast(`${r.name} is installed. New analyses will use it.`, 'ok', 6000); if ($('qsEng')) $('qsEng').innerHTML = ''; }
-    else { if ($('qsEngGo')) $('qsEngGo').disabled = false; }
+    else { if ($('qsEngGo')) $('qsEngGo').disabled = false; if ($('qsEngDl')) $('qsEngDl').textContent = nativeDlText(NATIVE_DL); }
   };
 }
 // a PGN (one game opens directly, several go to the chooser in the import dialog)

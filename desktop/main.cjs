@@ -1,6 +1,6 @@
 // Electron shell for Chess Analyzer: opens the single-file app in its own window.
 // Data (IndexedDB) lives in the user-data folder, so replacing/updating the program never touches it.
-const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, shell, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
@@ -149,13 +149,20 @@ ipcMain.on('engine-send', (_e, id, cmd) => { engines.send(id, cmd); });
 ipcMain.handle('engine-stop', (_e, id) => engines.stop(id));
 // one-time download of the official engine (Settings -> Engine); progress goes to the window that asked
 let installing = null;
-ipcMain.handle('engine-install', async e => {
+ipcMain.handle('engine-install', async (e, how) => {
   if (installing) return installing;
   const wc = e.sender;
+  let localFile = null;
+  if (how === 'file') {   // the user picks a Stockfish they downloaded themselves
+    const w = BrowserWindow.fromWebContents(wc);
+    const pick = await dialog.showOpenDialog(w, { title: 'Choose the Stockfish download (.zip) or stockfish .exe', properties: ['openFile'], filters: [{ name: 'Stockfish', extensions: ['zip', 'exe'] }] });
+    if (pick.canceled || !pick.filePaths[0]) return { ok: false, cancelled: true };
+    localFile = pick.filePaths[0];
+  }
   installing = (async () => {
     try {
       fs.mkdirSync(engineDir(), { recursive: true });
-      const r = await installEngine({ dir: engineDir(), onProgress: p => { if (!wc.isDestroyed()) wc.send('engine-install-progress', p); } });
+      const r = await installEngine({ dir: engineDir(), localFile, fetch: (u, opt) => net.fetch(u, opt), onProgress: p => { if (!wc.isDestroyed()) wc.send('engine-install-progress', p); } });
       return { ok: true, ...r };
     } catch (err) { return { ok: false, message: err.message || String(err) }; } finally { installing = null; }
   })();

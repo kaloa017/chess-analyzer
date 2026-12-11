@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.9.1
+**Desktop engine download fixed**
+- The download could fail with `getaddrinfo ENOTFOUND api.github.com`. The app's background process looked GitHub up through Windows' DNS directly, ignoring the proxy, VPN and secure-DNS settings Chrome uses. It now downloads through the same network path as the rest of the app, with one automatic retry.
+- New **Choose a file…** button (Settings → Engine): if the download still can't get through, download Stockfish for Windows in your browser (stockfishchess.org, or the official GitHub release) and pick the .zip or the .exe. It is unpacked and checked the same way.
+- A file that isn't a Stockfish download gets a clear message instead of an unpacker error.
+- The Windows app has to be downloaded again for this (the fix is in the program, not the page).
+
 ## 3.9.0
 **Half the download size**
 - The Windows app is back to about **74 MB** (3.8.1 was 144 MB). The native Stockfish engine is no longer packed into the exe.

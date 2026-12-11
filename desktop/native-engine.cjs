@@ -71,6 +71,34 @@ const ALLOWED_HOSTS = /^(api\.github\.com|github\.com|objects\.githubusercontent
 // newest first: one universal build (picks the code for the CPU), then the older per-CPU builds
 const WIN_ASSETS = [/^stockfish-windows-x86-64-universal\.zip$/, /^stockfish-windows-x86-64-avx2\.zip$/, /^stockfish-windows-x86-64-sse41-popcnt\.zip$/];
 
+/* Download with a fetch implementation. In the desktop app this is Electron's net.fetch, which goes through Chromium's
+   network stack (system proxy, VPN and secure-DNS settings, like the browser), not Node's own DNS lookup. */
+async function getViaFetch(fetchFn, url, o = {}) {
+  const check = x => { const u = new URL(x); if (!o.anyHost && (u.protocol !== 'https:' || !ALLOWED_HOSTS.test(u.hostname))) throw new Error('unexpected download address ' + u.hostname); };
+  check(url);
+  const ctl = new AbortController();
+  let timer = setTimeout(() => ctl.abort(), 60000);
+  const kick = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), 60000); };   // abort only when it stalls
+  try {
+    const res = await fetchFn(url, { headers: { 'User-Agent': 'chess-analyzer-desktop', Accept: o.json ? 'application/vnd.github+json' : '*/*' }, redirect: 'follow', signal: ctl.signal });
+    if (res.url) check(res.url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!o.file) { const t = await res.text(); return o.json ? JSON.parse(t) : t; }
+    const total = +res.headers.get('content-length') || 0, out = fs.createWriteStream(o.file), reader = res.body.getReader();
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      kick(); got += value.length;
+      if (!out.write(Buffer.from(value))) await new Promise(r => out.once('drain', r));
+      if (o.onProgress) o.onProgress(got, total);
+    }
+    await new Promise((r, j) => { out.on('error', j); out.end(r); });
+    return got;
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? 'the download stalled' : (e.cause && e.cause.message) || e.message);
+  } finally { clearTimeout(timer); }
+}
 function get(url, o = {}, hops = 0) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
@@ -112,23 +140,36 @@ function findFile(dir, test) {
   for (const n of fs.readdirSync(dir)) { const p = path.join(dir, n), st = fs.statSync(p); if (st.isDirectory()) { const r = findFile(p, test); if (r) return r; } else if (test(n, p)) return p; }
   return null;
 }
-/* o = { dir, api?, assets?, extract?, onProgress?({ phase, got, total }) } -> { name, tag, path } */
+/* o = { dir, localFile?, fetch?, api?, assets?, extract?, onProgress?({ phase, got, total }) } -> { name, tag, path } */
 async function installEngine(o) {
   const dir = o.dir, win = process.platform === 'win32', exeName = win ? 'stockfish.exe' : 'stockfish';
   const tmp = path.join(dir, '.download'), say = (phase, got = 0, total = 0) => o.onProgress && o.onProgress({ phase, got, total });
   fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
   try {
-    say('Finding the latest Stockfish release');
-    const rel = await get(o.api || RELEASE_API, { json: true, anyHost: !!o.api });
-    const assets = rel.assets || [];
-    let asset = null;
-    for (const re of o.assets || WIN_ASSETS) { asset = assets.find(a => re.test(a.name)); if (asset) break; }
-    if (!asset) throw new Error('no Windows download in Stockfish ' + (rel.tag_name || ''));
-    const zip = path.join(tmp, asset.name);
-    await get(asset.browser_download_url, { file: zip, anyHost: !!o.api, onProgress: (g, t) => say('Downloading', g, t || asset.size || 0) });
-    say('Unpacking');
+    const fetchFn = o.fetch || (typeof fetch === 'function' ? fetch : null);
+    const dl = (url, opt) => (fetchFn ? getViaFetch(fetchFn, url, opt) : get(url, opt));
+    const retry = async (f) => { try { return await f(); } catch (e) { await new Promise(r => setTimeout(r, 1500)); return f(); } };
+    let rel = { tag_name: '' }, asset = { name: o.localFile ? path.basename(o.localFile) : '' }, zip = null;
     const out = path.join(tmp, 'x'); fs.mkdirSync(out);
-    if (o.extract) await o.extract(zip, out); else await run(win ? 'tar' : 'unzip', win ? ['-xf', zip, '-C', out] : ['-q', zip, '-d', out]);   // tar.exe ships with Windows 10 and 11
+    if (o.localFile) {
+      // a Stockfish the user downloaded themselves: a .zip from the official site, or the program itself
+      if (/\.zip$/i.test(o.localFile)) zip = o.localFile;
+      else fs.copyFileSync(o.localFile, path.join(out, win ? 'stockfish.exe' : 'stockfish'));
+    } else {
+      say('Finding the latest Stockfish release');
+      rel = await retry(() => dl(o.api || RELEASE_API, { json: true, anyHost: !!o.api }));
+      const assets = rel.assets || [];
+      asset = null;
+      for (const re of o.assets || WIN_ASSETS) { asset = assets.find(a => re.test(a.name)); if (asset) break; }
+      if (!asset) throw new Error('no Windows download in Stockfish ' + (rel.tag_name || ''));
+      zip = path.join(tmp, asset.name);
+      await retry(() => dl(asset.browser_download_url, { file: zip, anyHost: !!o.api, onProgress: (g, t) => say('Downloading', g, t || asset.size || 0) }));
+    }
+    if (zip) {
+      say('Unpacking');
+      try { if (o.extract) await o.extract(zip, out); else await run(win ? 'tar' : 'unzip', win ? ['-xf', zip, '-C', out] : ['-q', zip, '-d', out]); }   // tar.exe ships with Windows 10 and 11
+      catch (e) { throw new Error('the file could not be unpacked (is it the Stockfish .zip for Windows?)'); }
+    }
     const bin = findFile(out, n => /^stockfish/i.test(n) && (win ? /\.exe$/i.test(n) : !/\.(md|txt|cpp|h|html|nnue|py|sh)$/i.test(n)));
     if (!bin) throw new Error('the download did not contain the engine');
     if (!win) fs.chmodSync(bin, 0o755);
@@ -136,7 +177,7 @@ async function installEngine(o) {
     const name = await probe(bin);
     const dest = path.join(dir, exeName);
     fs.rmSync(dest, { force: true }); fs.renameSync(bin, dest);
-    fs.writeFileSync(path.join(dir, 'README.txt'), `${name} (${asset.name}), official build from https://github.com/official-stockfish/Stockfish/releases/tag/${rel.tag_name}\nGPL-3.0. Delete this folder (or use Settings -> Engine -> Remove) to uninstall.\n`);
+    fs.writeFileSync(path.join(dir, 'README.txt'), (o.localFile ? `${name} (from ${asset.name}, chosen by the user)` : `${name} (${asset.name}), official build from https://github.com/official-stockfish/Stockfish/releases/tag/${rel.tag_name}`) + '\nGPL-3.0. Delete this folder (or use Settings -> Engine -> Remove) to uninstall.\n');
     return { name, tag: rel.tag_name || '', path: dest };
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }

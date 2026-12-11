@@ -95,7 +95,7 @@ function setControl(it) {
     const ok = engineAvailable(e.id), st = e.id === 'stockfish' ? ENGINE_STATUS.stockfish : e.id === 'native' ? ENGINE_STATUS.native : true;
     const missing = e.id === 'native' && NATIVE_INFO && !NATIVE_INFO.available;
     const state = missing ? '<span class="chip">not downloaded</span>' : !ok ? `<span class="chip bad">${e.id === 'native' && !NATIVE_INFO ? 'checking…' : 'unavailable' + (typeof st === 'string' ? ': ' + esc(st) : '')}</span>` : ENGINE && ENGINE.id === e.id ? '<span class="chip okc">running</span>' : '';
-    const extra = e.id !== 'native' ? '' : missing ? (NATIVE_INFO.installable ? `<span class="engdl"><button type="button" class="btn sm" data-eng="install"${NATIVE_DL && NATIVE_DL.busy ? ' disabled' : ''}>Download (about 80 MB)</button> <span class="sm" id="engDl">${esc(nativeDlText(NATIVE_DL))}</span></span>` : '')
+    const extra = e.id !== 'native' ? '' : missing ? (NATIVE_INFO.installable ? `<span class="engdl"><button type="button" class="btn sm" data-eng="install"${NATIVE_DL && NATIVE_DL.busy ? ' disabled' : ''}>Download (about 80 MB)</button><button type="button" class="btn ghost sm" data-eng="file" title="Use a Stockfish for Windows you downloaded yourself (the .zip from stockfishchess.org, or the .exe)"${NATIVE_DL && NATIVE_DL.busy ? ' disabled' : ''}>Choose a file…</button> <span class="sm" id="engDl">${esc(nativeDlText(NATIVE_DL))}</span></span>` : '')
       : NATIVE_INFO && NATIVE_INFO.available ? `<br><span class="sm mute">${esc(NATIVE_INFO.about || '')}</span>${NATIVE_INFO.removable ? ` <button type="button" class="link sm" data-eng="remove">Remove (frees about 100 MB)</button>` : ''}` : '';
     return `<label class="eng${ok || missing ? '' : ' dis'}"><input type="radio" name="engine" value="${e.id}" ${eff === e.id ? 'checked' : ''}${ok ? '' : ' disabled'}><span><b>${esc(e.name)}</b> ${state}<br><span class="sm mute">${esc(e.version)}</span><br><span class="sm">${esc(e.notes)}</span>${extra}</span></label>`;
   }).join('')}${ENGINE && ENGINE.id === 'native' ? `<span class="sm mute">Running on ${ENGINE.threads} CPU threads. Reviews search ${NATIVE_EXTRA_DEPTH} plies deeper than the depth below.</span>` : ''}</div>`; }
@@ -175,8 +175,9 @@ function bindSetControls() {
   if (hasNativeBridge() && !NATIVE_INFO) nativeInfo().then(reSec);
   host.querySelectorAll('[data-eng]').forEach(b => b.onclick = async e => {
     e.preventDefault(); e.stopPropagation();
-    if (b.dataset.eng === 'install') {
-      const r = await installNativeEngine(() => { const t = $('engDl'); if (t) t.textContent = nativeDlText(NATIVE_DL); else reSec(); });
+    if (b.dataset.eng === 'install' || b.dataset.eng === 'file') {
+      const r = await installNativeEngine(() => { const t = $('engDl'); if (t) t.textContent = nativeDlText(NATIVE_DL); else reSec(); }, b.dataset.eng === 'file' ? 'file' : undefined);
+      if (r && r.cancelled) { reSec(); return; }
       if (r && r.ok) { if (!SET.engineChosen || SET.engine === 'native') resetEngine(); toast(`${r.name} is installed. New analyses will use it.`, 'ok', 6000); }
       else if (r) toast('The engine could not be downloaded: ' + r.message, 'err', 8000);
       reSec();
