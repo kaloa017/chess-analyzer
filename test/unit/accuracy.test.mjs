@@ -95,6 +95,10 @@ test('history: daily series keep one point per day with the right aggregation', 
   assert.deepEqual({ ...L.pgnTimestamp({ UTCDate: '2026.11.03', UTCTime: '09:22:05' }) }, { t: Date.UTC(2026, 10, 3, 9, 22, 5), exact: true });
   assert.equal(L.pgnTimestamp({ Date: '2026.11.03' }).exact, false);
   assert.equal(L.pgnTimestamp({ Date: '????.??.??' }), null);
+  const overnight = { UTCDate: '2026.11.03', UTCTime: '23:55:00', EndDate: '2026.11.04', EndTime: '00:05:00' };
+  assert.equal(L.pgnTimestamp(overnight).t, Date.UTC(2026, 10, 3, 23, 55));
+  assert.equal(L.pgnTimestamp({ ...overnight, UTCTime: '?' }).t, Date.UTC(2026, 10, 4, 0, 5));
+  assert.equal(L.pgnTimestamp({ Date: '2026.02.30' }), null);
 });
 
 /* Engine level: Stockfish's fixed-depth search is not mirror-symmetric (move ordering follows square order), so a

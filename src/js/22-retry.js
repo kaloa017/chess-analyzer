@@ -101,7 +101,7 @@ function renderRetryCoach(c) {
     : `${SET.retryHints ? `<button class="btn ghost sm" id="rHint" ${R.hint != null ? 'disabled' : ''} title="Highlight the piece to move">💡 Hint</button>` : ''}<button class="btn ghost sm" id="rShow">Show solution</button>${last ? '' : '<button class="btn ghost sm" id="rSkip">Skip</button>'}<button class="btn ghost sm" id="rExit">Exit</button>`;
   const summary = R.finished ? `<p><b>Session finished.</b> Solved ${R.results.filter(x => x === 'solved').length}, with a hint ${R.results.filter(x => x === 'hinted').length}, revealed ${R.results.filter(x => x === 'revealed').length} of ${n}.</p>` : '';
   c.innerHTML = `<div class="big" style="background:${CLS[rec.cls].color}">↻</div><div class="cbody"><div class="ctitle">Retry mistakes <span class="chip">${pos}</span></div>
-    ${summary || `<p>${who} to move (move ${Math.ceil(pl.ply / 2)}). In the game, this went wrong. <b>Find a better move</b> by dragging or clicking a piece.</p>`}
+    ${summary || `<p>${who} to move (move ${pl.full}). In the game, this went wrong. <b>Find a better move</b> by dragging or clicking a piece.</p>`}
     ${fb}${solution}<div class="row tight">${summary ? '<button class="btn sm" id="rExit">Back to review</button><button class="btn ghost sm" id="rAgain">Start over</button>' : btns}</div></div>`;
   const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
   on('rExit', stopRetry);

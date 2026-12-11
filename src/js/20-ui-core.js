@@ -16,7 +16,7 @@ const pieceAsset = p => CHESSCOM_PIECES[(isWhite(p) ? 'w' : 'b') + p.toLowerCase
 const PIECE_IMG = {};
 for (const k of Object.keys(CHESSCOM_PIECES)) { const im = new Image(); im.src = CHESSCOM_PIECES[k]; PIECE_IMG[k] = im; }
 const icon = (cls, extra = '') => `<span class="ico" style="background:${CLS[cls].color};${extra}" title="${CLS[cls].label}">${CLS[cls].sym}</span>`;
-const moveNum = (ply, color) => `${Math.ceil(ply / 2)}${color === 'w' ? '.' : '…'}`;
+const moveNum = (full, color) => `${full}${color === 'w' ? '.' : '…'}`;
 const BOARD_THEMES = { green: ['#eeeed2', '#769656', 'Green'], brown: ['#f0d9b5', '#b58863', 'Brown'], blue: ['#dee3e6', '#8ca2ad', 'Blue'], gray: ['#e4e4e4', '#a3a3a3', 'Gray'], purple: ['#efeff5', '#8877b7', 'Purple'] };
 const LINE_COLORS = ['#4fa3ff', '#b28dff', '#ff7bd0'];
 

@@ -60,10 +60,16 @@ function movingAverage(series, w = 7) {
    date at 12:00 UTC (time unknown), else null. Returns { t, exact }. */
 function pgnTimestamp(h) {
   h = h || {};
-  const d = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(h.UTCDate || '') || /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(h.EndDate || '') || /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(h.Date || '');
-  if (!d) return null;
-  const tm = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(h.EndTime && h.EndDate ? h.EndTime : h.UTCTime || '');
-  if (tm && (h.UTCDate || h.EndDate)) return { t: Date.UTC(+d[1], +d[2] - 1, +d[3], +tm[1], +tm[2], +tm[3]), exact: true };
-  return { t: Date.UTC(+d[1], +d[2] - 1, +d[3], 12), exact: false };
+  let fallback = null;
+  for (const [date, time] of [[h.UTCDate, h.UTCTime], [h.EndDate, h.EndTime], [h.Date, null]]) {
+    const d = /^(\d{4})\.(\d{2})\.(\d{2})$/.exec(date || '');
+    if (!d) continue;
+    const midnight = Date.UTC(+d[1], +d[2] - 1, +d[3]);
+    if (new Date(midnight).toISOString().slice(0, 10) !== date.replace(/\./g, '-')) continue;
+    const tm = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(time || '');
+    if (tm && +tm[1] < 24 && +tm[2] < 60 && +tm[3] < 60) return { t: midnight + (+tm[1] * 3600 + +tm[2] * 60 + +tm[3]) * 1000, exact: true };
+    if (!fallback) fallback = { t: midnight + 12 * 3600e3, exact: false };
+  }
+  return fallback;
 }
 const headerTags = pgn => { const h = {}; String(pgn || '').replace(/\[(\w+)\s+"([^"]*)"\]/g, (_, k, v) => { h[k] = v; return ''; }); return h; };

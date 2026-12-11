@@ -5,7 +5,7 @@ Owner: **Kasper** (GitHub `kaloa017`). He writes short messages, often in Norweg
 ## 1. Where the code is
 
 - **On Kasper's PC:** `C:\Users\Kasper L\chess-analyzer` (a git clone of the repo below; Windows 11, PowerShell, Brave).
-  - It was brought up to date on 11 Dec 2026 (3.10.1). Before anything else, still run:
+  - It was brought up to date on 11 Dec 2026 (3.10.2). Before anything else, still run:
     ```
     cd "C:\Users\Kasper L\chess-analyzer"
     git status        # if anything is modified, ask Kasper before touching it
@@ -82,7 +82,7 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 57 unit, 39 e2e). The full e2e run can take several minutes; run the files one at a time if your tool has a time limit.
+All unit and e2e tests must pass before pushing (currently 59 unit, 39 e2e). The full e2e run can take several minutes; run the files one at a time if your tool has a time limit.
 
 ## 5. Releasing (automatic)
 

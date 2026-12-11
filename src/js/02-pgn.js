@@ -79,9 +79,9 @@ function stripMovetext(s) {
   let out = '', depth = 0;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
-    if (ch === '{') { const e = s.indexOf('}', i); i = e < 0 ? s.length : e; continue; }
-    if (ch === ';') { const e = s.indexOf('\n', i); i = e < 0 ? s.length : e; continue; }
-    if (ch === '(') { depth++; continue; }
+    if (ch === '{') { out += ' '; const e = s.indexOf('}', i); i = e < 0 ? s.length : e; continue; }
+    if (ch === ';') { out += ' '; const e = s.indexOf('\n', i); i = e < 0 ? s.length : e; continue; }
+    if (ch === '(') { out += ' '; depth++; continue; }
     if (ch === ')') { depth = Math.max(0, depth - 1); continue; }
     if (!depth) out += ch;
   }
@@ -114,10 +114,10 @@ function parsePgn(text) {
     if (!m) { error = `Could not read move "${tok}" at ply ${plies.length + 1}`; break; }
     const fenBefore = toFen(pos);
     const san = moveToSan(pos, m, legal);
-    const color = pos.turn;
+    const color = pos.turn, full = pos.full;
     makeMove(pos, m);
     plies.push({ san, uci: uciOf(m), from: m.from, to: m.to, piece: m.piece, cap: m.cap, promo: m.promo,
-      flag: m.flag, color, fenBefore, fenAfter: toFen(pos), legalCount: legal.length, ply: plies.length + 1 });
+      flag: m.flag, color, full, fenBefore, fenAfter: toFen(pos), legalCount: legal.length, ply: plies.length + 1 });
   }
   const cl = pgnClocks(text, plies.length, headers);
   plies.forEach((p, i) => { if (cl[i]) { p.clk = cl[i].clk; if (cl[i].t != null) p.t = cl[i].t; } });
@@ -148,7 +148,12 @@ function pgnClocks(text, n, headers) {
   }
   return out;
 }
-const fmtMoveTime = t => (t == null ? '' : t < 10 ? t.toFixed(1) + 's' : t < 60 ? Math.round(t) + 's' : `${Math.floor(t / 60)}m ${String(Math.round(t % 60)).padStart(2, '0')}s`);
+const fmtMoveTime = t => {
+  if (t == null) return '';
+  if (t < 10) return t.toFixed(1) + 's';
+  const s = Math.round(t);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+};
 const fmtClock = c => { c = Math.max(0, Math.round(c)); return c >= 3600 ? `${Math.floor(c / 3600)}:${String(Math.floor(c % 3600 / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}` : `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`; };
 
 
@@ -160,7 +165,10 @@ function annotatedPgn(game, res, o = {}) {
   const h = { ...game.headers };
   for (const k of Object.keys(h)) if (h[k] == null || h[k] === '') delete h[k];
   h.Annotator = h.Annotator || 'Chess Analyzer (Stockfish 19 Lite)';
-  if (res && res.accuracy && res.accuracy.w != null) { h.WhiteAccuracy = res.accuracy.w.toFixed(1); h.BlackAccuracy = res.accuracy.b.toFixed(1); }
+  if (res && res.accuracy) {
+    if (res.accuracy.w != null) h.WhiteAccuracy = res.accuracy.w.toFixed(1);
+    if (res.accuracy.b != null) h.BlackAccuracy = res.accuracy.b.toFixed(1);
+  }
   const seven = ['Event', 'Site', 'Date', 'Round', 'White', 'Black', 'Result'];
   for (const k of seven) if (!(k in h)) h[k] = k === 'Result' ? game.result || '*' : k === 'Date' ? '????.??.??' : '?';
   const tagLine = k => `[${k} "${String(h[k]).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`;
@@ -170,7 +178,7 @@ function annotatedPgn(game, res, o = {}) {
   const parts = [];
   game.plies.forEach((pl, i) => {
     const m = res && res.moves[i];
-    if (pl.color === 'w') parts.push(`${Math.ceil(pl.ply / 2)}.`); else if (i === 0 || /}$/.test(parts[parts.length - 1] || '')) parts.push(`${Math.ceil(pl.ply / 2)}...`);
+    if (pl.color === 'w') parts.push(`${pl.full}.`); else if (i === 0 || /}$/.test(parts[parts.length - 1] || '')) parts.push(`${pl.full}...`);
     parts.push(pl.san + (m && PGN_NAG[m.cls] ? ' ' + PGN_NAG[m.cls] : ''));
     const bits = [];
     if (m && res.evals && res.evals[i + 1]) bits.push(`[%eval ${ev(res.evals[i + 1])}]`);

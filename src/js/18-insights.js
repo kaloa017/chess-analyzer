@@ -3,7 +3,7 @@
 
 const INS_ERR = new Set(['inaccuracy', 'mistake', 'miss', 'blunder']);
 const INS_BAD = new Set(['mistake', 'miss', 'blunder']);
-const insMove = (pl) => `${Math.ceil(pl.ply / 2)}${pl.color === 'w' ? '.' : '…'} ${pl.san}`;
+const insMove = (pl) => `${pl.full}${pl.color === 'w' ? '.' : '…'} ${pl.san}`;
 // winning chances (0–100) for `side` after ply index i (0 = start position), from the review's white-view curve
 const insWin = (res, side, i) => { const w = res.winsWhite && res.winsWhite[i]; return w == null ? null : side === 'w' ? w : 100 - w; };
 const insResult = (result, side) => (result === '1/2-1/2' ? 'draw' : result === '1-0' ? (side === 'w' ? 'win' : 'loss') : result === '0-1' ? (side === 'b' ? 'win' : 'loss') : null);

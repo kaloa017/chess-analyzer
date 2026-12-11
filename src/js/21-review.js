@@ -172,13 +172,13 @@ function threatHtml() {
 function moveDetail(idx, withThreats) {
   const pl = S.game.plies[idx - 1], mv = S.res ? S.res.moves[idx - 1] : null;
   if (!pl) return null;
-  if (!mv) return { color: '#3d3b37', sym: '…', html: `<div class="ctitle">${moveNum(pl.ply, pl.color)} ${esc(pl.san)}</div><p class="mute">${S.running ? 'This move has not been analysed yet; it will be classified as soon as the engine reaches it.' : 'Not analysed.'}</p>${withThreats ? threatHtml() : ''}` };
+  if (!mv) return { color: '#3d3b37', sym: '…', html: `<div class="ctitle">${moveNum(pl.full, pl.color)} ${esc(pl.san)}</div><p class="mute">${S.running ? 'This move has not been analysed yet; it will be classified as soon as the engine reaches it.' : 'Not analysed.'}</p>${withThreats ? threatHtml() : ''}` };
   const m = CLS[mv.cls], ex = ensureExplanation(S.res, S.game, idx - 1) || { paras: [], lines: [] };
   const btn = BAD.includes(mv.cls) && mv.bestSan ? `<div class="row tight"><button class="btn ghost sm" data-act="best" data-i="${idx}" title="Play the engine's move on the board">▶ Play ${bestMv(mv.bestSan)} instead</button>${S.res.partial ? '' : `<button class="btn ghost sm" data-act="retry" data-i="${idx}" title="Hide the answer and find the best move yourself">↻ Retry this ${m.label.toLowerCase()}</button>`}</div>` : '';
   const timeChip = pl.t != null ? `<span class="chip" title="Time spent on this move · clock left ${fmtClock(pl.clk)}">⏱ ${fmtMoveTime(pl.t)}</span>` : '';
   const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(mv.evBefore))} → ${esc(fmtEval(mv.evAfter))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
   const lines = ex.lines && ex.lines.length ? `<div class="clines">${ex.lines.map(l => `<div class="cline"><b>${esc(l.label)}</b> ${esc(l.san)} <span class="chip">${esc(l.ev)}</span></div>`).join('')}</div>` : '';
-  return { color: m.color, sym: m.sym, html: `<div class="ctitle" style="color:${m.color}">${moveNum(pl.ply, pl.color)} ${esc(pl.san)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan)}</p>`).join('')}${lines}${btn}${withThreats ? threatHtml() : ''}` };
+  return { color: m.color, sym: m.sym, html: `<div class="ctitle" style="color:${m.color}">${moveNum(pl.full, pl.color)} ${esc(pl.san)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan)}</p>`).join('')}${lines}${btn}${withThreats ? threatHtml() : ''}` };
 }
 function bindDetail(host) {
   host.querySelectorAll('[data-act=best]').forEach(b => b.onclick = e => { e.stopPropagation(); playBestAt(+b.dataset.i); });
@@ -236,11 +236,11 @@ function renderVarCoach(c) {
   const m = S.v.moves[S.v.at - 1], back = '<button class="btn ghost sm" id="vBack" title="Return to the game (Esc)">↩ Back to game</button>';
   if (m.user) {
     const undo = '<button class="btn ghost sm" id="vUndo" title="Take back this move">⟲ Undo</button>';
-    if (m.pending) c.innerHTML = `<div class="big" style="background:#3d3b37"><span class="spin"></span></div><div class="cbody"><div class="ctitle">Your move: ${moveNum(m.full * 2 - (m.color === 'w' ? 1 : 0), m.color)} ${esc(m.san)}</div><p class="mute">Evaluating…</p><div class="row tight">${undo}${back}</div></div>`;
+    if (m.pending) c.innerHTML = `<div class="big" style="background:#3d3b37"><span class="spin"></span></div><div class="cbody"><div class="ctitle">Your move: ${moveNum(m.full, m.color)} ${esc(m.san)}</div><p class="mute">Evaluating…</p><div class="row tight">${undo}${back}</div></div>`;
     else if (m.err) c.innerHTML = `<div class="cbody"><div class="ctitle">Your move: ${esc(m.san)}</div><p>${esc(m.err)}</p><div class="row tight">${undo}${back}</div></div>`;
     else {
       const r = m.evalr.rec, k = CLS[r.cls], better = r.bestSan && r.bestUci !== m.uci;
-      c.innerHTML = `<div class="big" style="background:${k.color}">${k.sym}</div><div class="cbody"><div class="ctitle" style="color:${k.color}">Your move: ${moveNum(m.full * 2 - (m.color === 'w' ? 1 : 0), m.color)} ${esc(m.san)} — ${k.label}</div>
+      c.innerHTML = `<div class="big" style="background:${k.color}">${k.sym}</div><div class="cbody"><div class="ctitle" style="color:${k.color}">Your move: ${moveNum(m.full, m.color)} ${esc(m.san)} — ${k.label}</div>
         <div class="csub"><span class="chip">${esc(fmtEval(r.evBefore))} → ${esc(fmtEval(r.evAfter))}</span>${r.loss >= 0.005 ? `<span class="chip ${BAD.includes(r.cls) ? 'bad' : ''}">−${Math.round(r.loss * 100)}% winning chances</span>` : ''}</div>
         ${m.evalr.explain.paras.map(t => `<p>${hiBest(t, r.bestSan)}</p>`).join('')}
         <p class="mute">${better ? `Engine’s preferred move: ${bestMv(r.bestSan)}. ` : 'This is the engine’s top choice. '}${m.evalr.replySan ? `Expected reply: <b>${esc(m.evalr.replySan)}</b>.` : ''}</p>
@@ -248,7 +248,7 @@ function renderVarCoach(c) {
     }
     if ($('vUndo')) $('vUndo').onclick = undoUserMove;
   } else {
-    c.innerHTML = `<div class="big" style="background:${LINE_COLORS[(m.line || 1) - 1] || '#4fa3ff'}">${m.line || '★'}</div><div class="cbody"><div class="ctitle">${esc(S.v.label)}: ${moveNum(m.full * 2 - (m.color === 'w' ? 1 : 0), m.color)} ${esc(m.san)}</div>
+    c.innerHTML = `<div class="big" style="background:${LINE_COLORS[(m.line || 1) - 1] || '#4fa3ff'}">${m.line || '★'}</div><div class="cbody"><div class="ctitle">${esc(S.v.label)}: ${moveNum(m.full, m.color)} ${esc(m.san)}</div>
       <div class="csub"><span class="chip" title="Engine evaluation of the line (White's view)">${esc(fmtEval(m.lineEval || { cp: 0 }))}</span></div>
       <p class="mute">You are exploring a variation that was not played in the game. Step with ← → or click moves in the bar above the board; drag pieces to try your own continuation.</p>${threatHtml()}<div class="row tight">${back}</div></div>`;
   }
@@ -259,7 +259,7 @@ function renderVarBar() {
   if (!S.v || !S.v.moves.length) { bar.hidden = true; document.body.classList.remove('invar'); return; }
   bar.hidden = false; document.body.classList.add('invar');
   const base = S.v.base, bp = base ? S.game.plies[base - 1] : null;
-  bar.innerHTML = `<span class="vlabel" title="Moves not played in the game">Variation${bp ? ` after ${moveNum(bp.ply, bp.color)} ${esc(bp.san)}` : ' from the start'}</span>` +
+  bar.innerHTML = `<span class="vlabel" title="Moves not played in the game">Variation${bp ? ` after ${moveNum(bp.full, bp.color)} ${esc(bp.san)}` : ' from the start'}</span>` +
     S.v.moves.map((m, k) => `<button class="vm${k === S.v.at - 1 ? ' cur' : ''}${m.user ? ' user' : ''}" data-k="${k}">${m.color === 'w' || k === 0 ? `${m.full}${m.color === 'w' ? '.' : '…'}` : ''}${esc(m.san)}${m.evalr ? icon(m.evalr.rec.cls, 'width:14px;height:14px;font-size:8px;margin:0 0 0 4px') : ''}</button>`).join('') +
     '<button class="btn ghost xs" id="vbBack">↩ Back to game</button>';
   bar.querySelectorAll('.vm').forEach(b => b.onclick = () => { S.v.at = +b.dataset.k + 1; renderAll(); });
@@ -278,7 +278,7 @@ function tcLabel(tc) {
 // duration from clocks: "[%clk 0:04:51]" comments are kept by the parser on each ply (pl.clk, seconds) when present
 function gameDuration(game) {
   const h = game.headers || {};
-  const t0 = pgnTimestamp({ UTCDate: h.UTCDate, UTCTime: h.UTCTime }), t1 = pgnTimestamp({ EndDate: h.EndDate, EndTime: h.EndTime, UTCDate: h.EndDate });
+  const t0 = pgnTimestamp({ UTCDate: h.UTCDate, UTCTime: h.UTCTime }), t1 = pgnTimestamp({ EndDate: h.EndDate, EndTime: h.EndTime });
   if (t0 && t1 && t0.exact && t1.exact && t1.t > t0.t && t1.t - t0.t < 864e5 * 3) return t1.t - t0.t;
   return null;
 }
@@ -338,7 +338,7 @@ function renderReview() {
     const worst = idx.filter(i => BAD.includes(r.moves[i].cls)).sort((a, b) => r.moves[b].loss - r.moves[a].loss)[0];
     const good = [c.brilliant ? `${c.brilliant} brilliant` : '', c.great ? `${c.great} great` : ''].filter(Boolean).join(' and ');
     let t = bad.length ? `${bad.join(', ')}.` : 'No inaccuracies or mistakes.';
-    if (worst != null && r.moves[worst].loss >= 0.1) { const p = S.game.plies[worst]; t += ` Biggest swing: ${moveNum(p.ply, p.color)} ${p.san} (−${Math.round(r.moves[worst].loss * 100)}%).`; }
+    if (worst != null && r.moves[worst].loss >= 0.1) { const p = S.game.plies[worst]; t += ` Biggest swing: ${moveNum(p.full, p.color)} ${p.san} (−${Math.round(r.moves[worst].loss * 100)}%).`; }
     if (good) t += ` Also played ${good} move${(c.brilliant || 0) + (c.great || 0) > 1 ? 's' : ''}.`;
     return `<p style="margin:0 0 4px"><b style="color:var(--text);font-weight:600">${sideName(side)}:</b> ${esc(t)}</p>`;
   };
@@ -346,7 +346,7 @@ function renderReview() {
   const grTxt = side => { const g = !part && r.reliable && r.gameRating ? r.gameRating[side] : null; return g ? `${g.rating}` : '–'; };
   const real = side => h[(side === 'w' ? 'White' : 'Black') + 'Elo'] || '–';
   const acpl = side => (r.elo && r.elo[side] ? r.elo[side].acpl.toFixed(0) : '–');
-  const km = (r.keyMoments || []).map(n => { const m = r.moves[n - 1], p = S.game.plies[n - 1]; return `<button class="kmom" data-i="${n}">${icon(m.cls)}<span><b>${moveNum(p.ply, p.color)} ${esc(p.san)}</b> <span class="mute">${CLS[m.cls].label}${BAD.includes(m.cls) ? ` · −${Math.round(m.loss * 100)}%` : ''}${m.bestSan && BAD.includes(m.cls) ? ` · better ${esc(m.bestSan)}` : ''}</span></span></button>`; }).join('');
+  const km = (r.keyMoments || []).map(n => { const m = r.moves[n - 1], p = S.game.plies[n - 1]; return `<button class="kmom" data-i="${n}">${icon(m.cls)}<span><b>${moveNum(p.full, p.color)} ${esc(p.san)}</b> <span class="mute">${CLS[m.cls].label}${BAD.includes(m.cls) ? ` · −${Math.round(m.loss * 100)}%` : ''}${m.bestSan && BAD.includes(m.cls) ? ` · better ${esc(m.bestSan)}` : ''}</span></span></button>`; }).join('');
   const end = r.endText ? `<p class="note"><b style="color:var(--text)">Result:</b> ${esc(S.game.result)} — ${esc(r.endText)}</p>` : '';
   const rows = CLS_ORDER.map(k => `<tr><td class="n">${r.counts.w[k] || 0}</td><td style="text-align:center">${icon(k)}${CLS[k].label}</td><td class="n">${r.counts.b[k] || 0}</td></tr>`).join('');
   const T = (label, f, title = '') => `<tr${title ? ` title="${esc(title)}"` : ''}><td>${label}</td><td class="n">${f('w')}</td><td class="n">${f('b')}</td></tr>`;
@@ -389,7 +389,7 @@ function drawGraph() {
   const marks = S.res.moves.map((m, i) => ({ i: i + 1, color: CLS[m.cls].color, cls: m.cls })).filter(m => ['brilliant', 'great', 'mistake', 'miss', 'blunder'].includes(m.cls));
   const sig = S.res.analysed + ':' + (S.res.partial ? 'p' : 'f') + ':' + S.res.evDepth.join(',') + ':' + marks.map(m => m.i + m.cls).join(',');
   evalChart(el, { wins: w, total: n, marks, cur: inVar() ? S.v.base : S.idx, sig, onPick: i => goto(i),
-    label: i => { if (!i) return 'Start · ' + fmtEval(S.res.evals[0] || { cp: 0 }); const p = S.game.plies[i - 1], m = S.res.moves[i - 1], e = S.res.evals[i]; return `${moveNum(p.ply, p.color)} ${p.san}${e ? ' · ' + fmtEval(e) : ''}${m ? ' · ' + CLS[m.cls].label : ''}`; } });
+    label: i => { if (!i) return 'Start · ' + fmtEval(S.res.evals[0] || { cp: 0 }); const p = S.game.plies[i - 1], m = S.res.moves[i - 1], e = S.res.evals[i]; return `${moveNum(p.full, p.color)} ${p.san}${e ? ' · ' + fmtEval(e) : ''}${m ? ' · ' + CLS[m.cls].label : ''}`; } });
 }
 /* Keep an element visible inside its own scrolling box only: never scroll the page (on a phone that would push the
    board off the screen while stepping through the moves). */
@@ -455,7 +455,7 @@ function renderStrip() {
   const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length : 0].join('|');
   if (el.dataset.key !== key) {
     el.dataset.key = key;
-    el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}">${pl.color === 'w' ? `<span class="no">${Math.ceil(pl.ply / 2)}.</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${CLS[m.cls].color}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
+    el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}">${pl.color === 'w' || j === 0 ? `<span class="no">${moveNum(pl.full, pl.color)}</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${CLS[m.cls].color}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
     el.onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.i); };
   }
   const old = el.querySelector('.cur'); if (old) old.classList.remove('cur');
@@ -483,7 +483,7 @@ function moveRow(j) {
   const tm = SET.moveTimes && pl.t != null ? `<span class="tm" title="Time spent · clock left ${fmtClock(pl.clk)}">${fmtMoveTime(pl.t)}</span>` : '';
   const lab = SET.listLabels && k ? `<span class="cl"${GLYPH[m.cls] ? ` style="color:${k.color}"` : ''}>${k.label}</span>` : '<span class="cl"></span>';
   const exp = SET.inlineDetails ? `<span class="chev" aria-hidden="true">▸</span>` : '';
-  return `<button class="mr${S.idx === j + 1 && !inVar() ? ' cur' : ''}${pl.color === 'b' ? ' bl' : ''}" data-i="${j + 1}" aria-expanded="false"><span class="no">${pl.color === 'w' || j === 0 ? moveNum(pl.ply, pl.color) : ''}</span>${ic}<span class="san"${notable && GLYPH[m.cls] ? ` style="color:${k.color}"` : ''}>${esc(pl.san)}${m && GLYPH[m.cls] ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${lab}<span class="val ${val.c}">${esc(val.t)}</span>${tm}${exp}</button>`;
+  return `<button class="mr${S.idx === j + 1 && !inVar() ? ' cur' : ''}${pl.color === 'b' ? ' bl' : ''}" data-i="${j + 1}" aria-expanded="false"><span class="no">${pl.color === 'w' || j === 0 ? moveNum(pl.full, pl.color) : ''}</span>${ic}<span class="san"${notable && GLYPH[m.cls] ? ` style="color:${k.color}"` : ''}>${esc(pl.san)}${m && GLYPH[m.cls] ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${lab}<span class="val ${val.c}">${esc(val.t)}</span>${tm}${exp}</button>`;
 }
 // which row's details are open: 'current' follows the shown move; 'click' keeps the clicked move open while stepping
 const openRow = () => (!SET.inlineDetails || inVar() ? null : S.openRow != null ? S.idx || null : null);
@@ -550,7 +550,7 @@ function renderMovesGrid() {
   };
   const startBlack = pl.length && pl[0].color === 'b';
   for (let i = 0; i < pl.length; ) {
-    h += `<div class="no">${Math.ceil(pl[i].ply / 2)}</div>`;
+    h += `<div class="no">${pl[i].full}</div>`;
     if (i === 0 && startBlack) { h += '<div class="mv mute">…</div>' + cell(0); i += 1; continue; }
     h += cell(i) + cell(i + 1); i += 2;
   }

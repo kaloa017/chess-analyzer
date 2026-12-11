@@ -2,6 +2,12 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-11 · PGN edge cases · 3.10.2
+
+- Reproduced legal moves being joined across comments and variations, wrong move numbers for a Black-to-move FEN at move 42, and an overnight timestamp built from one day's date and the next day's time.
+- Parsed plies now retain the position's full move number (`full`); `ply` remains the index within the imported game. Review labels, exports and newly generated library rows use `full` for display. Existing stored rows have not been migrated.
+- Fixed one-sided accuracy PGN export and minute rollover in move-time labels. Covered parsing, exports and history with unit tests; checked the desktop grid and 390 px move strip in Chromium. No changes to engine scoring or classifications.
+
 ## 2026-12-11 · UI and game-loading fixes · 3.10.1
 
 - Fixed stale account and archive responses, late results after Stop, and Quick Start skipping playable games after a variant-only month. Its All games link now returns to the configured player's Games tab.

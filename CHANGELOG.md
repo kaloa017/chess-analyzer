@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.10.2
+**PGN import, review and export**
+- Comments and side lines can sit directly against moves without cutting the game short.
+- Games that start from a custom position keep their original move numbers in the review, shared PGN and reports, including when Black moves first. Annotated PGN can be exported when only one side has an accuracy score.
+- History uses a date and time from the same PGN tag pair, so crossing midnight no longer produces a timestamp nearly a day off. Rounded move times no longer display an impossible `1m 60s`.
+
 ## 3.10.1
 **Review and profiles**
 - Switching accounts while games are loading no longer mixes their results. **All games** opens your own games, and stopping an archive download no longer adds the cancelled month.

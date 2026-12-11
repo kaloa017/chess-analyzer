@@ -359,7 +359,7 @@ function plMovesList() {
   el.innerHTML = `<div class="mlistc">${PL.hist.map((h, i) => {
     const k = h.rec ? CLS[h.rec.cls] : null;
     const ic = h.rec ? icon(h.rec.cls) : h.pending ? '<span class="ico pend" title="Checking…"></span>' : '<span class="ico pend"></span>';
-    return `<div class="mr${i === PL.hist.length - 1 ? ' cur' : ''}"><span class="no">${h.color === 'w' || i === 0 ? moveNum(2 * parseFen(h.fenBefore).full - (h.color === 'w' ? 1 : 0), h.color) : ''}</span>${ic}<span class="san"${k && PL_GLYPH[h.rec.cls] && BAD.concat(['brilliant', 'great']).includes(h.rec.cls) ? ` style="color:${k.color}"` : ''}>${esc(h.san)}</span><span class="cl">${k ? k.label : ''}${h.by === 'bot' ? ' · bot' : ''}</span><span class="val">${h.rec && BAD.includes(h.rec.cls) ? '−' + Math.round(h.rec.loss * 100) + '%' : ''}</span><span></span><span></span></div>`;
+    return `<div class="mr${i === PL.hist.length - 1 ? ' cur' : ''}"><span class="no">${h.color === 'w' || i === 0 ? moveNum(parseFen(h.fenBefore).full, h.color) : ''}</span>${ic}<span class="san"${k && PL_GLYPH[h.rec.cls] && BAD.concat(['brilliant', 'great']).includes(h.rec.cls) ? ` style="color:${k.color}"` : ''}>${esc(h.san)}</span><span class="cl">${k ? k.label : ''}${h.by === 'bot' ? ' · bot' : ''}</span><span class="val">${h.rec && BAD.includes(h.rec.cls) ? '−' + Math.round(h.rec.loss * 100) + '%' : ''}</span><span></span><span></span></div>`;
   }).join('')}</div>`;
   el.scrollTop = el.scrollHeight;
 }

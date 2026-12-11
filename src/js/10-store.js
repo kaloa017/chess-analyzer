@@ -65,7 +65,7 @@ function catalogueRows(gid, source, game, res) {
     const pl = game.plies[i], me = pl.color, opp = me === 'w' ? 'b' : 'w', name = c => h[c === 'w' ? 'White' : 'Black'] || '';
     const ex = r.explain && r.explain.paras && r.explain.paras[0] ? r.explain.paras[0] : '';
     return {
-      gid, ply: pl.ply, n: Math.ceil(pl.ply / 2), color: me, san: pl.san, uci: pl.uci, fen: pl.fenBefore, cls: r.cls, kind: r.kind || '',
+      gid, ply: pl.ply, n: pl.full, color: me, san: pl.san, uci: pl.uci, fen: pl.fenBefore, cls: r.cls, kind: r.kind || '',
       evB: evStr(r.evBefore), evA: evStr(r.evAfter), loss: Math.round(r.loss * 1000) / 1000, best: r.bestSan || '',
       ex: ex.length > 260 ? ex.slice(0, 257) + '…' : ex, opening, player: name(me), playerElo: parseElo(h[(me === 'w' ? 'White' : 'Black') + 'Elo']),
       opp: name(opp), oppElo: parseElo(h[(opp === 'w' ? 'White' : 'Black') + 'Elo']), date, t: ts && ts.exact ? ts.t : null, source,

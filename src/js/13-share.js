@@ -14,7 +14,7 @@ async function pipeBytes(bytes, stream) { return new Uint8Array(await new Respon
 function publicPgn(game) {
   const h = game.headers || {}, tags = SHARE_TAGS.filter(k => h[k] != null && h[k] !== '').map(k => `[${k} "${String(h[k]).replace(/["\\]/g, '')}"]`);
   const toks = [];
-  game.plies.forEach((p, i) => { if (p.color === 'w' || i === 0) toks.push(p.color === 'w' ? `${Math.ceil(p.ply / 2)}.` : `${Math.ceil(p.ply / 2)}...`); toks.push(p.san); });
+  game.plies.forEach((p, i) => { if (p.color === 'w' || i === 0) toks.push(p.color === 'w' ? `${p.full}.` : `${p.full}...`); toks.push(p.san); });
   return tags.join('\n') + '\n\n' + toks.join(' ') + ' ' + (game.result || '*');
 }
 /* state = { game, ply, variation: [uci] | null, cfg: { depth, ratingAware } , note } */

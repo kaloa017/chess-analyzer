@@ -142,7 +142,7 @@ function reviewPdf(game, res, o = {}) {
   const section = t => { need(34); y += 12; pdf.rect(M, y + 2, 3, 13, { fill: U.accent }); pdf.text(M + 9, y + 13, t.toUpperCase(), { size: 10, bold: true, color: U.dark }); y += 22; };
   const name = c => (h[c === 'w' ? 'White' : 'Black'] || (c === 'w' ? 'White' : 'Black'));
   const elo = c => { const e = parseElo(h[(c === 'w' ? 'White' : 'Black') + 'Elo']); return e ? ` (${e})` : ''; };
-  const moveNo = i => `${Math.ceil(game.plies[i].ply / 2)}${game.plies[i].color === 'w' ? '.' : '...'}`;
+  const moveNo = i => `${game.plies[i].full}${game.plies[i].color === 'w' ? '.' : '...'}`;
 
   // header: the app's top bar (mark + name), then the game
   pdf.rect(0, 0, pdf.W, 104, { fill: U.ink });

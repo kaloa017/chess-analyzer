@@ -157,7 +157,7 @@ function puzzleCandidates(game, review, o = {}) {
     if (!r || !PUZ_BAD.has(r.cls) || !r.bestUci || r.loss < 0.1) continue;
     if (missed.includes(pl.color) && ev && ev.lines && ev.lines.length >= 2) {
       const w0 = puzWin(ev.lines[0].score), gap = w0 - puzWin(ev.lines[1].score);
-      if ((gap >= 8 || ev.lines[0].score.mate > 0) && w0 >= 45) out.push({ fen: pl.fenBefore, ply: pl.ply, kind: 'missed', prev: i ? game.plies[i - 1].uci : '', who: nm(pl.color), note: `${Math.ceil(pl.ply / 2)}${pl.color === 'w' ? '.' : '…'} ${pl.san} was ${CLS[r.cls].label.toLowerCase()}` });
+      if ((gap >= 8 || ev.lines[0].score.mate > 0) && w0 >= 45) out.push({ fen: pl.fenBefore, ply: pl.ply, kind: 'missed', prev: i ? game.plies[i - 1].uci : '', who: nm(pl.color), note: `${pl.full}${pl.color === 'w' ? '.' : '…'} ${pl.san} was ${CLS[r.cls].label.toLowerCase()}` });
     }
     const nx = review.ev && review.ev[i + 1];
     if (punish.includes(pl.color) && r.loss >= 0.15 && nx && nx.lines && nx.lines.length >= 2 && !nx.terminal) {
