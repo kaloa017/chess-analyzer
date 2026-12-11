@@ -136,6 +136,8 @@ function renderNotice() {
 async function openGame(pgn, o = {}) {
   const game = parsePgn(pgn);
   if (!game.plies.length) { toast(game.error || 'This PGN contains no moves.', 'err'); return; }
+  // a move that cannot be read ends the game there: say so clearly instead of quietly reviewing a shorter game
+  if (game.error) toast(`${game.error}. Only the ${game.plies.length} move${game.plies.length === 1 ? '' : 's'} before it will be reviewed.`, 'err', 9000);
   setTimeout(swipeHint, 1200);
   { const gid0 = gameIdentity(game).id; if (S.view !== 'review' || S.gid !== gid0) navPush(); }
   cancelAnalysis();

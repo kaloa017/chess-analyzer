@@ -28,7 +28,8 @@ function moveToSan(p, m, legal) {
 }
 const uciOf = m => sqName(m.from) + sqName(m.to) + m.promo;
 function parseSan(p, san) {
-  const clean = x => x.replace(/[+#!?]/g, '').replace(/0/g, 'O').replace('e.p.', '');
+  // also tolerate promotions written without "=" or in lower case (a8Q, a8=q), as some older tools export them
+  const clean = x => x.replace(/[+#!?]/g, '').replace(/0/g, 'O').replace('e.p.', '').replace(/=/g, '').replace(/([18])([qrbn])$/, (_, r, q) => r + q.toUpperCase());
   const want = clean(san);
   const legal = legalMoves(p);
   for (const m of legal) if (clean(moveToSan(p, m, legal)) === want) return m;
@@ -48,7 +49,11 @@ function splitPgn(text) {
   if (!t) return [];
   const games = []; let cur = null;
   const isTags = ch => /^\s*\[\w+\s+"/.test(ch);
-  for (const ch of t.split(/\n\s*\n/)) {
+  // a tag line straight after movetext starts a new game even without a blank line between them
+  const lines = [], tagLine = l => /^\s*\[\w+\s+"/.test(l);
+  let afterMoves = false;
+  for (const l of t.split('\n')) { if (tagLine(l) && afterMoves) lines.push(''); if (l.trim()) afterMoves = !tagLine(l); lines.push(l); }
+  for (const ch of lines.join('\n').split(/\n\s*\n/)) {
     if (!ch.trim()) continue;
     if (!cur || (isTags(ch) && cur.moves)) { cur = { text: ch, moves: false }; games.push(cur); }
     else cur.text += '\n\n' + ch;

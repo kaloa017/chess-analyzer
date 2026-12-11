@@ -67,7 +67,8 @@ async function qsRenderLib() {
   if (!$('qsLib')) return;
   rows = rows.filter(r => r.pgn).sort((a, b) => (b.analysed || b.added || 0) - (a.analysed || a.added || 0)).slice(0, 6);
   if (!rows.length) { $('qsLib').innerHTML = '<div class="sm mute">Games you analyse are kept here.</div>'; return; }
-  const acc = r => (r.acc && r.acc.w != null ? `${r.acc.w.toFixed(0)} · ${r.acc.b != null ? r.acc.b.toFixed(0) : '–'}` : '');
+  const f = v => (v != null && isFinite(v) ? v.toFixed(0) : '–');
+  const acc = r => (r.acc && (r.acc.w != null || r.acc.b != null) ? `${f(r.acc.w)} · ${f(r.acc.b)}` : '');
   $('qsLib').innerHTML = `<div class="qs-list">${rows.map(r => `<button class="qs-row" data-id="${esc(r.id)}" title="Open the saved review"><span class="qs-main"><b>${esc(r.white || 'White')}</b> <span class="mute">vs</span> <b>${esc(r.black || 'Black')}</b></span>
     <span class="qs-meta">${esc(r.result || '')}${acc(r) ? ` · <span title="Accuracy White · Black">${acc(r)}</span>` : ''}</span><span class="qs-go">Open ›</span></button>`).join('')}</div>`;
   $('qsLib').querySelectorAll('.qs-row').forEach(b => b.onclick = () => openSaved(b.dataset.id));

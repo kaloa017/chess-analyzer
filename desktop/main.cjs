@@ -79,6 +79,8 @@ ipcMain.on('refocus', () => afterDialog());
 ipcMain.handle('cc-puzzle-stats', async (_e, user) => {
   if (!/^[A-Za-z0-9_-]{3,25}$/.test(String(user))) return { ok: false, message: 'bad username' };
   const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, javascript: true, images: false } });
+  w.webContents.setAudioMuted(true);
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));   // no pop-ups from the Chess.com page
   const dbg = w.webContents.debugger;
   try {
     return await new Promise(resolve => {

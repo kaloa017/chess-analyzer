@@ -3,7 +3,7 @@
 | Component | Use | License |
 |---|---|---|
 | [Stockfish](https://github.com/official-stockfish/Stockfish) 19 via [stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.1 (Lite, single-threaded WASM) | chess engine, embedded in the built file (`src/assets/stockfish-19-lite.*`) | GPL-3.0 |
-| [Stockfish](https://github.com/official-stockfish/Stockfish) (official native release, x86-64-avx2) | desktop engine, added to the Windows exe by the release build (`resources/engine/stockfish.exe`, version in `engine/README.txt`); not stored in this repository | GPL-3.0 |
+| [Stockfish](https://github.com/official-stockfish/Stockfish) (official native Windows release) | desktop engine, added to the Windows exe by the release build (`resources/engine/stockfish.exe`, version in `engine/README.txt`); not stored in this repository | GPL-3.0 |
 | [Chart.js](https://www.chartjs.org/) 4.6.2 | charts (`src/assets/chart-4.6.2.umd.min.js`) | MIT (`src/assets/chartjs-LICENSE.md`) |
 | [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) | opening names (`src/data/openings-*.tsv`) | CC0 (`src/data/OPENINGS-LICENSE.txt`) |
 | [Playwright](https://playwright.dev/) (dev) | browser tests | Apache-2.0 |

@@ -162,3 +162,13 @@ test('Chess.com puzzle stats (GetPuzzlesStats, real shape): daily closing rating
   assert.equal(L.parseTacticsChart(d)[2].t, Date.parse('2026-12-10T08:00:00Z'));
   assert.deepEqual(J(L.parseTacticsChart({ puzzlesRating: { historicalStats: [{ timestamp: '2026-12-10T08:00:00Z', stat: 614 }] } }).map(p => p.y)), [614]);
 });
+
+test('PGN: games pasted back to back without a blank line are split; promotions without "=" or in lower case are read', () => {
+  const g = '[Event "a"]\n[White "x"]\n[Black "y"]\n[Result "1-0"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0\n';
+  assert.equal(L.splitPgn(g + g + g).length, 3);
+  assert.equal(L.splitPgn(g + '\n' + g).length, 2);
+  assert.equal(L.splitPgn('[Event "a"]\n\n[White "b"]\n\n1. e4 *').length, 1, 'a tag section split by a blank line stays one game');
+  for (const san of ['a8=Q+', 'a8Q', 'a8=q', 'a8q'])
+    assert.equal(L.parsePgn(`[SetUp "1"]\n[FEN "8/P7/8/8/8/8/8/k6K w - - 0 1"]\n\n1. ${san} Kb2 *`).plies.length, 2, san);
+  assert.equal(L.parsePgn('[SetUp "1"]\n[FEN "8/P7/8/8/8/8/8/k6K w - - 0 1"]\n\n1. a8=N Kb2 *').plies[0].san, 'a8=N');
+});

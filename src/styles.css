@@ -724,3 +724,10 @@ tr.clickrow:hover td{background:var(--hover)}
 #btnExe{text-decoration:none;margin-right:8px}
 html[data-w=phone] #btnExe{display:none}
 #btnExe[hidden]{display:none}
+/* phone: the profile games table keeps Date, Opponent, Result, Accuracy and Review (type/rating/moves hidden) */
+html[data-w=phone] #ccGames .glist th:nth-child(2),html[data-w=phone] #ccGames .glist td:nth-child(2),
+html[data-w=phone] #ccGames .glist th:nth-child(5),html[data-w=phone] #ccGames .glist td:nth-child(5),
+html[data-w=phone] #ccGames .glist th:nth-child(6),html[data-w=phone] #ccGames .glist td:nth-child(6){display:none}
+html[data-w=phone] #ccGames .glist{width:100%;table-layout:auto}
+html[data-w=phone] #ccGames .glist td,html[data-w=phone] #ccGames .glist th{padding-left:6px;padding-right:6px}
+html[data-w=phone] #ccGames .revbtn{min-width:0;padding:6px 10px}

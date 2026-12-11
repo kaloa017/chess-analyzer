@@ -215,6 +215,7 @@ function renderCoach() {
 /* Switch tabs. Retry, your own moves on the board and the threat view need the Explanation tab: they switch to it
    (auto) and the previous tab comes back when they end. */
 function showTab(t, auto = false) {
+  if (!['review', 'moves', 'explain', 'how'].includes(t)) return;
   if (auto) { if (S.tab !== t && S.tabBack == null) S.tabBack = S.tab; } else S.tabBack = null;
   S.tab = t; renderAll.howDone = false;
   if (S.game && S.game.plies.length) renderAll(false); else renderPanel();

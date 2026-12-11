@@ -56,6 +56,10 @@ test('quick start on the empty Review page: paste a PGN and analyse; username bo
     assert.equal(await p.locator('#qsUser').count(), 1, 'asks for the Chess.com username when none is set');
     await p.fill('#qsPgn', OPERA); await p.click('#qsGo');
     await p.waitForFunction(() => S.game && S.game.plies.length > 10);
+    // a move that cannot be read: the game is cut there, and the user is told
+    await p.evaluate(() => importText('1. e4 e5 2. Ke3 Nc6 *'));
+    await p.waitForFunction(() => S.game.plies.length === 2);
+    assert.match(await p.locator('#toast').innerText(), /Could not read move "Ke3"[\s\S]*Only the 2 moves before it/);
     await p.click('#nav [data-view="collection"]');
     assert.equal(await p.evaluate(() => C.tab), 'games');
     assert.deepEqual(p.errors, []);

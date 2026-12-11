@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.8.1
+**Bug fixes**
+- **Desktop engine missing from the 3.8.0 exe.** The build looked for an old Stockfish download name, so the native engine was left out and the app quietly used Stockfish 19 Lite. The release now uses Stockfish's current single Windows build, which also runs on older processors. Download the new exe once to get it.
+- **Chess.com games list on phones** no longer runs off the screen: type, rating and moves are hidden there, so Accuracy and the **Review** button fit.
+- **PGN import**:
+  - Games pasted back to back without an empty line between them were read as one game.
+  - Promotions written without "=" or in lower case (`a8Q`, `a8=q`), as some older programs write them, stopped the import at that move.
+- **A move that can't be read** cut the game short with only a small note in the status line. Now a clear message says which move failed and how many moves will be reviewed.
+- Quick start: a saved game where only Black moved now shows its accuracy.
+- Desktop app: the hidden window that reads the Chess.com puzzle graph is muted and can't open pop-ups.
+
 ## 3.8.0
 **Quicker to analyse games**
 - No more import pop-up at start-up. The Review page now opens on a **quick start**: your latest Chess.com games (one click to review), recently analysed games, and a box to paste a PGN. Pressing **Ctrl+V** anywhere on the Review page opens a copied PGN.
