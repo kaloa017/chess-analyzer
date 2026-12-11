@@ -120,3 +120,79 @@ test('phone: Review (empty and with a game), Puzzles and Play fit one screen, no
     assert.deepEqual(p.errors, []);
   } finally { await ctx.browser.close(); }
 });
+
+// a Chess.com player with a long name and no avatar; 12 games this month
+async function mockCc(ctx, user) {
+  const now = Math.floor(Date.now() / 1000), ym = new Date().toISOString().slice(0, 7).replace('-', '/');
+  const g = k => ({ url: `https://www.chess.com/game/live/${9000 + k}`, end_time: now - k * 86400, time_class: 'blitz', rules: 'chess', rated: true,
+    white: { username: k % 2 ? user : 'opp' + k, rating: 1500 + k, result: k % 2 ? 'win' : 'resigned' }, black: { username: k % 2 ? 'opp' + k : user, rating: 1480, result: k % 2 ? 'resigned' : 'win' },
+    pgn: `[White "${k % 2 ? user : 'opp' + k}"]\n[Black "${k % 2 ? 'opp' + k : user}"]\n[Result "1-0"]\n[Link "https://www.chess.com/game/live/${9000 + k}"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1` });
+  await ctx.route('https://api.chess.com/**', async route => {
+    const u = new URL(route.request().url()).pathname, json = (b, s = 200) => route.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(b) });
+    if (new RegExp(`/player/${user.toLowerCase()}$`).test(u)) return json({ username: user.toLowerCase(), joined: now - 4e7, last_online: now, followers: 3, country: 'https://api.chess.com/pub/country/NO' });
+    if (/\/stats$/.test(u)) { await new Promise(r => setTimeout(r, 600)); return json({ chess_blitz: { last: { rating: 1523, date: now }, best: { rating: 1610, date: now }, record: { win: 4, loss: 3, draw: 1 } } }); }
+    if (/archives$/.test(u)) return json({ archives: [`https://api.chess.com/pub/player/${user.toLowerCase()}/games/${ym}`] });
+    if (/games\/\d{4}\/\d{2}$/.test(u)) { await new Promise(r => setTimeout(r, 600)); return json({ games: Array.from({ length: 12 }, (_, k) => g(k + 1)) }); }
+    return json({}, 404);
+  });
+  await ctx.route('https://www.chess.com/**', r => r.fulfill({ status: 404, body: '' }));
+}
+
+test('phone Chess.com profile: name, flag and ratings up top, details behind a button that stays open, first game and Review in view', async () => {
+  const user = 'AVeryLongUsernameAbc_1234';
+  const ctx = await launch(); await setFast(ctx.context); await mockCc(ctx.context, user);
+  try {
+    const p = await openApp(ctx.context);
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.evaluate(() => showView('chesscom'));
+    await p.fill('#ccQ', user); await p.click('#ccGo');
+    await p.waitForSelector('#ccDetBtn');
+    // open details while the profile is still loading, then switch tabs: it stays open, nothing jumps
+    await p.click('#ccDetBtn');
+    await p.waitForSelector('#ccGames tbody tr');
+    assert.equal(await p.evaluate(() => document.getElementById('view-chesscom').classList.contains('ccdetopen')), true);
+    assert.ok(await p.locator('.rcards').isVisible(), 'full rating cards inside the details');
+    await p.click('[data-cct="fun"]'); await p.click('[data-cct="games"]');
+    assert.equal(await p.evaluate(() => document.getElementById('view-chesscom').classList.contains('ccdetopen')), true, 'still open after switching tabs');
+    await p.click('#ccDetBtn');
+    assert.equal(await p.locator('.rcards').isVisible(), false);
+    assert.match(await p.locator('.ccmini').innerText(), /Blitz\s+1523/);
+    assert.ok(await p.locator('#ccQ').isVisible(), 'the username search stays');
+    const nav = await box(p, '#nav'), rev = await box(p, '#ccGames .revbtn');
+    assert.ok(rev.bottom <= nav.top && rev.right <= 390, 'the first Review button is on screen');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollHeight), 844, 'the page itself does not scroll');
+    await p.setViewportSize({ width: 320, height: 640 }); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 320, 'no sideways scroll at 320 px');
+    // Review opens the game
+    await p.click('#ccGames .revbtn >> nth=0');
+    await p.waitForFunction(() => S.view === 'review' && S.game && S.game.plies.length === 14);
+    assert.deepEqual(p.errors.filter(e => !/status of 404/.test(e)), []);
+  } finally { await ctx.browser.close(); }
+});
+
+test('phone Settings: Jump to section shows one section; About & updates one tap away; desktop sidebar unchanged', async () => {
+  const ctx = await launch();
+  try {
+    const p = await openApp(ctx.context);
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.evaluate(() => showView('settings'));
+    await p.selectOption('#setJump', 'about');
+    const vis = await p.evaluate(() => [...document.querySelectorAll('.sgroup')].filter(s => s.offsetHeight).map(s => s.id));
+    assert.deepEqual(vis, ['sg_about']);
+    assert.equal(await p.evaluate(() => document.getElementById('setJump').selectedOptions[0].textContent), 'About & updates');
+    const h = await box(p, '#sg_about h3'), top = await box(p, '.topbar');
+    assert.ok(h.top >= top.bottom, 'the heading is not under the top bar');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollHeight), 844, 'the page does not scroll');
+    await p.fill('#setSearch', 'theme');
+    assert.ok((await p.evaluate(() => [...document.querySelectorAll('.sgroup')].filter(s => s.offsetHeight).length)) >= 1);
+    await p.fill('#setSearch', '');
+    await p.setViewportSize({ width: 1400, height: 900 }); await p.waitForTimeout(200);
+    assert.ok(await p.locator('#setNavList button').first().isVisible(), 'desktop keeps the sidebar');
+    assert.equal(await p.locator('#setJump').isVisible(), false);
+    assert.ok((await p.evaluate(() => [...document.querySelectorAll('.sgroup')].filter(s => s.offsetHeight).length)) > 5, 'all sections on desktop');
+    // Manage (Library) in Data & storage still opens the Library, not a section
+    await p.evaluate(() => document.querySelector('#setSections [data-go="collection"]').click());
+    assert.equal(await p.evaluate(() => S.view), 'collection');
+    assert.deepEqual(p.errors, []);
+  } finally { await ctx.browser.close(); }
+});

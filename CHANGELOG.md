@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.11.1
+**Phones: the rest of the pages without page scrolling**
+- **Chess.com**:
+  - The profile shows your name, flag and a one-line ratings strip, then the search, filters, tabs and games. Your first game and its **Review** button are on screen straight away.
+  - Followers, joined and last online, refresh, and the full rating cards are under **Profile details**, which stays open while you switch tabs.
+  - The games list scrolls inside the page.
+- **Settings**: a **Jump to section** list shows one section at a time, so *About & updates* or *Back up settings* is one tap away. Searching still shows matches from every section, and the desktop sidebar is unchanged.
+- **Library** and the **Accuracy lab** scroll inside the page, so the top bar and the tabs stay put.
+
 ## 3.11.0
 **Phones: one screen, no scrolling**
 - **Review** fits the screen: coach bubble, board, move strip and buttons, sized to your phone.

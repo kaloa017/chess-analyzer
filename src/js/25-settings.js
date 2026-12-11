@@ -80,7 +80,7 @@ const SET_EXTRA = [   // sections that are not plain settings; they are listed i
   { id: 'backup', title: 'Back up settings', desc: 'Move your settings to another computer or browser.', kw: 'backup export import restore reset settings file' },
   { id: 'about', title: 'About & updates', desc: 'Version and updating.', kw: 'version update about' },
 ];
-const SETQ = { q: '' };
+const SETQ = { q: '', sec: '' };   // sec: the section shown on phones (one at a time)
 const setItems = () => SETTINGS_SCHEMA.flatMap(g => g.items);
 
 function setControl(it) {
@@ -110,6 +110,7 @@ function renderSettings() {
     <aside class="setnav" aria-label="Settings sections">
       <input type="search" id="setSearch" placeholder="Search settings…" value="${esc(SETQ.q)}" aria-label="Search settings" autocomplete="off" spellcheck="false">
       <nav id="setNavList"></nav>
+      <label class="setjump">Jump to section <select id="setJump" aria-label="Jump to section"></select></label>
     </aside>
     <div class="setmain"><div id="setMsg" class="sm mute" hidden></div><div class="setcols" id="setSections"></div></div></div>`;
   $('setSearch').oninput = e => { SETQ.q = e.target.value.toLowerCase().trim(); renderSetSections(); };
@@ -136,6 +137,18 @@ function renderSetSections() {
   $('setNavList').innerHTML = nav.map(([id, t]) => `<button data-go="${id}">${esc(t)}</button>`).join('');
   const msg = $('setMsg'); msg.hidden = !q; msg.textContent = q ? (nav.length ? `Showing settings that match “${SETQ.q}”.` : `Nothing matches “${SETQ.q}”.`) : '';
   $('setNavList').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const el = $('sg_' + b.dataset.go); if (el) el.scrollIntoView({ behavior: SET.reduceMotion ? 'auto' : 'smooth', block: 'start' }); });
+  // phones: the same sections as a dropdown, showing one section at a time (all matches while searching)
+  if (!nav.some(([id]) => id === SETQ.sec)) SETQ.sec = nav.length ? nav[0][0] : '';
+  const jump = $('setJump');
+  jump.innerHTML = nav.map(([id, t]) => `<option value="${id}"${id === SETQ.sec ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  jump.disabled = !!q || !nav.length;
+  const showSec = () => {
+    host.classList.toggle('one', !q);
+    host.querySelectorAll('.sgroup').forEach(sec => sec.classList.toggle('cur', sec.id === 'sg_' + SETQ.sec));
+    const main = host.closest('.setmain'); if (main) main.scrollTop = 0;
+  };
+  jump.onchange = () => { SETQ.sec = jump.value; showSec(); };
+  showSec();
   fillSetExtras(); bindSetControls();
 }
 

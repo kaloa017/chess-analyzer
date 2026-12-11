@@ -810,3 +810,49 @@ html:not([data-w=phone]) .plbotset>summary{display:none}
 html[data-w=phone] #plCtl .row.tight{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 html[data-w=phone] #plCtl .row.tight::-webkit-scrollbar{display:none}
 html[data-w=phone] #plCtl .row.tight .btn{flex:none}
+
+/* Settings: a Jump to section dropdown on phones, one section at a time; the page itself does not scroll */
+.setjump{display:none}
+html[data-w=phone] .setnav nav{display:none}
+html[data-w=phone] .setjump{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute);font-weight:600}
+html[data-w=phone] .setjump select{width:100%;font-size:15px;padding:8px}
+html[data-w=phone] #setSections.one .sgroup:not(.cur){display:none}
+html[data-w=phone] body:has(#view-settings:not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
+html[data-w=phone] #view-settings:not([hidden]){display:flex;flex-direction:column;height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:hidden;box-sizing:border-box;padding-bottom:0}
+html[data-w=phone] #view-settings .pagehd{flex:none;margin-bottom:6px}
+html[data-w=phone] #view-settings .pagehd>span.sm{display:none}
+html[data-w=phone] #setBody{flex:1;min-height:0;display:flex;flex-direction:column}
+html[data-w=phone] #setBody .setlay{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+html[data-w=phone] #setBody .setnav{flex:none;gap:8px}
+html[data-w=phone] #setBody .setmain{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:12px}
+html[data-w=phone] #setBody .setnav{width:100%}
+
+/* Chess.com profile on phones: name, flag and a ratings strip; the rest under Profile details; tab content scrolls inside */
+.ccmini,.ccdetbtn{display:none}
+html[data-w=phone] .ccmini{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:2px}
+html[data-w=phone] .ccmini i{font-style:normal;font-weight:600;font-size:12px}
+html[data-w=phone] .ccdetbtn{display:inline-block;margin-top:2px;padding:2px 0}
+html[data-w=phone] #view-chesscom:not(.ccdetopen) :is(.pfacts,.rcards){display:none}
+html[data-w=phone] #view-chesscom .pcard{padding:8px 10px;gap:10px;align-items:flex-start}
+html[data-w=phone] #view-chesscom .pcard .avatar{width:40px;height:40px;flex:none}
+html[data-w=phone] #view-chesscom .pname{font-size:16px;overflow-wrap:anywhere}
+html[data-w=phone] #view-chesscom .ccctl{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px;margin:6px 0}
+html[data-w=phone] #view-chesscom .ccctl::-webkit-scrollbar{display:none}
+html[data-w=phone] #view-chesscom .ccctl>*{flex:none}
+html[data-w=phone] #view-chesscom .ccctl .chips{display:flex;flex-wrap:nowrap;gap:6px}
+html[data-w=phone] #view-chesscom #ccLoadMsg{display:none}
+html[data-w=phone] body:has(#view-chesscom:not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
+html[data-w=phone] #view-chesscom:not([hidden]){display:flex;flex-direction:column;height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:hidden;box-sizing:border-box;padding-bottom:0}
+html[data-w=phone] #view-chesscom .pagehd>h2{display:none}
+html[data-w=phone] #view-chesscom .pagehd{margin:0 0 8px}
+html[data-w=phone] #view-chesscom .pagehd .search{width:100%}
+html[data-w=phone] #view-chesscom>*{flex:none}
+html[data-w=phone] #view-chesscom #ccBody{flex:1;min-height:0;display:flex;flex-direction:column}
+html[data-w=phone] #view-chesscom #ccBody>*{flex:none}
+html[data-w=phone] #view-chesscom #ccStats{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:10px}
+html[data-w=phone] #view-chesscom #ccStats .cctabs{position:sticky;top:0;z-index:3;background:var(--bg);margin:0 0 8px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+html[data-w=phone] #view-chesscom #ccStats .cctabs::-webkit-scrollbar{display:none}
+html[data-w=phone] #view-chesscom #ccStats .cctabs button{flex:none}
+/* phones, Library and Accuracy lab: the page stays put under the top bar; the content scrolls inside it */
+html[data-w=phone] body:has(:is(#view-collection,#view-calibration):not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
+html[data-w=phone] :is(#view-collection,#view-calibration):not([hidden]){height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:auto;overscroll-behavior:contain;box-sizing:border-box}

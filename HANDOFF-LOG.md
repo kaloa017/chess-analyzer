@@ -2,6 +2,36 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-11 · Claude (claude.ai), from CLAUDE-UI-HANDOFF.md · 3.10.2 → 3.11.1
+
+Kasper added mid-task: **"Phone UI is unacceptable, there shouldn't be any vertical scrolling."** That rule now covers every phone page.
+
+**Changed (before → after, Chromium phone emulation)**
+1. **Empty Review on phones.** Before, the PGN box was at y=956, below the screen. After, the quick start replaces the empty board: PGN box at y=110, Analyse at y=185–221, at 390×844 and 320×568. Typed text survives resizes (the element is moved, not re-rendered), and it comes first in focus order.
+2. **Open file….** Before: two clicks, through the Import dialog. After: it opens the picker directly. Cancel changes nothing. One game opens directly. Two games and an invalid file open the dialog, with the chooser or a readable message. The same file works twice.
+3. **Chess.com profile on phones.** Before: tabs at y=577, Games at y=681, first Review below the screen. After: tabs at y=266 and the first Review at y=386–422. Name, flag and a ratings strip stay visible; the rest is under **Profile details** (state kept in `CCV.detOpen`), and the games scroll inside the page.
+4. **Settings on phones.** Before: an 11-chip strip and a 7,064 px page. After: a **Jump to section** dropdown showing one section at a time; the page doesn't scroll, search spans all sections, and the desktop sidebar is unchanged.
+5. **Play/Puzzles data actions.** Reset and delete are under a closed **Manage training data**. The Play reset isn't rendered while you edit a position (and isn't bound when missing). Confirmations are unchanged.
+6. **One screen on phones (Kasper's rule).**
+   - Review with a game: before 1,706 px; after 844, where the move list, report, lines, tools and graph moved into a ☰ sheet.
+   - Puzzles: 1,574 → 844, with "Options & record" in a sheet.
+   - Play: 1,354 → 844, with "Moves & statistics" in a sheet, the bot settings folded, and the buttons in one swipeable row.
+   - Library, Chess.com and Settings scroll inside the page.
+   - Checked at 390×844, 375×667 and 320×568.
+7. **Bug fixed:** when the window switched to phone width with a game open, the phone action bar stayed empty until the next move.
+
+**Verified**
+- 59 unit and 44 browser tests. The new `test/e2e/v311.test.mjs` covers the handoff's scenario table plus the one-screen checks.
+
+**Not verified**
+- A physical phone, iOS Safari (it relies on `:has()`, Safari 15.4+), and the packaged exe.
+- Light theme on the new sheets.
+- A keyboard-only walkthrough beyond the DOM-order check.
+
+**Open questions for Kasper**
+- Is internal scrolling acceptable for long lists (Settings sections, Library, games)? They can't fit one screen; only the page itself is locked.
+- On a 320×568 phone, Play-the-bot's board gets small (140 px).
+
 ## 2026-12-11 · PGN edge cases · 3.10.2
 
 - Reproduced legal moves being joined across comments and variations, wrong move numbers for a Black-to-move FEN at move 42, and an overnight timestamp built from one day's date and the next day's time.
