@@ -575,7 +575,7 @@ function renderExplainTab() {
 }
 function renderPanel() {
   document.querySelectorAll('#rtabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === S.tab); b.setAttribute('aria-selected', b.dataset.tab === S.tab); });
-  if (!S.game || !S.game.plies.length) { if (S.tab !== 'how') { { const q = $('panel').querySelector('.qs'); if (!q || q.dataset.u !== (SET.ccUser || '')) renderQuickStart($('panel')); } return; } }
+  if (!S.game || !S.game.plies.length) { if (S.tab !== 'how') { { const q = $('panel').querySelector('.qs'); if (!q || q.dataset.u !== (SET.ccUser || '')) renderQuickStart($('panel')); else qsRenderEngineOffer(); } return; } }
   ({ review: renderReview, moves: renderMoves, explain: renderExplainTab, how: renderHow })[S.tab]();
 }
 function renderTools() {

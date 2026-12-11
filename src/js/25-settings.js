@@ -93,8 +93,11 @@ function setControl(it) {
   if (it.type === 'board') return `<div class="srow"><span>${esc(it.label)}</span><span class="row tight">${Object.entries(BOARD_THEMES).map(([k, [light, dark, name]]) => `<button class="bsw${k === v ? ' on' : ''}" data-board="${k}" title="${esc(name)}" aria-label="${esc(name)} board"><i style="background:${light}"></i><i style="background:${dark}"></i></button>`).join('')}</span></div>`;
   if (it.type === 'engine') { const eff = ENGINE ? ENGINE.id : (v === 'stockfish' && !SET.engineChosen && engineAvailable('native') ? 'native' : v); return `<div class="srow col"><span>${esc(it.label)}</span>${Object.values(ENGINES).filter(e => e.id !== 'native' || hasNativeBridge()).map(e => {
     const ok = engineAvailable(e.id), st = e.id === 'stockfish' ? ENGINE_STATUS.stockfish : e.id === 'native' ? ENGINE_STATUS.native : true;
-    const state = !ok ? `<span class="chip bad">unavailable${typeof st === 'string' ? ': ' + esc(st) : ''}</span>` : ENGINE && ENGINE.id === e.id ? '<span class="chip okc">running</span>' : '';
-    return `<label class="eng${ok ? '' : ' dis'}"><input type="radio" name="engine" value="${e.id}" ${eff === e.id ? 'checked' : ''}${ok ? '' : ' disabled'}><span><b>${esc(e.name)}</b> ${state}<br><span class="sm mute">${esc(e.version)}</span><br><span class="sm">${esc(e.notes)}</span></span></label>`;
+    const missing = e.id === 'native' && NATIVE_INFO && !NATIVE_INFO.available;
+    const state = missing ? '<span class="chip">not downloaded</span>' : !ok ? `<span class="chip bad">${e.id === 'native' && !NATIVE_INFO ? 'checking…' : 'unavailable' + (typeof st === 'string' ? ': ' + esc(st) : '')}</span>` : ENGINE && ENGINE.id === e.id ? '<span class="chip okc">running</span>' : '';
+    const extra = e.id !== 'native' ? '' : missing ? (NATIVE_INFO.installable ? `<span class="engdl"><button type="button" class="btn sm" data-eng="install"${NATIVE_DL && NATIVE_DL.busy ? ' disabled' : ''}>Download (about 80 MB)</button> <span class="sm" id="engDl">${esc(nativeDlText(NATIVE_DL))}</span></span>` : '')
+      : NATIVE_INFO && NATIVE_INFO.available ? `<br><span class="sm mute">${esc(NATIVE_INFO.about || '')}</span>${NATIVE_INFO.removable ? ` <button type="button" class="link sm" data-eng="remove">Remove (frees about 100 MB)</button>` : ''}` : '';
+    return `<label class="eng${ok || missing ? '' : ' dis'}"><input type="radio" name="engine" value="${e.id}" ${eff === e.id ? 'checked' : ''}${ok ? '' : ' disabled'}><span><b>${esc(e.name)}</b> ${state}<br><span class="sm mute">${esc(e.version)}</span><br><span class="sm">${esc(e.notes)}</span>${extra}</span></label>`;
   }).join('')}${ENGINE && ENGINE.id === 'native' ? `<span class="sm mute">Running on ${ENGINE.threads} CPU threads. Reviews search ${NATIVE_EXTRA_DEPTH} plies deeper than the depth below.</span>` : ''}</div>`; }
   return '';
 }
@@ -168,6 +171,23 @@ function bindSetControls() {
   host.querySelectorAll('select[data-k]').forEach(el => el.onchange = () => commit(el.dataset.k, el.dataset.num ? +el.value : el.value));
   host.querySelectorAll('input[type=text][data-k]').forEach(el => el.onchange = () => commit(el.dataset.k, el.value.trim()));
   host.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { commit('board', b.dataset.board); host.querySelectorAll('[data-board]').forEach(x => x.classList.toggle('on', x === b)); });
+  const reSec = () => { if (S.view !== 'settings') return; const y = window.scrollY; renderSetSections(); window.scrollTo(0, y); };
+  if (hasNativeBridge() && !NATIVE_INFO) nativeInfo().then(reSec);
+  host.querySelectorAll('[data-eng]').forEach(b => b.onclick = async e => {
+    e.preventDefault(); e.stopPropagation();
+    if (b.dataset.eng === 'install') {
+      const r = await installNativeEngine(() => { const t = $('engDl'); if (t) t.textContent = nativeDlText(NATIVE_DL); else reSec(); });
+      if (r && r.ok) { if (!SET.engineChosen || SET.engine === 'native') resetEngine(); toast(`${r.name} is installed. New analyses will use it.`, 'ok', 6000); }
+      else if (r) toast('The engine could not be downloaded: ' + r.message, 'err', 8000);
+      reSec();
+    } else if (b.dataset.eng === 'remove') {
+      if (!confirm('Remove the desktop engine? You can download it again later.')) return;
+      if (ENGINE && ENGINE.id === 'native') resetEngine();
+      const r = await uninstallNativeEngine();
+      toast(r && r.ok ? 'The desktop engine was removed.' : 'Could not remove it: ' + (r && r.message), r && r.ok ? 'ok' : 'err');
+      reSec();
+    }
+  });
   host.querySelectorAll('input[name=engine]').forEach(el => el.onchange = () => {
     SET.engine = el.value; SET.engineChosen = true; saveSettings(SET);
     if (ENGINE && ENGINE.id !== el.value) resetEngine();

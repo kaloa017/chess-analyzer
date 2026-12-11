@@ -81,7 +81,7 @@ function gameRow(gid, source, pgn, game, res) {
 
 /* ---------- settings (localStorage) ---------- */
 const DEFAULT_SETTINGS = {
-  engine: 'stockfish', engineChosen: false, depth: 16, accuracyModel: 'caps2', budgetSec: 0, ratingAware: true, deep: true, selective: true, autoAnalyse: true, reuseReviews: true,
+  engine: 'stockfish', engineChosen: false, nativeOffer: true, depth: 16, accuracyModel: 'caps2', budgetSec: 0, ratingAware: true, deep: true, selective: true, autoAnalyse: true, reuseReviews: true,
   theme: 'dark', board: 'green', highlights: true, hlIntensity: 70, badges: true, arrowBest: true, arrowReply: true, arrowAlt: true, arrowThreat: true,
   evalBar: true, evalBarNumbers: true, coords: true, moveTimes: true, uiScale: 'auto', boardMax: 0, textSize: 'normal', density: 'comfortable', accent: 'brass', reduceMotion: false, startView: 'review',
   pzHints: true, pzAutoNext: false, pzReplyMs: 480, pzPrefetch: true,

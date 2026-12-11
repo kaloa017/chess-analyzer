@@ -6,7 +6,7 @@ const ENGINES = {
   native: {
     id: 'native', name: 'Stockfish (desktop)', reliable: true,
     version: 'Official Stockfish · full NNUE network · native, all CPU cores',
-    notes: 'Desktop app only. The same engine as the strongest analysis sites: much stronger per move and typically 10–20× faster than the browser engine, so reviews go deeper in the same time. Falls back to Stockfish 19 Lite if it cannot start.',
+    notes: 'Desktop app only, a one-time download of about 80 MB from the official Stockfish release. Much stronger per move and typically 10–20× faster than the browser engine, so reviews go deeper in the same time. Falls back to Stockfish 19 Lite if it cannot start.',
   },
   stockfish: {
     id: 'stockfish', name: 'Stockfish 19 Lite', reliable: true,
@@ -28,6 +28,32 @@ async function nativeInfo() {
   if (!NATIVE_INFO) { try { NATIVE_INFO = await window.desktop.engine.info(); } catch (e) { NATIVE_INFO = { available: false }; } }
   return NATIVE_INFO;
 }
+/* One-time download of the desktop engine (it is not inside the exe). NATIVE_DL: { busy, phase, got, total, err } */
+let NATIVE_DL = null, nativeDlBus = false;
+const nativeDlText = d => (!d ? '' : d.err ? 'Download failed: ' + d.err : `${d.phase || 'Starting'}…${d.total ? ` ${(d.got / 1048576).toFixed(0)} of ${(d.total / 1048576).toFixed(0)} MB (${Math.floor((d.got / d.total) * 100)}%)` : ''}`);
+async function installNativeEngine(onUpdate) {
+  if (!hasNativeBridge() || !window.desktop.engine.install) return { ok: false, message: 'only in the desktop app' };
+  if (NATIVE_DL && NATIVE_DL.busy) { NATIVE_DL.cb = onUpdate; return NATIVE_DL.p; }
+  if (!nativeDlBus) { nativeDlBus = true; window.desktop.engine.onInstallProgress(x => { if (NATIVE_DL && NATIVE_DL.busy) { Object.assign(NATIVE_DL, x); if (NATIVE_DL.cb) NATIVE_DL.cb(); } }); }
+  NATIVE_DL = { busy: true, phase: 'Starting', got: 0, total: 0, cb: onUpdate };
+  if (onUpdate) onUpdate();
+  NATIVE_DL.p = window.desktop.engine.install().then(async r => {
+    const cb = NATIVE_DL && NATIVE_DL.cb;
+    NATIVE_INFO = null; ENGINE_STATUS.native = null;
+    NATIVE_DL = r && r.ok ? null : { busy: false, err: (r && r.message) || 'unknown error' };
+    await nativeInfo();
+    if (cb) cb();
+    return r;
+  });
+  return NATIVE_DL.p;
+}
+async function uninstallNativeEngine() {
+  if (!hasNativeBridge() || !window.desktop.engine.uninstall) return { ok: false };
+  const r = await window.desktop.engine.uninstall();
+  NATIVE_INFO = null; ENGINE_STATUS.native = null; await nativeInfo();
+  return r;
+}
+
 /* "stockfish" is the setting everyone had before the desktop engine existed: on the desktop it means "the best engine
    available" until the user picks one explicitly (engineChosen). */
 async function resolveEngineId(id, settings) {

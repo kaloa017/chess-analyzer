@@ -15,5 +15,8 @@ contextBridge.exposeInMainWorld('desktop', {
     send: (id, cmd) => ipcRenderer.send('engine-send', id, cmd),
     stop: id => ipcRenderer.invoke('engine-stop', id),
     onEvent: fn => { ipcRenderer.on('engine-event', (_e, id, kind, payload) => fn(id, kind, payload)); },
+    install: () => ipcRenderer.invoke('engine-install'),
+    uninstall: () => ipcRenderer.invoke('engine-uninstall'),
+    onInstallProgress: fn => { ipcRenderer.on('engine-install-progress', (_e, p) => fn(p)); },
   },
 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.9.0
+**Half the download size**
+- The Windows app is back to about **74 MB** (3.8.1 was 144 MB). The native Stockfish engine is no longer packed into the exe.
+- Instead, the desktop app downloads the engine **once, when you choose to** (about 80 MB, from the official Stockfish release), and keeps it in the app's data folder. New versions of the exe no longer bring the engine along each time.
+- Get it from the offer on the empty Review page, or under **Settings → Engine → Download**. Both show the download progress, and the engine is checked before it is used. **Remove** frees the space again.
+- Until it is downloaded, the app uses Stockfish 19 Lite, exactly as before.
+- Chrome's own interface translations (54 languages the app never shows) were removed from the exe, so it unpacks a little faster at start-up.
+
 ## 3.8.1
 **Bug fixes**
 - **Desktop engine missing from the 3.8.0 exe.** The build looked for an old Stockfish download name, so the native engine was left out and the app quietly used Stockfish 19 Lite. The release now uses Stockfish's current single Windows build, which also runs on older processors. Download the new exe once to get it.

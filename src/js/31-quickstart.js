@@ -5,6 +5,7 @@ const QS = { cc: null, ccUser: null, ccErr: '', loading: false };
 
 function renderQuickStart(host) {
   host.innerHTML = `<div class="qs" data-u="${esc(SET.ccUser || '')}">
+    <div id="qsEng"></div>
     <div class="qs-sec"><div class="qs-h">Analyse a game</div>
       <textarea id="qsPgn" rows="3" placeholder="Paste a PGN here (or press Ctrl+V anywhere on this page)" aria-label="PGN"></textarea>
       <div class="row tight"><button class="btn sm" id="qsGo">Analyse</button><button class="btn ghost sm" id="qsMore" title="Open a .pgn file or several games">Open file…</button></div></div>
@@ -16,7 +17,22 @@ function renderQuickStart(host) {
   $('qsMore').onclick = () => openImport();
   if ($('qsAll')) $('qsAll').onclick = () => { showView('chesscom'); };
   $('qsLibAll').onclick = () => showView('collection');
-  qsRenderCc(); qsRenderLib();
+  qsRenderCc(); qsRenderLib(); qsRenderEngineOffer();
+}
+// desktop app without the native engine yet: offer the one-time download (until "Not now")
+async function qsRenderEngineOffer() {
+  if (!hasNativeBridge() || SET.nativeOffer === false || SET.engine === 'basic') return;
+  const i = await nativeInfo(), host = $('qsEng');
+  if (!host || i.available || !i.installable) { if (host) host.innerHTML = ''; return; }
+  host.innerHTML = `<div class="qs-offer"><div><b>Stronger engine for the desktop app</b><div class="sm mute">Official Stockfish on all your CPU cores: deeper, more reliable reviews. One-time download of about 80 MB.</div><div class="sm" id="qsEngDl">${esc(nativeDlText(NATIVE_DL))}</div></div>
+    <div class="row tight"><button class="btn sm" id="qsEngGo"${NATIVE_DL && NATIVE_DL.busy ? ' disabled' : ''}>Download</button><button class="btn ghost sm" id="qsEngNo">Not now</button></div></div>`;
+  $('qsEngNo').onclick = () => { SET.nativeOffer = false; saveSettings(SET); host.innerHTML = ''; };
+  $('qsEngGo').onclick = async () => {
+    $('qsEngGo').disabled = true;
+    const r = await installNativeEngine(() => { const t = $('qsEngDl'); if (t) t.textContent = nativeDlText(NATIVE_DL); });
+    if (r && r.ok) { if (!SET.engineChosen || SET.engine === 'native') resetEngine(); toast(`${r.name} is installed. New analyses will use it.`, 'ok', 6000); if ($('qsEng')) $('qsEng').innerHTML = ''; }
+    else { if ($('qsEngGo')) $('qsEngGo').disabled = false; }
+  };
 }
 // a PGN (one game opens directly, several go to the chooser in the import dialog)
 function quickOpenText(t) {

@@ -4,7 +4,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron')
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
-const { createHost } = require('./native-engine.cjs');
+const { createHost, installEngine } = require('./native-engine.cjs');
 
 const bundled = path.join(__dirname, '..', 'chess-analyzer.html');
 const updated = () => path.join(app.getPath('userData'), 'chess-analyzer.html');
@@ -137,14 +137,31 @@ ipcMain.handle('install-update', async (_e, url, version, o = {}) => {
 });
 
 // native Stockfish (resources/engine/stockfish.exe, added by the release build); see native-engine.cjs
+const engineDir = () => path.join(app.getPath('userData'), 'engine');
 const engines = createHost({
-  dirs: [path.join(process.resourcesPath || '', 'engine'), path.join(__dirname, '..', 'engine')],
+  installDir: engineDir(),
+  dirs: [engineDir(), path.join(process.resourcesPath || '', 'engine'), path.join(__dirname, '..', 'engine')],
   emit: (id, kind, payload) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('engine-event', id, kind, payload); },
 });
 ipcMain.handle('engine-info', () => engines.info());
 ipcMain.handle('engine-start', () => engines.start());
 ipcMain.on('engine-send', (_e, id, cmd) => { engines.send(id, cmd); });
 ipcMain.handle('engine-stop', (_e, id) => engines.stop(id));
+// one-time download of the official engine (Settings -> Engine); progress goes to the window that asked
+let installing = null;
+ipcMain.handle('engine-install', async e => {
+  if (installing) return installing;
+  const wc = e.sender;
+  installing = (async () => {
+    try {
+      fs.mkdirSync(engineDir(), { recursive: true });
+      const r = await installEngine({ dir: engineDir(), onProgress: p => { if (!wc.isDestroyed()) wc.send('engine-install-progress', p); } });
+      return { ok: true, ...r };
+    } catch (err) { return { ok: false, message: err.message || String(err) }; } finally { installing = null; }
+  })();
+  return installing;
+});
+ipcMain.handle('engine-uninstall', async () => { engines.stopAll(); await new Promise(r => setTimeout(r, 900)); try { fs.rmSync(engineDir(), { recursive: true, force: true }); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; } });
 app.on('before-quit', () => engines.stopAll());
 
 app.whenReady().then(() => { Menu.setApplicationMenu(null); cleanup(updated()); open(); app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) open(); }); });
