@@ -100,6 +100,26 @@ function ccFunStats(games, user) {
   out.colour = { white: sc(white), black: sc(black), whiteGames: white.length, blackGames: black.length };
   return out;
 }
+/* Games per opponent country. countryOf: Map lower-case username -> country code (null = Chess.com has none / account
+   gone); opponents not in the map yet are counted as pending. Countries are sorted by games, then by name of code. */
+function ccCountryStats(games, user, countryOf) {
+  const m = new Map(), opps = new Set(), pending = new Set();
+  let total = 0, known = 0, none = 0;
+  for (const g of games) {
+    if ((g.rules || 'chess') !== 'chess') continue;
+    const o = ccOutcome(g, user); if (!o) continue;
+    const k = o.opp.toLowerCase(); total++; opps.add(k);
+    if (!countryOf.has(k)) { pending.add(k); continue; }
+    const c = countryOf.get(k);
+    if (!c) { none++; continue; }
+    known++;
+    if (!m.has(c)) m.set(c, { code: c, games: 0, win: 0, draw: 0, loss: 0, opponents: new Set() });
+    const e = m.get(c); e.games++; e[o.res]++; e.opponents.add(k);
+  }
+  const rows = [...m.values()].map(e => ({ code: e.code, games: e.games, win: e.win, draw: e.draw, loss: e.loss, opponents: e.opponents.size, score: scoreOf(e) }))
+    .sort((a, b) => b.games - a.games || (a.code < b.code ? -1 : 1));
+  return { rows, total, known, none, opponents: opps.size, pending: [...pending] };
+}
 const fmtDuration = s => {
   if (s == null || !Number.isFinite(s)) return '–';
   s = Math.round(s);

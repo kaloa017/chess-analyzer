@@ -5,7 +5,7 @@ Owner: **Kasper** (GitHub `kaloa017`). He writes short messages, often in Norweg
 ## 1. Where the code is
 
 - **On Kasper's PC:** `C:\Users\Kasper L\chess-analyzer` (a git clone of the repo below; Windows 11, PowerShell, Brave).
-  - That copy was at **3.7.4** on 11 Dec 2026, but GitHub is at **3.9.1**. Before anything else, run:
+  - It was brought up to date on 11 Dec 2026 (3.10.0). Before anything else, still run:
     ```
     cd "C:\Users\Kasper L\chess-analyzer"
     git status        # if anything is modified, ask Kasper before touching it
@@ -17,7 +17,7 @@ Owner: **Kasper** (GitHub `kaloa017`). He writes short messages, often in Norweg
 - Clone elsewhere: `git clone https://github.com/kaloa017/chess-analyzer.git`
 - Web app (GitHub Pages): https://kaloa017.github.io/chess-analyzer/
 - Releases (exe + single HTML): https://github.com/kaloa017/chess-analyzer/releases
-- Data the desktop app keeps: `%APPDATA%\Chess Analyzer\` (Electron's userData; `%APPDATA%\chess-analyzer\` when started with `npm run desktop`): the updated page (`chess-analyzer.html`) and the downloaded engine (`engine\stockfish.exe`). Reviews, puzzles and settings live in the app's IndexedDB/localStorage, per device (the phone and the PC do not share them).
+- Data the desktop app keeps: `%APPDATA%\chess-analyzer\` (Electron's userData; the same folder for the exe and `npm run desktop`, checked on Kasper's PC 11 Dec 2026): the updated page (`chess-analyzer.html`) and the downloaded engine (`engine\stockfish.exe`). Reviews, puzzles and settings live in the app's IndexedDB/localStorage, per device (the phone and the PC do not share them).
 
 ## 2. Git rules: no other contributors (important)
 
@@ -82,7 +82,7 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 56 unit, 37 e2e). The full e2e run takes over 10 minutes; run the files one at a time if your tool has a time limit.
+All unit and e2e tests must pass before pushing (currently 57 unit, 37 e2e). The full e2e run takes over 10 minutes; run the files one at a time if your tool has a time limit.
 
 ## 5. Releasing (automatic)
 
@@ -108,6 +108,8 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 - Desktop engine: not bundled (it doubled the exe). `installEngine()` in `desktop/native-engine.cjs` downloads the official Stockfish Windows build (universal, then older per-CPU names) from the GitHub release into `<userData>/engine` when the user clicks Download (Settings → Engine, or the offer on the empty Review page). `createHost` spawns it; the page reaches it through `window.desktop.engine` (IPC). `createEngine` prefers it unless the user picked an engine (`SET.engineChosen`) and falls back to Lite. Reviews on it use `SET.depth + NATIVE_EXTRA_DEPTH` (4). Test without Electron via `CA_ENGINE`/`CA_ENGINE_ARGS` (see test/e2e/v38.test.mjs). The exe keeps only the en-US Chromium locale (maximum compression was measured: no gain). Electron itself is ~74 MB compressed; only a switch to Tauri would shrink the exe further.
 - Planning marks (right-click arrows/squares) live in `makeMarks()` in 20-ui-core.js and are attached to the review, puzzle and play boards.
 - Chess.com puzzle history in the desktop app: a hidden window loads `chess.com/member/<user>/stats/puzzles` and reads the `GetPuzzlesStats` response it receives (`cc-puzzle-stats` in main.cjs); parsed by `parseTacticsChart`.
+- `cc-puzzle-stats` gotchas (found in real Electron, 3.10.0): the webContents debugger never answers in a window that has loaded nothing, so load `about:blank` first; use the `Fetch` domain (pause the response) because `Network.getResponseBody` sometimes loses the body; Cloudflare's check can take ~15 s (timeout is 40 s); the request body's `timeWindow` is rewritten to `TIME_WINDOW_ALL_TIME`; the all-time history starts with a placeholder dated 1969-12-31 (dropped by the parser). To test without the UI: run `electron .` with `--remote-debugging-port` and `--user-data-dir=<temp>` and drive it with playwright-core `connectOverCDP`.
+- Opponent countries (Fun statistics): `ccCountryStats` (16-funstats.js) + `ccLoadCountries`/`renderCountries` (24-chesscom.js) look up each opponent's profile one at a time via `ccClient.country` (30-day cache).
 - The Chess.com public API has no puzzle-rating history. The app reads the unofficial `https://www.chess.com/callback/tactics/stats/{user}/chart?daysAgo=N`. The browser may block this (CORS); the Electron IPC `fetch-json` is the fallback and only allows `chess.com/callback/` URLs.
 - Respect licences: GPL-3.0 app; Stockfish GPL; flags from country-flag-icons (MIT); see THIRD_PARTY_NOTICES.md. Don't commit Chess.com's sounds or other copyrighted assets.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`.
@@ -126,11 +128,7 @@ Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* sm
 2. **Sync between phone and PC.** Data is per device today.
    - Simple, serverless options: an export/import file kept in OneDrive or Google Drive (Settings already has backup/restore to build on), or a QR/one-time-code transfer.
 3. **Faster batch analysis on the desktop.** Run several games in parallel (one native engine per game, `Threads` 1–2 each) instead of one game on all cores. Stockfish does not scale perfectly over threads, so batches should finish faster. Measure before claiming numbers.
-4. **Test the 3.9 engine download on Kasper's PC.**
-   - 3.9.0 failed there with `getaddrinfo ENOTFOUND api.github.com` (Node's DNS). 3.9.1 downloads through Electron's `net.fetch` (Chromium's network stack) and adds **Choose a file…**. This has not yet been confirmed on his PC.
-5. **Verify the Chess.com puzzle graph in the real exe.**
-   - The real data comes from Chess.com's own service `GetPuzzlesStats` (shape in the unit tests: `puzzlesStats.historicalPuzzleStats[].ratingClose`).
-   - The desktop app opens `chess.com/member/<user>/stats/puzzles` in a hidden window and reads that response. This was never run in real Electron (it could not be installed in the build sandbox).
+4. *(Done 11 Dec 2026.)* The engine download and the Chess.com puzzle graph were verified in real Electron on Kasper's PC (see HANDOFF-LOG.md). Still worth a look: Kasper running the **released 3.10.0 exe** himself.. **Lichess / more countries ideas**: the Fun statistics country table (3.10.0) could also show a world map; low priority.
 6. **Wrong "Brilliant" reported by Kasper.** Still waiting for him to send the PGN and the move.
    - *How:* reproduce with the real engine like `test/helpers/engine.mjs`, find which `brilliantKind` branch fired, tighten it, and add the position as a regression test. Bump `ANALYSIS_VERSION`.
 7. **Calibrate move labels, not just accuracy.** The 3.7.1 thresholds for decisive positions (≤60 cp Excellent, ≤150 Good, ≤350 Inaccuracy, else Mistake) are assumptions. So are the Great/Miss magnitudes.

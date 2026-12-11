@@ -251,7 +251,7 @@ async function mockChesscom(ctx) {
     if (/\/player\/testuser\/stats$/.test(u)) return json({ chess_blitz: { last: { rating: 1523, date: now }, best: { rating: 1610, date: now - 9e5 }, record: { win: 40, loss: 35, draw: 5 } }, chess_rapid: { last: { rating: 1650, date: now }, record: { win: 0, loss: 0, draw: 0 } }, tactics: { highest: { rating: 2100 } } });
     if (/\/player\/testuser\/games\/archives$/.test(u)) return json({ archives: [`https://api.chess.com/pub/player/testuser/games/${ym}`] });
     if (/\/player\/testuser\/games\/\d{4}\/\d{2}$/.test(u)) return json({ games: GAMES });
-    if (/\/player\/rivalone$/.test(u)) return json({ username: 'rivalOne', joined: now - 1e7, last_online: now, followers: 1 });
+    if (/\/player\/rivalone$/.test(u)) return json({ username: 'rivalOne', country: 'https://api.chess.com/pub/country/NO', joined: now - 1e7, last_online: now, followers: 1 });
     if (/\/player\/rivalone\/stats$/.test(u)) return json({ chess_blitz: { last: { rating: 1490, date: now }, record: { win: 3, loss: 2, draw: 0 } } });
     if (/\/player\/rivalone\/games\/archives$/.test(u)) return json({ archives: [] });
     return json({ code: 0, message: 'not found' }, 404);
@@ -312,6 +312,9 @@ test('Chess.com: profile, ratings, charts, opponents, invalid and unknown userna
     await p.waitForSelector('#ccFun .fun');
     assert.ok(await p.locator('#ccFun .fun').count() >= 6, 'fun statistics are shown');
     assert.equal(await p.locator('#funHours canvas').count(), 1);
+    // opponents by country: rivalOne is Norwegian (2 games), the others have no profile (404)
+    await p.waitForFunction(() => /1 country/.test(document.getElementById('ccCountries').textContent) && !document.querySelector('#ccCountries .spin'));
+    assert.match(await p.locator('#ccCountries tr').first().innerText(), /Norway[\s\S]*2 games/);
     const before = calls();
     await p.click('[data-cct="games"]');
     await p.click('[data-rev] >> nth=0');

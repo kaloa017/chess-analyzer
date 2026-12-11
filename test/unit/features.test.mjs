@@ -161,6 +161,9 @@ test('Chess.com puzzle stats (GetPuzzlesStats, real shape): daily closing rating
   assert.deepEqual(J(L.parseTacticsChart(d).map(p => p.y)), [400, 356, 614]);
   assert.equal(L.parseTacticsChart(d)[2].t, Date.parse('2026-12-10T08:00:00Z'));
   assert.deepEqual(J(L.parseTacticsChart({ puzzlesRating: { historicalStats: [{ timestamp: '2026-12-10T08:00:00Z', stat: 614 }] } }).map(p => p.y)), [614]);
+  // the all-time window starts with a placeholder dated 1969-12-31 (the starting rating): not a real point
+  const all = { puzzlesStats: { historicalPuzzleStats: [{ timestamp: '1969-12-31T00:00:00Z', ratingOpen: 695, ratingClose: 695 }, { timestamp: '2014-01-06T08:00:00Z', ratingOpen: 695, ratingClose: 2505 }] } };
+  assert.deepEqual(J(L.parseTacticsChart(all).map(p => p.y)), [2505]);
 });
 
 test('PGN: games pasted back to back without a blank line are split; promotions without "=" or in lower case are read', () => {

@@ -8,7 +8,7 @@
    no username search, so "search" means an exact username lookup plus matching opponents from games already loaded. */
 
 const CC_API = 'https://api.chess.com/pub/player/';
-const CC_TTL = { profile: 3600e3, stats: 1800e3, archives: 1800e3, month: 900e3 };
+const CC_TTL = { profile: 3600e3, stats: 1800e3, archives: 1800e3, month: 900e3, country: 30 * 864e5 };
 const CC_CLASSES = ['rapid', 'blitz', 'bullet', 'daily'];
 const CC_DRAWS = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 const CC_LOSSES = new Set(['checkmated', 'resigned', 'timeout', 'abandoned', 'lose', 'kingofthehill', 'threecheck', 'bughousepartnerlose']);
@@ -48,6 +48,8 @@ function makeCcClient(o = {}) {
   const base = u => { if (!ccUserOk(u)) throw new CcError('That is not a valid Chess.com username (3–25 letters, digits, _ or -).', 400); return CC_API + encodeURIComponent(u.toLowerCase()); };
   return {
     profile: async (u, opt) => validateProfile(await getJson(base(u), CC_TTL.profile, opt)),
+    // just the country code (or null) of a player; a country rarely changes, so a cached profile is fine for a month
+    country: async u => validateProfile(await getJson(base(u), CC_TTL.country)).country,
     stats: async (u, opt) => validateStats(await getJson(base(u) + '/stats', CC_TTL.stats, opt)),
     archives: async (u, opt) => {
       const d = await getJson(base(u) + '/games/archives', CC_TTL.archives, opt);
@@ -192,7 +194,8 @@ function parseTacticsChart(d) {
       const r = p.rating ?? p.y ?? p.value ?? p.elo ?? p.close ?? p.max ?? null;
       y = r == null ? null : +r;
     }
-    if (t != null && Number.isFinite(y) && y > 50 && y < 4000) out.push({ t, y });
+    // before 2005 = a placeholder (Chess.com dates the starting rating 1969-12-31)
+    if (t != null && t >= Date.UTC(2005, 0, 1) && Number.isFinite(y) && y > 50 && y < 4000) out.push({ t, y });
   }
   return out.sort((a, b) => a.t - b.t);
 }

@@ -2,6 +2,32 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-11 · GitHub Copilot CLI (Claude Opus 5.5), on Kasper's PC · 3.9.1 → 3.10.0
+
+**Changed**
+- Kasper: "Also add in fun stats the amount of times you have played against different countries".
+  - Fun statistics → **Opponents by country**: games, distinct players, W/D/L and score per country, with flags; top 12 then "Show all".
+  - Chess.com games have no country, so each opponent's profile is fetched once (serial, `ccClient.country`, 30-day IndexedDB cache). The table fills in live with a progress counter; errors show a Try again button. Logic: `ccCountryStats` (16-funstats.js); UI: `renderCountries`/`ccLoadCountries` (24-chesscom.js).
+- Chess.com puzzle graph in the exe (`cc-puzzle-stats`, desktop/main.cjs) was **broken in real Electron** (always timed out). Fixes: load `about:blank` before using the debugger (it never answers otherwise), read the body via the `Fetch` domain (`Network.getResponseBody` lost it sometimes), ignore the Cloudflare-reload rejection of `loadURL`, timeout 25 → 40 s, and ask for `TIME_WINDOW_ALL_TIME` instead of the page's 90 days (hikaru: 3 → 76 points). `parseTacticsChart` drops the 1969-12-31 placeholder point.
+
+**Verified (on Kasper's PC, Windows, Node 24)**
+- 57 unit + 37 e2e tests pass (new: country unit test; e2e checks the Norway row in the mocked Chess.com test).
+- Real Electron 33 (`electron .` with a temp `--user-data-dir`, driven via playwright-core `connectOverCDP`): puzzle history via preload/IPC for several users, repeated calls; native engine detected; **3.9.1 engine download via net.fetch works** (uninstall → download 24 s → bestmove from the engine).
+- Country table with live Chess.com data in Electron (hikaru: 50 countries; ~180 ms per opponent lookup, so ~1–2 min the first time for 400+ opponents).
+- Kasper already had 3.9.0 exe installed with the engine downloaded at 09:25 today, so the ENOTFOUND was not permanent.
+
+**Not verified**
+- The released 3.10.0 exe itself (built by CI) — only the source run in Electron.
+- Headless Brave and curl get 403 from api.chess.com on this PC (Cloudflare); the normal app/Electron works. Node's fetch works.
+
+**Learned**
+- `%APPDATA%\chess-analyzer\` is the data folder for both the exe and `npm run desktop` here (HANDOFF said `Chess Analyzer`).
+- In a throwaway Electron script, closing the last window quits the app, which makes the next window's loads fail with ERR_FAILED — keep a window alive or handle `window-all-closed`.
+
+**Open questions for Kasper**
+- Still the wrong "Brilliant" PGN.
+- Should the country lookup also run for very large selections (e.g. "All" with thousands of opponents), or be capped / started by a button?
+
 ## 2026-12-10 → 2026-12-11 · Claude (claude.ai) · 3.7.0 → 3.9.1
 
 **Changed**

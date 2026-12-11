@@ -47,3 +47,13 @@ test('hour and weekday buckets use the local clock of the viewer', () => {
   const d = new Date(1700000000 * 1000);
   assert.equal(f.hours[d.getHours()].win, 1); assert.equal(f.weekdays[d.getDay()].win, 1);
 });
+
+test('games per opponent country: counted per game, unknown opponents pending, players without a country apart', () => {
+  const g = [mk(1, 'win', { opp: 'Ola' }), mk(2, 'loss', { opp: 'ola' }), mk(3, 'draw', { opp: 'Kari' }), mk(4, 'win', { opp: 'Hans' }), mk(5, 'win', { opp: 'Gone' }), mk(6, 'win', { opp: 'New' })];
+  const s = L.ccCountryStats(g, 'Me', new Map([['ola', 'NO'], ['kari', 'NO'], ['hans', 'DE'], ['gone', null]]));
+  assert.deepEqual(JSON.parse(JSON.stringify(s.rows)), [
+    { code: 'NO', games: 3, win: 1, draw: 1, loss: 1, opponents: 2, score: 0.5 },
+    { code: 'DE', games: 1, win: 1, draw: 0, loss: 0, opponents: 1, score: 1 }]);
+  assert.equal(s.total, 6); assert.equal(s.known, 4); assert.equal(s.none, 1); assert.equal(s.opponents, 5);
+  assert.deepEqual([...s.pending], ['new']);
+});

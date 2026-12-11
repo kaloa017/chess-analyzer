@@ -83,26 +83,40 @@ ipcMain.handle('cc-puzzle-stats', async (_e, user) => {
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));   // no pop-ups from the Chess.com page
   const dbg = w.webContents.debugger;
   try {
+    // The debugger never answers in a window that has not loaded anything yet: load a blank page first.
+    await w.loadURL('about:blank');
     return await new Promise(resolve => {
       const done = r => { clearTimeout(timer); resolve(r); };
-      const timer = setTimeout(() => done({ ok: false, message: 'Chess.com did not send puzzle stats in time' }), 25000);
-      const want = new Set();
+      // Chess.com shows a Cloudflare check first (passes by itself in ~10 s), so allow for a slow connection.
+      const timer = setTimeout(() => done({ ok: false, message: 'Chess.com did not send puzzle stats in time' }), 40000);
       try { dbg.attach('1.3'); } catch (e) { return done({ ok: false, message: e.message }); }
+      // Pause the response and read it before letting it through (Network.getResponseBody sometimes finds it gone).
       dbg.on('message', async (_ev, method, params) => {
-        if (method === 'Network.responseReceived' && /StatsService\/GetPuzzlesStats/.test(params.response.url)) {
-          if (params.response.status !== 200) return done({ ok: false, message: 'HTTP ' + params.response.status });
-          want.add(params.requestId);
+        if (method !== 'Fetch.requestPaused') return;
+        const go = () => dbg.sendCommand('Fetch.continueRequest', { requestId: params.requestId }).catch(() => {});
+        if (params.responseStatusCode == null) {
+          // the page asks for the last 90 days: ask for all time instead (what its "All time" choice sends)
+          const body = params.request.postData;
+          if (params.request.method === 'POST' && body && /"timeWindow"/.test(body)) {
+            const all = body.replace(/"timeWindow":"[A-Z0-9_]+"/, '"timeWindow":"TIME_WINDOW_ALL_TIME"');
+            return dbg.sendCommand('Fetch.continueRequest', { requestId: params.requestId, postData: Buffer.from(all).toString('base64') }).catch(() => {});
+          }
+          return go();
         }
-        if (method === 'Network.loadingFinished' && want.has(params.requestId)) {
-          try {
-            const b = await dbg.sendCommand('Network.getResponseBody', { requestId: params.requestId });
-            const txt = b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body;
-            done({ ok: true, data: JSON.parse(txt) });
-          } catch (e) { done({ ok: false, message: 'unreadable response' }); }
-        }
+        if (params.responseStatusCode !== 200) { go(); return done({ ok: false, message: 'HTTP ' + params.responseStatusCode }); }
+        try {
+          const b = await dbg.sendCommand('Fetch.getResponseBody', { requestId: params.requestId });
+          const txt = b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body;
+          done({ ok: true, data: JSON.parse(txt) });
+        } catch (e) { done({ ok: false, message: 'unreadable response: ' + e.message }); }
+        go();
       });
-      dbg.sendCommand('Network.enable').then(() => w.loadURL(`https://www.chess.com/member/${encodeURIComponent(user)}/stats/puzzles`)).catch(e => done({ ok: false, message: e.message }));
+      dbg.sendCommand('Fetch.enable', { patterns: ['Request', 'Response'].map(requestStage => ({ urlPattern: '*StatsService/GetPuzzlesStats*', requestStage })) }).then(() => {
+        // The Cloudflare check reloads the page, which rejects this load (ERR_ABORTED): the timer covers real failures.
+        w.loadURL(`https://www.chess.com/member/${encodeURIComponent(user)}/stats/puzzles`).catch(() => {});
+      }).catch(e => done({ ok: false, message: e.message }));
     });
+  } catch (e) { return { ok: false, message: e.message };
   } finally { try { dbg.detach(); } catch (e) {} w.destroy(); }
 });
 ipcMain.handle('fetch-json', async (_e, url) => {

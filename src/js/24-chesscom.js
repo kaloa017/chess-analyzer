@@ -481,8 +481,49 @@ function renderFunStats(gs) {
   cards.push(card('White vs Black', `${pc(f.colour.white)} / ${pc(f.colour.black)}`, `score with White (${f.colour.whiteGames}) and Black (${f.colour.blackGames})`));
   const ops = f.openings.length ? `<div class="sect">Most played openings</div><table class="glist sm"><tbody>${f.openings.map(o => `<tr><td>${o.side === 'white' ? '⬜' : '⬛'} ${esc(o.name)}</td><td class="nowrap">${o.games} games</td><td class="nowrap"><span class="res-w">${o.win}</span>/<span class="res-d">${o.draw}</span>/<span class="res-l">${o.loss}</span></td><td>${pc(o.score)}</td></tr>`).join('')}</tbody></table>` : '';
   host.innerHTML = `<div class="funs">${cards.join('')}</div>
-    <div class="grid2" style="margin-top:12px"><div><div class="sect" style="margin-top:0">Games by hour of the day</div><div id="funHours" class="chartbox"></div></div><div><div class="sect" style="margin-top:0">Games by weekday</div><div id="funDays" class="chartbox"></div></div></div>${ops}`;
+    <div class="grid2" style="margin-top:12px"><div><div class="sect" style="margin-top:0">Games by hour of the day</div><div id="funHours" class="chartbox"></div></div><div><div class="sect" style="margin-top:0">Games by weekday</div><div id="funDays" class="chartbox"></div></div></div>${ops}
+    <div class="sect">Opponents by country</div><div id="ccCountries"></div>`;
+  renderCountries(gs); ccLoadCountries(gs);
   const stack = arr => [{ name: 'Wins', color: '#86b54f', values: arr.map(e => e.win) }, { name: 'Draws', color: '#9a988f', values: arr.map(e => e.draw) }, { name: 'Losses', color: '#d9594c', values: arr.map(e => e.loss) }];
   barChart($('funHours'), { labels: f.hours.map((_, i) => String(i).padStart(2, '0')), stacks: stack(f.hours), h: 170, tipTitle: i => `${hour(i)}–${String((i + 1) % 24).padStart(2, '0')}:00` });
   barChart($('funDays'), { labels: WEEKDAYS.map(x => x.slice(0, 3)), stacks: stack(f.weekdays), h: 170, tipTitle: i => WEEKDAYS[i] });
+}
+/* Opponents by country. Game records have no country, so each opponent's profile is looked up once (one request at a
+   time, cached for a month) and the table fills in while that runs. */
+const ccCountryOf = new Map();
+let ccCtyJob = null;
+function renderCountries(gs) {
+  const host = $('ccCountries'); if (!host) return;
+  const s = ccCountryStats(gs, CCV.user, ccCountryOf), job = ccCtyJob && ccCtyJob.user === CCV.user ? ccCtyJob : null;
+  const busy = job && job.running && s.pending.length, done = s.opponents - s.pending.length;
+  const pc = v => Math.round(v * 100) + '%', top = s.rows.length ? s.rows[0].games : 1;
+  const shown = CCV.ctyAll ? s.rows : s.rows.slice(0, 12);
+  const status = busy ? `<span class="spin"></span> Looking up opponents’ countries… ${done} / ${s.opponents}`
+    : job && job.err && s.pending.length ? `Could not look up ${s.pending.length} opponents (${esc(job.err)}). <button class="btn ghost xs" id="ccCtyRetry">Try again</button>` : '';
+  const head = s.rows.length ? `<b>${s.rows.length}</b> ${s.rows.length === 1 ? 'country' : 'countries'} · ${s.known} games${s.none ? ` · ${s.none} vs players without a country` : ''}` : (busy ? '' : 'No opponent countries known.');
+  host.innerHTML = `<div class="sm mute" style="margin-bottom:6px">${head}${head && status ? ' · ' : ''}${status}</div>${shown.length ? `<table class="glist sm ctys"><tbody>${shown.map(r => `<tr><td>${CC_REGIONS[r.code] && !CC_REGIONS[r.code][1] ? '' : flagHtml(r.code)}${esc(countryName(r.code))}</td><td class="cbar"><i style="width:${(100 * r.games) / top}%"></i></td><td class="nowrap">${r.games} ${r.games === 1 ? 'game' : 'games'}</td><td class="nowrap mute">${r.opponents} ${r.opponents === 1 ? 'player' : 'players'}</td><td class="nowrap"><span class="res-w">${r.win}</span>/<span class="res-d">${r.draw}</span>/<span class="res-l">${r.loss}</span></td><td>${pc(r.score)}</td></tr>`).join('')}</tbody></table>` : ''}${s.rows.length > 12 ? `<button class="btn ghost xs" id="ccCtyAll" style="margin-top:6px">${CCV.ctyAll ? 'Show fewer' : `Show all ${s.rows.length} countries`}</button>` : ''}`;
+  const all = $('ccCtyAll'); if (all) all.onclick = () => { CCV.ctyAll = !CCV.ctyAll; renderCountries(gs); };
+  const retry = $('ccCtyRetry'); if (retry) retry.onclick = () => { ccCtyJob = null; ccLoadCountries(gs); renderCountries(gs); };
+}
+async function ccLoadCountries(gs) {
+  const user = CCV.user;
+  if (ccCtyJob && ccCtyJob.user === user && (ccCtyJob.running || ccCtyJob.err)) { ccCtyJob.gs = gs; ccCtyJob.dirty = true; return; }
+  const job = ccCtyJob = { user, gs, running: true, dirty: false, err: '' };
+  let painted = 0;
+  const paint = force => { if (ccCtyJob === job && CCV.user === user && (force || Date.now() - painted > 600)) { painted = Date.now(); renderCountries(job.gs); } };
+  try {
+    for (;;) {
+      job.dirty = false;
+      const todo = ccCountryStats(job.gs, user, ccCountryOf).pending;
+      if (!todo.length) break;
+      for (const u of todo) {
+        if (ccCtyJob !== job || CCV.user !== user) return;
+        if (job.dirty) break;
+        if (ccCountryOf.has(u)) continue;
+        try { ccCountryOf.set(u, await ccClient.country(u)); }
+        catch (e) { if ([400, 404, 410].includes(e.status)) ccCountryOf.set(u, null); else { job.err = e.message; return; } }
+        paint();
+      }
+    }
+  } finally { job.running = false; paint(true); }
 }

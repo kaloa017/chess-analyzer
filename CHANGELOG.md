@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.10.0
+**Opponents by country**
+- **Fun statistics** now has an **Opponents by country** table: how many games you have played against each country, with flags, the number of different players, your wins/draws/losses and your score.
+- Chess.com's game list doesn't include countries, so the app looks up each opponent once. The first time this takes a little while for many opponents (the table fills in as it goes); after that it is remembered for a month.
+
+**Chess.com puzzle graph in the Windows app**
+- The puzzle-rating line never appeared in the Windows app: the hidden Chess.com page it reads from was never opened. Fixed and tested in the real app.
+- It now shows your **whole puzzle history**, not just the last 90 days.
+- The Windows app has to be downloaded again for this (the fix is in the program, not the page).
+
 ## 3.9.1
 **Desktop engine download fixed**
 - The download could fail with `getaddrinfo ENOTFOUND api.github.com`. The app's background process looked GitHub up through Windows' DNS directly, ignoring the proxy, VPN and secure-DNS settings Chrome uses. It now downloads through the same network path as the rest of the app, with one automatic retry.
