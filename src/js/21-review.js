@@ -364,7 +364,7 @@ function renderReview() {
     ${rsec('quality', 'Move quality', `<table class="cnt"><tr><td class="n mute">${sideName('w')}</td><td></td><td class="n mute">${sideName('b')}</td></tr>${rows}</table>`)}
     ${r.opening ? `<p class="note">Opening: <b style="color:var(--text)">${esc(r.opening.eco)} ${esc(r.opening.name)}</b></p>` : ''}${end}
     <p class="note">${esc(r.engine)} · depth ${r.depth}${r.quickDepth && r.quickDepth < r.depth ? ` (quick pass at ${r.quickDepth})` : ''}${r.verified ? `; ${r.verified} critical positions re-checked at depth ${r.deepDepth}` : ''}${r.ratingAware ? '; rating-aware labels' : ''}${r.budgetHit ? '; time budget reached, some positions kept the quick evaluation' : ''}${r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : ''}${S.fromSaved ? ' · loaded from saved reviews' : ''} · accuracy model: ${esc((ACCURACY_MODELS[r.accModel] || ACCURACY_MODELS.caps2).name)}.</p></div>`;
-  $('panel').querySelectorAll('.kmom').forEach(e => e.onclick = () => goto(+e.dataset.i));
+  $('panel').querySelectorAll('.kmom').forEach(e => e.onclick = () => { goto(+e.dataset.i); phoneSheet(false); });
   $('panel').querySelectorAll('details.rsec').forEach(d => d.ontoggle = () => { if (d.open === setHas('reportClosed', d.dataset.sec)) setToggle('reportClosed', d.dataset.sec); });
 }
 // a collapsible section of the report; which ones are closed is remembered
@@ -436,14 +436,15 @@ function renderPhoneReview() {
   const atEnd = !inVar() && S.idx >= n;
   a.innerHTML = S.retry ? `<button class="pbtn" data-a="stop">Stop retry</button><button class="pbtn" data-a="hint">Hint</button><button class="pbtn green" data-a="skip">Skip ›</button>`
     : inVar() ? `<button class="pbtn" data-a="back">‹</button><button class="pbtn green wide" data-a="game">Back to game</button>`
-    : `<button class="pbtn icon" data-a="first" aria-label="First move">⏮</button><button class="pbtn icon" data-a="prev" aria-label="Previous move">‹</button>
+    : `<button class="pbtn icon" data-a="sheet" aria-label="Analysis: moves, report, engine lines and tools" title="Moves, report, tools">☰</button><button class="pbtn icon" data-a="prev" aria-label="Previous move">‹</button>
       ${bad && mv.bestUci ? `<button class="pbtn" data-a="best">Best</button>${S.res.partial ? '' : '<button class="pbtn" data-a="retry">Retry</button>'}` : ''}
       ${atEnd ? '<button class="pbtn green wide" data-a="report">Report</button>' : `<button class="pbtn green wide" data-a="next">${S.idx ? 'Next' : 'Start review'} ›</button>`}`;
   a.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
     const k = b.dataset.a;
     if (k === 'first') goto(0); else if (k === 'prev' || k === 'back') step(-1); else if (k === 'next') step(1);
+    else if (k === 'sheet') phoneSheet(true);
     else if (k === 'best') playBestAt(S.idx); else if (k === 'retry') startRetry(S.idx - 1);
-    else if (k === 'report') showTab('review'); else if (k === 'game') backToGame();
+    else if (k === 'report') { showTab('review'); phoneSheet(true); } else if (k === 'game') backToGame();
     else if (k === 'stop') stopRetry(); else if (k === 'hint') { const h2 = $('coach') && $('coach').querySelector('[data-rhint], #rHint'); if (h2) h2.click(); else showTab('explain'); }
     else if (k === 'skip') { const s2 = $('coach') && $('coach').querySelector('#rSkip, [data-rskip]'); if (s2) s2.click(); else stopRetry(); }
   });
@@ -516,6 +517,7 @@ function renderMoves() {
       const i = +r.dataset.i;
       if (SET.inlineDetails) S.openRow = S.idx === i && S.openRow != null ? null : i;   // a second click on the open move closes it
       if (S.idx !== i || inVar()) goto(i); else placeDetail(box);
+      if (isPhone() && !SET.inlineDetails) phoneSheet(false);   // phones: show the move on the board
     };
     box.ondblclick = e => { const r = e.target.closest('.mr'); if (r) showTab('explain'); };   // double-click: read the explanation
   } else {
@@ -555,7 +557,7 @@ function renderMovesGrid() {
     h += cell(i) + cell(i + 1); i += 2;
   }
   $('panel').innerHTML = h + '</div>';
-  $('panel').querySelectorAll('.mv[data-i]').forEach(e => e.onclick = () => goto(+e.dataset.i));
+  $('panel').querySelectorAll('.mv[data-i]').forEach(e => e.onclick = () => { goto(+e.dataset.i); phoneSheet(false); });
   const cur = $('panel').querySelector('.cur'); if (cur) scrollWithin(cur);
 }
 function renderHow() {
@@ -574,8 +576,12 @@ function renderExplainTab() {
   renderCoach();
 }
 function renderPanel() {
+  const noGame = !S.game || !S.game.plies.length;
+  $('view-review').classList.toggle('nogame', noGame);
+  if (noGame) phoneSheet(false);
   document.querySelectorAll('#rtabs button').forEach(b => { b.classList.toggle('on', b.dataset.tab === S.tab); b.setAttribute('aria-selected', b.dataset.tab === S.tab); });
-  if (!S.game || !S.game.plies.length) { if (S.tab !== 'how') { { const q = $('panel').querySelector('.qs'); if (!q || q.dataset.u !== (SET.ccUser || '')) renderQuickStart($('panel')); else qsRenderEngineOffer(); } return; } }
+  if (!S.game || !S.game.plies.length) { if (S.tab !== 'how') { { const q = document.querySelector('.qs'); if (!q || q.dataset.u !== (SET.ccUser || '')) renderQuickStart($('panel')); else { qsRenderEngineOffer(); placeQuickStart(); } } return; } }
+  else if ($('qsTop') && $('qsTop').firstChild) placeQuickStart();   // a game is open: the quick start above the board goes
   ({ review: renderReview, moves: renderMoves, explain: renderExplainTab, how: renderHow })[S.tab]();
 }
 function renderTools() {

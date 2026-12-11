@@ -3,7 +3,20 @@
    PGN. Pasting a PGN anywhere on the Review page (Ctrl+V) also opens it. */
 const QS = { cc: null, ccUser: null, ccErr: '', loading: null };
 
+/* Where the quick start lives: in the analysis panel, except on phones before a game is open, where it moves above
+   the empty board (#qsTop, first in the board column, so it is also first for keyboard focus). The element is moved,
+   not re-rendered, so text typed into the PGN box survives a resize. */
+function placeQuickStart() {
+  const top = $('qsTop'), panel = $('panel'); if (!top || !panel) return;
+  const q = document.querySelector('.qs'), noGame = !S.game || !S.game.plies.length;
+  if (!q || !noGame) { top.textContent = ''; top.hidden = true; return; }
+  const phone = document.documentElement.dataset.w === 'phone';
+  if (phone && q.parentElement !== top) { top.appendChild(q); panel.innerHTML = '<div class="empty sm">Open a game above the board.</div>'; }
+  else if (!phone && q.parentElement !== panel && S.tab !== 'how') { panel.textContent = ''; panel.appendChild(q); }
+  top.hidden = !(phone && q.parentElement === top);
+}
 function renderQuickStart(host) {
+  document.querySelectorAll('.qs').forEach(q => q.remove());
   host.innerHTML = `<div class="qs" data-u="${esc(SET.ccUser || '')}">
     <div id="qsEng"></div>
     <div class="qs-sec"><div class="qs-h">Analyse a game</div>
@@ -14,7 +27,8 @@ function renderQuickStart(host) {
   </div>`;
   $('qsGo').onclick = () => { const t = $('qsPgn').value.trim(); if (!t) { $('qsPgn').focus(); return; } quickOpenText(t); };
   $('qsPgn').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('qsGo').click(); };
-  $('qsMore').onclick = () => openImport();
+  // straight to the file picker (the input lives in the import dialog; it opens only for a chooser or an error)
+  $('qsMore').onclick = () => { $('pgnMsg').textContent = ''; $('pgnChoose').innerHTML = ''; $('pgnFile').click(); };
   if ($('qsAll')) $('qsAll').onclick = () => {
     const user = SET.ccUser.toLowerCase();
     CCV.tab = 'games'; CCV.opp = '';
@@ -23,6 +37,7 @@ function renderQuickStart(host) {
   };
   $('qsLibAll').onclick = () => showView('collection');
   qsRenderCc(); qsRenderLib(); qsRenderEngineOffer();
+  placeQuickStart();
 }
 // desktop app without the native engine yet: offer the one-time download (until "Not now")
 async function qsRenderEngineOffer() {
@@ -79,7 +94,8 @@ async function qsRenderCc(force) {
   }
   if (QS.ccErr) { $('qsCc').innerHTML = `<div class="sm mute">${esc(QS.ccErr)} <button class="link sm" id="qsRetry">Try again</button></div>`; $('qsRetry').onclick = () => qsRenderCc(true); return; }
   if (!QS.cc.length) { $('qsCc').innerHTML = '<div class="sm mute">No recent games.</div>'; return; }
-  $('qsCc').innerHTML = `<div class="qs-list">${QS.cc.map((g, k) => {
+  const ccRows = isPhone() ? QS.cc.slice(0, 5) : QS.cc;
+  $('qsCc').innerHTML = `<div class="qs-list">${ccRows.map((g, k) => {
     const o = ccOutcome(g, user) || { res: 'draw', opp: '?', side: 'white' };
     return `<button class="qs-row" data-k="${k}" title="Review this game"><i class="qs-dot ${o.res}"></i><span class="qs-main"><b>${esc(o.opp)}</b> <span class="mute">${o.oppRating ?? ''}</span></span>
       <span class="qs-meta">${esc(g.time_class)} · ${esc(agoText(g.end_time * 1000))}</span><span class="qs-go">Review ›</span></button>`;
@@ -92,7 +108,7 @@ async function qsRenderLib() {
   let rows = [];
   try { if (await Store.available()) rows = await Store.allGames(); } catch (e) { rows = []; }
   if (!$('qsLib')) return;
-  rows = rows.filter(r => r.pgn).sort((a, b) => (b.analysed || b.added || 0) - (a.analysed || a.added || 0)).slice(0, 6);
+  rows = rows.filter(r => r.pgn).sort((a, b) => (b.analysed || b.added || 0) - (a.analysed || a.added || 0)).slice(0, isPhone() ? 3 : 6);
   if (!rows.length) { $('qsLib').innerHTML = '<div class="sm mute">Games you analyse are kept here.</div>'; return; }
   const f = v => (v != null && isFinite(v) ? v.toFixed(0) : '–');
   const acc = r => (r.acc && (r.acc.w != null || r.acc.b != null) ? `${f(r.acc.w)} · ${f(r.acc.b)}` : '');

@@ -41,23 +41,106 @@ function fitLayout() {
   if (z !== UI.z) { UI.z = z; root.style.zoom = z === 1 ? '' : String(z); }
   const W = root.clientWidth || innerWidth / z, H = innerHeight / z;
   const mode = W <= 640 ? 'phone' : W <= 1100 ? 'narrow' : 'wide';
+  const modeChanged = root.dataset.w !== mode;
   root.dataset.w = mode; root.dataset.pz = W <= 860 ? 'stack' : '';
+  if (modeChanged) {
+    placePhoneParts(mode === 'phone'); if (typeof placeQuickStart === 'function') placeQuickStart(); for (const k in VSHEETS) placeViewSheet(k);
+    // the phone coach bubble, move strip and action bar are only drawn in phone mode: draw them now
+    if (typeof renderPhoneReview === 'function') try { renderPhoneReview(); renderStrip(); } catch (e) { /* drawn on the next render */ }
+  }
   const set = (k, v) => root.style.setProperty(k, v + 'px');
   set('--vw', W); set('--vh', H);
   const top = document.querySelector('.topbar'), topH = top ? top.offsetHeight : 46, ev = SET.evalBar ? 26 : 0;
   const cap = +SET.boardMax > 0 ? +SET.boardMax : 1400, clamp = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
   // the board column's own chrome (player rows, graph, toolbar) is measured once it is on screen
   const left = $('left'), frame = $('boardFrame');
-  if (left && frame && !$('view-review').hidden && frame.offsetHeight) UI.chrome = left.offsetHeight - frame.offsetHeight;
+  if (left && frame && !$('view-review').hidden && frame.offsetHeight) {
+    if (mode === 'phone') {   // the column is fixed to the screen there: add up what is in it instead
+      let sum = 0, n = 0;
+      for (const k of left.children) { if (k.id === 'qsTop' || getComputedStyle(k).display === 'none') continue; const cs = getComputedStyle(k); sum += k.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom); n++; }
+      UI.chrome = sum - frame.offsetHeight + (parseFloat(getComputedStyle(left).rowGap) || 0) * Math.max(0, n - 1);
+    } else UI.chrome = left.offsetHeight - frame.offsetHeight - ($('qsTop') ? $('qsTop').offsetHeight : 0);
+  }
   const chrome = UI.chrome || 216, freeH = H - topH - 40 - chrome, crd = 16;   // crd: the coordinate strips outside the board
   const sideW = clamp(W * 0.28, 360, 520);
   let sq;
   if (mode === 'wide') sq = Math.min(W - 36 - 22 - sideW - ev - crd, freeH, cap);
   else if (mode === 'narrow') sq = Math.min(W - 36 - ev - crd, Math.max(340, freeH), cap);
-  else sq = W - 20 - ev - crd;
-  set('--sq', clamp(sq, 240, 4000)); set('--sidew', sideW);
-  set('--pzw', clamp(W <= 860 ? Math.min(W - 40, Math.max(300, H - topH - 150)) : Math.min(W - 40 - 20 - 320, H - topH - 150, cap), 260, 4000));
+  else {
+    // phone: the whole review fits one screen (top bar, coach, players, board, move strip, buttons, bottom tabs)
+    const navH = ($('nav') && $('nav').offsetHeight) || 56;
+    const pchrome = UI.chrome && UI.chrome < 400 ? UI.chrome : 250;
+    sq = Math.min(W - 20 - ev - crd, H - topH - navH - pchrome - 20);   // 20: page padding and a little air
+  }
+  set('--sq', clamp(sq, mode === 'phone' ? 180 : 240, 4000)); set('--sidew', sideW);
+  let pzw = W <= 860 ? Math.min(W - 40, Math.max(300, H - topH - 150)) : Math.min(W - 40 - 20 - 320, H - topH - 150, cap);
+  if (mode === 'phone') {
+    // Puzzles / Play on phones: the board shrinks so it, its labels and the main card fit one screen
+    pzw = W - 20;
+    for (const v of ['puzzles', 'play']) {
+      const view = $('view-' + v), lay = view && !view.hidden && view.querySelector('.puzlay'), cv = lay && lay.querySelector('canvas');
+      if (!cv || !cv.offsetWidth) continue;
+      const navH = ($('nav') && $('nav').offsetHeight) || 56, rest = lay.offsetHeight - cv.offsetHeight;
+      pzw = Math.min(W - 20, H - topH - navH - rest - 16 + 16);   // -16 page padding, +16 the rank strip beside the canvas
+    }
+  }
+  set('--pzw', clamp(pzw, mode === 'phone' ? 140 : 260, 4000));
 }
+/* Phones: the review is one screen. The tools row (Threats, Retry, Share, PDF, PGN, Re-analyse) and the eval graph move
+   into the slide-up analysis sheet (#right); on wider screens they go back to their place under the board. */
+const PHONE_HOME = {};
+function placePhoneParts(phone) {
+  const tools = document.querySelector('#left .toolbar .tools') || document.querySelector('#sheetX .tools'), graph = $('evalgraph'), x = $('sheetX');
+  if (!tools || !graph || !x) return;
+  if (!PHONE_HOME.tools) { PHONE_HOME.tools = tools.parentElement; PHONE_HOME.graph = graph.parentElement; PHONE_HOME.graphNext = graph.nextElementSibling; }
+  if (phone) { if (graph.parentElement !== x) x.appendChild(graph); if (tools.parentElement !== x) x.appendChild(tools); }
+  else {
+    if (tools.parentElement !== PHONE_HOME.tools) PHONE_HOME.tools.appendChild(tools);
+    if (graph.parentElement !== PHONE_HOME.graph) PHONE_HOME.graph.insertBefore(graph, PHONE_HOME.graphNext);
+    phoneSheet(false);
+  }
+  if (typeof drawGraph === 'function' && typeof S !== 'undefined' && S.game) try { drawGraph(); } catch (e) { /* drawn on next render */ }
+}
+// the analysis sheet on phones: tabs, move list, report, engine lines, tools, graph
+function phoneSheet(open) {
+  const root = document.documentElement;
+  if (open && root.dataset.w !== 'phone') return;
+  root.classList.toggle('sheet', !!open);
+  if ($('sheetBg')) $('sheetBg').hidden = !open;
+  if (open && typeof drawGraph === 'function' && S.game) try { drawGraph(); } catch (e) { /* ignore */ }
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.documentElement.classList.contains('sheet') && !document.querySelector('dialog[open]')) { phoneSheet(false); e.stopPropagation(); } }, true);
+
+/* Phones, Puzzles and Play: one screen with the board and the main card; the other panels move into a slide-up sheet
+   (opened with a button under the card). VSHEETS[view] = { sheet, bg, btn, parts: [{ el, home, next }] } */
+const VSHEETS = {};
+function setupViewSheet(view, title, btnLabel, panels, anchor) {
+  const root = $('view-' + view); if (!root || VSHEETS[view]) return;
+  const sh = document.createElement('div'); sh.className = 'vsheet'; sh.id = view + 'Sheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-label', title);
+  sh.innerHTML = `<div class="sheethd"><span class="grab" aria-hidden="true"></span><b>${esc(title)}</b><span class="sp"></span><button class="btn ghost sm" data-close>Close</button></div><div class="vsheetx"></div>`;
+  const bg = document.createElement('div'); bg.className = 'sheetbg vbg'; bg.hidden = true;
+  const btn = document.createElement('button'); btn.className = 'btn ghost vsheetbtn'; btn.type = 'button'; btn.textContent = btnLabel;
+  anchor.after(btn); root.append(bg, sh);
+  const V = VSHEETS[view] = { sheet: sh, bg, btn, parts: panels.filter(Boolean).map(el => ({ el, home: el.parentElement, next: el.nextElementSibling })) };
+  btn.onclick = () => viewSheet(view, true); bg.onclick = () => viewSheet(view, false); sh.querySelector('[data-close]').onclick = () => viewSheet(view, false);
+  placeViewSheet(view);
+  return V;
+}
+function placeViewSheet(view) {
+  const V = VSHEETS[view]; if (!V) return;
+  const phone = document.documentElement.dataset.w === 'phone', x = V.sheet.querySelector('.vsheetx');
+  for (const p of V.parts) {
+    if (phone) { if (p.el.parentElement !== x) x.appendChild(p.el); }
+    else if (p.el.parentElement !== p.home) p.home.insertBefore(p.el, p.next && p.next.parentElement === p.home ? p.next : null);
+  }
+  if (!phone) viewSheet(view, false);
+}
+function viewSheet(view, open) {
+  const V = VSHEETS[view]; if (!V) return;
+  V.sheet.classList.toggle('open', !!open); V.bg.hidden = !open;
+}
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return; for (const k in VSHEETS) if (VSHEETS[k].sheet.classList.contains('open')) { viewSheet(k, false); e.stopPropagation(); } }, true);
+
 // coordinate strips for the canvas boards (Puzzles, Play)
 function cvCoords(id, flip) {
   const rk = $(id + 'Rk'), fl = $(id + 'Fl'); if (!rk || !fl) return;

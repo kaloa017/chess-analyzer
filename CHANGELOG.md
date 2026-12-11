@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.11.0
+**Phones: one screen, no scrolling**
+- **Review** fits the screen: coach bubble, board, move strip and buttons, sized to your phone.
+  - The move list, report, engine lines, tools (Threats, Retry mistakes, Share, PDF, PGN, Re-analyse) and the evaluation graph are now in a sheet that slides up with **☰**.
+  - Tapping a move in the sheet shows it on the board.
+- **Before a game is open**, the Review page shows *Analyse a game* (paste box, Analyse, Open file…), your latest Chess.com games and recent reviews, instead of an empty board.
+- **Puzzles** shows the board and the puzzle (Hint, Show solution, Skip) on one screen. Where from, difficulty and your record are under **Options & record**.
+- **Play** shows the board and the controls on one screen. The bot's settings fold into one line, the buttons sit in one swipeable row, and Moves and Statistics are under **Moves & statistics**.
+
+**Quicker**
+- **Open file…** on the Review page opens the file picker straight away. One game opens directly. A file with several games shows the chooser, and a file without a game shows a clear message.
+
+**Safer**
+- *Reset record*, *Delete all stored puzzles* and *Reset all-time statistics* are now under a closed **Manage training data** section, and the reset no longer appears while you edit a position.
+
+**Fixed**
+- When the window became phone-sized with a game open, the phone buttons under the board stayed empty until the next move.
+
 ## 3.10.2
 **PGN import, review and export**
 - Comments and side lines can sit directly against moves without cutting the game short.

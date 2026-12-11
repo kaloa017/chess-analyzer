@@ -92,16 +92,19 @@ function openImport() {
   if (!$('dlg').open) $('dlg').showModal();
   setTimeout(() => $('pgnText').focus(), 30);
 }
+// the import dialog holds the multi-game chooser and the error messages: open it (without clearing them) when they matter
+const showImportDlg = () => { if (!$('dlg').open) $('dlg').showModal(); };
 function importText(text) {
   const games = splitPgn(text || '');
   const msg = $('pgnMsg'), host = $('pgnChoose');
   host.innerHTML = '';
-  if (!games.length) { msg.textContent = 'No game found. Paste a PGN (with or without headers) or choose a .pgn file.'; return; }
+  if (!games.length) { msg.textContent = 'No game found. Paste a PGN (with or without headers) or choose a .pgn file.'; showImportDlg(); return; }
   if (games.length === 1) {
     const g = parsePgn(games[0]);
-    if (!g.plies.length) { msg.textContent = g.error || 'This PGN contains no moves.'; return; }
+    if (!g.plies.length) { msg.textContent = `No moves could be read${g.error ? ` (${g.error})` : ''}. Paste a PGN (with or without headers) or choose a .pgn file.`; showImportDlg(); return; }
     $('dlg').close(); openGame(games[0]); return;
   }
+  showImportDlg();
   msg.innerHTML = `${games.length} games found. Pick one to review, or <button class="btn sm" id="pgnAll">Analyse all ${games.length} into the Library</button> <span class="mute sm">(≈ ${fmtEta(games.reduce((a, t) => a + pgnPlyCount(t), 0) * batchSecPerPly((CCV.bopt && +CCV.bopt.depth) || 12, lsJson(BATCH_SPEED_KEY, {})))})</span>`;
   $('pgnAll').onclick = () => { $('dlg').close(); analyseManyPgns(games); };
   host.innerHTML = '<table class="glist"><thead><tr><th>#</th><th>White</th><th>Black</th><th>Result</th><th>Date</th><th>Moves</th></tr></thead><tbody>' + games.map((t, i) => {
@@ -435,7 +438,9 @@ async function init() {
   $('dlgClose').onclick = () => $('dlg').close();
   $('pgnGo').onclick = () => importText($('pgnText').value);
   $('pgnText').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) importText($('pgnText').value); };
-  $('pgnFile').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(t => { $('pgnText').value = t; importText(t); }, err => { $('pgnMsg').textContent = 'Could not read the file: ' + err.message; }); e.target.value = ''; };
+  $('sheetClose').onclick = () => phoneSheet(false); $('sheetBg').onclick = () => phoneSheet(false);
+  placePhoneParts(document.documentElement.dataset.w === 'phone');
+  $('pgnFile').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(t => { $('pgnText').value = t; importText(t); }, err => { $('pgnMsg').textContent = 'Could not read the file: ' + err.message; showImportDlg(); }); e.target.value = ''; };
   $('runCancel').onclick = cancelAnalysis;
   $('bRetry').onclick = () => startRetry();
   $('bShare').onclick = shareReview;

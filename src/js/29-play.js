@@ -114,12 +114,13 @@ function renderPlay() {
     PL.marks = makeMarks({ el: cv, squareAt: e => (PL.edit ? null : plSquareAt(e)), flip: () => !!PL.flip, key: () => (PL.edit ? 'edit' : PL.pos ? toFen(PL.pos) : ''), redraw: () => plDraw() });
     cv.addEventListener('pointerdown', plDown); cv.addEventListener('pointerup', plUp);
     PL.built = true;
+    setupViewSheet('play', 'Moves & statistics', '☰  Moves & statistics', [$('plMoves').parentElement, $('plStats').parentElement], $('plCard').parentElement);
     if (!PL.pos) plNew();
     setTimeout(plDraw, 250);   // piece images may still be decoding
   }
   plRenderAll();
 }
-function plRenderAll() { plCtl(); plCard(); plMovesList(); plStatsPanel(); plDraw(); }
+function plRenderAll() { plCtl(); plCard(); plMovesList(); plStatsPanel(); plDraw(); fitSoon(); }
 function plNew(fen = PL.startFen) {
   PL.gen++;
   Object.assign(PL, { startFen: fen, pos: parseFen(fen), hist: [], sel: null, targets: [], hint: null, over: null, thinking: false });
@@ -149,20 +150,21 @@ function plCtl() {
   }
   const lv = BOT_LEVELS[PL.level - 1];
   el.innerHTML = `<div class="seg wide" id="plMode"><button data-m="free" class="${PL.mode === 'free' ? 'on' : ''}" title="Play both sides; every move is classified">Free play</button><button data-m="bot" class="${PL.mode === 'bot' ? 'on' : ''}" title="Play against Stockfish at a chosen level">Play the bot</button></div>
-    ${PL.mode === 'bot' ? `<div class="bform" style="margin-top:8px"><label>Level <select id="plLevel">${BOT_LEVELS.map((l, i) => `<option value="${i + 1}"${PL.level === i + 1 ? ' selected' : ''}>${i + 1} · ${l.name} (${l.elo})</option>`).join('')}</select></label>
+    ${PL.mode === 'bot' ? `<details class="plbotset"${!isPhone() || PL.botSetOpen ? ' open' : ''}><summary>Bot: level ${PL.level} · ${esc(BOT_LEVELS[PL.level - 1].name)} · you play ${PL.side === 'w' ? 'White' : PL.side === 'b' ? 'Black' : 'random'} <span class="mute">· change</span></summary><div class="bform" style="margin-top:8px"><label>Level <select id="plLevel">${BOT_LEVELS.map((l, i) => `<option value="${i + 1}"${PL.level === i + 1 ? ' selected' : ''}>${i + 1} · ${l.name} (${l.elo})</option>`).join('')}</select></label>
       <label>You play <select id="plSide"><option value="w"${PL.side === 'w' ? ' selected' : ''}>White</option><option value="b"${PL.side === 'b' ? ' selected' : ''}>Black</option><option value="r"${PL.side === 'r' ? ' selected' : ''}>Random</option></select></label></div>
       <div class="bform" style="margin-top:6px"><label>The bot’s opening <select id="plOpen">${[['engine', 'Its own choice'], ['book', 'Any book opening (varied)'], ['line', 'A named opening…'], ['rep', 'My repertoire (what my opponents play)']].map(([v, l]) => `<option value="${v}"${PL.open === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
         ${PL.open === 'line' ? `<label>Opening <input type="text" id="plLine" list="plLines" value="${esc(PL.line)}" placeholder="Type to search, e.g. Sicilian Najdorf" spellcheck="false"><datalist id="plLines">${openingLines().map(l => `<option value="${esc(lineLabel(l))}"></option>`).join('')}</datalist></label>` : ''}</div>
       ${PL.open === 'rep' ? `<p class="note" style="margin:4px 0 0">${PL.rep ? `From ${PL.rep.n} of your analysed games: the bot answers with the moves your opponents actually played, as often as they played them.` : 'Reading your games…'}</p>` : ''}
       ${PL.open === 'line' && PL.line && !openingLines().some(l => lineLabel(l) === PL.line) ? '<p class="note res-l" style="margin:4px 0 0">No opening with that name: pick one from the list.</p>' : ''}
-      <label class="chk sm" style="margin-top:6px"><input type="checkbox" id="plBotCls" ${PL.showBotCls ? 'checked' : ''}> Classify the bot’s moves too</label>` : '<p class="sm mute" style="margin:8px 0 0">Move pieces for both sides. Each move is checked by Stockfish and labelled like in a game review.</p>'}
+      <label class="chk sm" style="margin-top:6px"><input type="checkbox" id="plBotCls" ${PL.showBotCls ? 'checked' : ''}> Classify the bot’s moves too</label></details>` : '<p class="sm mute" style="margin:8px 0 0">Move pieces for both sides. Each move is checked by Stockfish and labelled like in a game review.</p>'}
     <div class="row tight" style="margin-top:8px"><button class="btn sm" id="plNewB">${PL.mode === 'bot' ? 'New game' : 'Reset board'}</button><button class="btn ghost sm" id="plUndo" title="Take back (←)"${PL.hist.length ? '' : ' disabled'}>Undo</button>
       <button class="btn ghost sm" id="plHint" title="Show the engine’s best move (H)">Hint</button><button class="btn ghost sm" id="plFlip" title="Flip the board (F)">Flip</button>
       <button class="btn ghost sm" id="plEdit" title="Set up any position">Edit position</button><button class="btn ghost sm" id="plAnalyse"${PL.hist.length ? '' : ' disabled'} title="Open this game in the review">Analyse game</button><button class="btn ghost sm" id="plPgnB"${PL.hist.length ? '' : ' disabled'} title="Download the game as PGN (also copied)">PGN</button></div>
     ${PL.mode === 'bot' ? `<p class="note" style="margin:6px 0 0">Level ${PL.level}: ${esc(lv.name)}, roughly ${esc(lv.elo)}. Ratings are rough guides; the bot runs on this computer.</p>` : ''}`;
   el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if (PL.mode === b.dataset.m) return; PL.mode = b.dataset.m; plNew(); });
+  const bs = el.querySelector('.plbotset'); if (bs) bs.ontoggle = () => { if (isPhone()) { PL.botSetOpen = bs.open; fitSoon(); } };
   if ($('plLevel')) $('plLevel').onchange = e => { PL.level = +e.target.value; plCtl(); };
-  if ($('plSide')) $('plSide').onchange = e => { PL.side = e.target.value; };
+  if ($('plSide')) $('plSide').onchange = e => { PL.side = e.target.value; plCtl(); };
   if ($('plBotCls')) $('plBotCls').onchange = e => { PL.showBotCls = e.target.checked; };
   if ($('plOpen')) $('plOpen').onchange = e => { PL.open = e.target.value; if (PL.open === 'rep' && !PL.rep) plLoadRepertoire().then(plCtl); plCtl(); };
   if ($('plLine')) $('plLine').onchange = e => { PL.line = e.target.value.trim(); plCtl(); };
@@ -376,8 +378,10 @@ function plStatsPanel() {
   el.innerHTML = `<div class="sect" style="margin-top:0">This session</div>${who.map(row).join('')}
     <div class="sect">All time</div><div class="sm">${tot ? `${tot} classified moves: ${['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'].map(k => `${all[k] || 0} ${CLS[k].label.toLowerCase()}`).join(' · ')}${all.blunder ? ` · ${(100 * all.blunder / tot).toFixed(1)}% blunders` : ''}` : 'Nothing yet.'}</div>
     ${played.length ? `<div class="sect">Against the bot</div><table class="cnt sm">${played.sort((a, b) => a[0] - b[0]).map(([k, r]) => `<tr><td>Level ${k} · ${esc(BOT_LEVELS[k - 1].name)}</td><td class="n"><span class="res-w">${r.w}W</span> <span class="res-d">${r.d}D</span> <span class="res-l">${r.l}L</span></td></tr>`).join('')}</table>` : ''}
-    <p class="note" style="margin:8px 0 0">Accuracy here uses Lichess’s per-move formula on the change in winning chances, a quick estimate. <button class="link" id="plReset">Reset all-time statistics</button></p>`;
-  $('plReset').onclick = () => { if (!confirm('Reset the Play statistics (classified moves and results against the bot)?')) return; plSave({}); plStatsPanel(); };
+    <p class="note" style="margin:8px 0 0">Accuracy here uses Lichess’s per-move formula on the change in winning chances, a quick estimate.</p>
+    ${PL.edit ? '' : '<details class="manage"><summary>Manage training data</summary><div class="row tight"><button class="btn ghost sm danger" id="plReset">Reset all-time statistics</button></div></details>'}`;
+  // not while editing a position: the editor shows Done and Cancel, not record resets
+  if ($('plReset')) $('plReset').onclick = () => { if (!confirm('Reset the Play statistics (classified moves and results against the bot)?')) return; plSave({}); plStatsPanel(); };
 }
 
 /* ---------- drawing ---------- */

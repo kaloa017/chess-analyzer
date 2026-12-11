@@ -56,9 +56,10 @@ function renderPuzzles() {
     cv.addEventListener('pointerdown', pzDown); cv.addEventListener('pointerup', pzUp);
     PZ.built = true;
     PZ.flip = false;
+    setupViewSheet('puzzles', 'Options & record', '⚙  Options & record', [$('puzCtl').parentElement, $('puzStats').parentElement], $('puzCard').parentElement);
     pzTimer(pzDraw, 250);   // piece images may still be decoding
   }
-  renderPzControls(); renderPzCard(); renderPzStats(); pzDraw();
+  renderPzControls(); renderPzCard(); renderPzStats(); pzDraw(); fitSoon();
   if (!PZ.cur && !PZ.busy && PZ.state === 'idle' && !PZ.starting) { PZ.starting = true; pzImportSeed().catch(() => 0).then(() => pzNext({ quiet: true })).finally(() => { PZ.starting = false; }); }
 }
 function renderPzControls() {
@@ -89,7 +90,8 @@ function renderPzStats() {
     <div class="stat"><div class="k">Solved</div><div class="v">${st.solved}</div><div class="s">${att ? Math.round(100 * st.solved / att) + '% first-try' : 'none yet'}</div></div>
     <div class="stat"><div class="k">Streak</div><div class="v">${st.streak}</div><div class="s">best ${st.best}</div></div></div>
     <div class="pzbars" aria-label="Puzzles by level">${bars}</div>
-    <div class="sect">Rating history</div><div id="pzRatingCh" class="chartbox"></div><p class="note" style="margin:2px 0 0">Bars: puzzles tried per level (dark part = solved without a mistake). <button class="link" id="pzReset">Reset record</button> · <button class="link" id="pzClear">Delete all stored puzzles</button></p>`;
+    <div class="sect">Rating history</div><div id="pzRatingCh" class="chartbox"></div><p class="note" style="margin:2px 0 0">Bars: puzzles tried per level (dark part = solved without a mistake).</p>
+    <details class="manage"><summary>Manage training data</summary><div class="row tight"><button class="btn ghost sm danger" id="pzReset">Reset record</button><button class="btn ghost sm danger" id="pzClear">Delete all stored puzzles</button></div></details>`;
   const hp = pzHistory().map(([t, y]) => ({ t, y }));
   timeChart($('pzRatingCh'), { series: [{ name: 'Puzzle rating', color: '#b48ef0', points: dailySeries(hp, 'last') }], daily: true, h: 150, legend: false, yFmt: v => Math.round(v),
     empty: 'Solve a few puzzles to see your rating develop.', tip: p => [`Puzzle rating: ${Math.round(p.y)}${p.n > 1 ? ` (${p.n} puzzles that day, ${Math.round(p.lo)}–${Math.round(p.hi)})` : ''}`] });

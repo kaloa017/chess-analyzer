@@ -28,6 +28,7 @@
 
 <main id="view-review" class="review">
   <section id="left" class="boardcol" aria-label="Board">
+    <div id="qsTop" class="qstop" hidden></div>
     <div id="pcoach" class="pcoach" role="status" aria-live="polite"></div>
     <div class="player" id="pTop"></div>
     <div class="boardwrap"><div id="evalbar"><div id="evalfill"></div><div id="evaltxt"></div></div><div id="boardFrame"><div class="rankCoords" id="rankCoords" aria-hidden="true"></div><div id="board" role="img"><svg id="arrows" viewBox="0 0 800 800"></svg><div id="promo" hidden></div></div><div class="fileCoords" id="fileCoords" aria-hidden="true"></div></div></div>
@@ -49,7 +50,10 @@
       </div>
     </div>
   </section>
+  <div id="sheetBg" class="sheetbg" hidden></div>
   <section id="right" class="side" aria-label="Analysis">
+    <div id="sheetHd" class="sheethd"><span class="grab" aria-hidden="true"></span><b>Analysis</b><span class="sp"></span><button class="btn ghost sm" id="sheetClose" aria-label="Close the analysis sheet">Close</button></div>
+    <div id="sheetX" class="sheetx"></div>
     <div id="runbar" class="runbar" hidden><div class="row tight"><span class="spin"></span><span id="runMsg" class="sm">Analysing…</span><span class="sp"></span><button class="btn ghost xs" id="runCancel">Cancel</button></div><div class="prog"><i></i></div></div>
     <div id="notice" class="notice" hidden></div>
     <div id="gamehead" class="gamehead"></div>

@@ -1,6 +1,6 @@
 {
   "name": "chess-analyzer",
-  "version": "3.10.2",
+  "version": "3.11.0",
   "private": false,
   "description": "Offline single-file chess game review (Stockfish 19 Lite WASM) with a calibrated CAPS2-style accuracy model.",
   "type": "module",

@@ -531,7 +531,7 @@ test('puzzles: shipped pool imports, deleting it brings it back, leaving mid-rep
     }
     // delete everything → seed pool is imported again on the next visit
     p.on('dialog', d => d.accept());
-    await p.click('#pzClear');
+    await p.click('#puzStats details.manage summary'); await p.click('#pzClear');
     await p.waitForFunction(async () => (await Store.puzzles()).length === 0 || PZ.cur);
     await p.click('#nav [data-view="settings"]'); await p.click('#nav [data-view="puzzles"]');
     await p.waitForFunction(async () => (await Store.puzzles()).length >= 100, null, { timeout: 120000 });

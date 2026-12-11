@@ -737,3 +737,76 @@ html[data-w=phone] .ctys .cbar{display:none}
 html[data-w=phone] .ctys :is(td,th){padding:5px 3px}
 .qs-offer{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--hover)}
 .engdl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+/* phone, no game yet: the quick start sits above the empty board */
+.qstop{margin:0 0 8px}
+.qstop .qs{padding:10px 4px 6px}
+html[data-w=phone] .qstop .qs-sec:first-of-type textarea{height:72px}
+
+/* ---------- phones: the Review page is exactly one screen (no page scrolling) ----------
+   top bar · coach bubble · players and board · move strip · buttons · bottom tabs. Everything else (move list, report,
+   engine lines, tools, eval graph) lives in the slide-up analysis sheet opened with ☰. */
+.sheethd,.sheetbg{display:none}
+html[data-w=phone] body:has(#view-review:not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
+html[data-w=phone] #view-review:not([hidden]){display:block;height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:hidden;padding:6px 10px 0;box-sizing:border-box}
+html[data-w=phone] #view-review #left{display:flex;flex-direction:column;height:100%;min-height:0}
+html[data-w=phone] #view-review .boardcol .toolbar{display:none}
+html[data-w=phone] .pcoach{position:relative;flex:none;height:62px;min-height:0;margin:0 0 4px}
+html[data-w=phone] .pcoach.open .pcbub{position:absolute;left:48px;right:0;top:0;z-index:30;max-height:calc(var(--vh,100vh) * .5);overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+html[data-w=phone] .pact{margin:6px 0 4px}
+/* the analysis sheet */
+html[data-w=phone] #right{position:fixed;left:0;right:0;bottom:calc(56px + var(--sab));z-index:58;max-height:calc(var(--vh,100vh) * .82);overflow:auto;overscroll-behavior:contain;
+  background:var(--panel);border-radius:14px 14px 0 0;box-shadow:0 -12px 36px rgba(0,0,0,.45);padding:0 10px 12px;box-sizing:border-box;
+  transform:translateY(calc(100% + 80px));visibility:hidden;transition:transform .24s ease,visibility 0s linear .24s}
+html[data-w=phone].sheet #right{transform:none;visibility:visible;transition:transform .24s ease}
+html[data-w=phone] .sheethd{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:2;background:var(--panel);padding:8px 0 6px;margin:0 0 4px;border-bottom:1px solid var(--line)}
+html[data-w=phone] .sheethd .grab{position:absolute;left:50%;top:3px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line2)}
+html[data-w=phone] .sheetbg:not([hidden]){display:block;position:fixed;inset:0;bottom:calc(56px + var(--sab));z-index:57;background:rgba(0,0,0,.45)}
+html[data-w=phone] #panel{max-height:none;overflow:visible}
+html[data-w=phone] .sheetx{display:flex;flex-direction:column;gap:8px;margin:0 0 8px}
+html[data-w=phone] .sheetx .tools{display:flex;flex-wrap:wrap;gap:6px}
+html[data-w=phone] .sheetx .evalgraph{display:block;order:0}
+html.reduce-motion #right,body.reduce-motion #right{transition:none!important}
+@media (prefers-reduced-motion:reduce){html[data-w=phone] #right{transition:none}}
+/* no game yet: the quick start takes the board's place */
+html[data-w=phone] #view-review.nogame #left>:not(#qsTop){display:none}
+html[data-w=phone] #view-review.nogame #right,html[data-w=phone] #view-review.nogame ~ .sheetbg{display:none}
+html[data-w=phone] #view-review.nogame #qsTop{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;margin:0}
+/* fixed heights on phones so the board size computed for one screen does not change as content arrives */
+html[data-w=phone] #view-review .player{height:26px;flex:none;box-sizing:border-box}
+html[data-w=phone] #view-review .mstrip{height:38px;flex:none;box-sizing:border-box}
+html[data-w=phone] #view-review .pact{height:50px;flex:none}
+
+/* Manage training data (Puzzles, Play): destructive actions behind a closed disclosure */
+details.manage{margin:10px 0 0;font-size:12.5px}
+details.manage summary{cursor:pointer;color:var(--mute);width:max-content}
+details.manage summary:hover{color:var(--text)}
+details.manage .row{margin-top:8px}
+/* ---------- phones: Puzzles and Play on one screen; the other panels in a slide-up sheet ---------- */
+.vsheet,.vsheetbtn{display:none}
+html[data-w=phone] body:has(#view-puzzles:not([hidden])),html[data-w=phone] body:has(#view-play:not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
+html[data-w=phone] :is(#view-puzzles,#view-play):not([hidden]){height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:hidden;box-sizing:border-box;padding-top:8px;padding-bottom:8px}
+html[data-w=phone] :is(#view-puzzles,#view-play) .pagehd{display:none}
+html[data-w=phone] :is(#view-puzzles,#view-play) .puzlay{display:flex;flex-direction:column;gap:8px}
+html[data-w=phone] :is(#view-puzzles,#view-play) .puzleft{width:var(--pzw);max-width:100%;margin:0 auto}
+html[data-w=phone] :is(#view-puzzles,#view-play) .puzright{display:flex;flex-direction:column;gap:8px}
+html[data-w=phone] :is(#view-puzzles,#view-play) .puzright .panel{margin:0}
+html[data-w=phone] .vsheetbtn{display:block;width:100%}
+html[data-w=phone] .vsheet{display:block;position:fixed;left:0;right:0;bottom:calc(56px + var(--sab));z-index:58;max-height:calc(var(--vh,100vh) * .82);overflow:auto;overscroll-behavior:contain;
+  background:var(--panel);border-radius:14px 14px 0 0;box-shadow:0 -12px 36px rgba(0,0,0,.45);padding:0 10px 12px;box-sizing:border-box;
+  transform:translateY(calc(100% + 80px));visibility:hidden;transition:transform .24s ease,visibility 0s linear .24s}
+html[data-w=phone] .vsheet.open{transform:none;visibility:visible;transition:transform .24s ease}
+html[data-w=phone] .vsheet .sheethd{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:2;background:var(--panel);padding:8px 0 6px;margin:0 0 8px;border-bottom:1px solid var(--line)}
+html[data-w=phone] .vsheet .sheethd .grab{position:absolute;left:50%;top:3px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line2)}
+html[data-w=phone] .vsheet .vsheetx{display:flex;flex-direction:column;gap:10px}
+html[data-w=phone] .vsheet .panel{margin:0}
+html[data-w=phone] .vbg:not([hidden]){display:block;position:fixed;inset:0;bottom:calc(56px + var(--sab));z-index:57;background:rgba(0,0,0,.45)}
+@media (prefers-reduced-motion:reduce){html[data-w=phone] .vsheet{transition:none}}
+body.reduce-motion .vsheet{transition:none!important}
+html[data-w=phone] :is(#view-puzzles,#view-play) .puzright{width:100%;max-width:none}
+html[data-w=phone] #plCtl :is(p.sm.mute,p.note){display:none}
+html[data-w=phone] #plCtl .row{gap:6px}
+html:not([data-w=phone]) .plbotset>summary{display:none}
+.plbotset>summary{cursor:pointer;margin-top:8px;font-size:13px;font-weight:600}
+html[data-w=phone] #plCtl .row.tight{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+html[data-w=phone] #plCtl .row.tight::-webkit-scrollbar{display:none}
+html[data-w=phone] #plCtl .row.tight .btn{flex:none}
