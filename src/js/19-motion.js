@@ -1,0 +1,200 @@
+/* Motion: how pieces, checks, planning marks and the interface move (needs chess + store; used by the UI files).
+
+   Ideas, so the motion reads as chess rather than as a generic web transition:
+     - a moving piece is lifted (it grows a little and casts a shadow), glides, and lands with a small squash;
+       knights hop over the board in an arc; in castling the rook follows the king a beat later;
+     - a captured piece is knocked over: it tips away from the attacker and drops off the board;
+     - a promoted pawn travels as a pawn and turns into the new piece with a short pop;
+     - a king in check gets a red square and a short, damped shake; a mated king is left tilted;
+     - tab indicators move like an inchworm (the leading edge first, the trailing edge follows);
+     - a new page lays its cards down one after another, slightly tilted, like cards placed on a table.
+   Everything here is skipped when the user turns on Reduce motion (Settings) or the system asks for reduced motion
+   (WCAG 2.3.3); colours and states still change, only the movement goes. */
+
+const CHECK_RED = '#eb6150';                 // the same red as a plain right-click square mark (MARK_COLORS.sq[''])
+const motionOK = () => !(SET.reduceMotion || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches));
+const pieceMotion = () => SET.animate && SET.animMs > 0 && motionOK();
+
+const clamp01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
+const easeInOut3 = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeIn2 = t => t * t;
+
+/* Where a moving piece is at time t (0..1 of the move duration):
+   k = remaining fraction of the offset (1 at the start square, 0 at the target), lift = height of the hop (0..1),
+   sx/sy = scale (lift + landing squash), sh = shadow strength (0..1). */
+const TRAVEL = 0.84;
+function piecePath(t, knight) {
+  if (t < TRAVEL) {
+    const u = easeInOut3(t / TRAVEL), arc = Math.sin(Math.PI * u), s = 1 + (knight ? 0.13 : 0.07) * arc;
+    return { k: 1 - u, lift: knight ? arc : 0, sx: s, sy: s, sh: arc };
+  }
+  const v = Math.sin(Math.PI * (t - TRAVEL) / (1 - TRAVEL));   // landing: a little wider and lower, then back
+  return { k: 0, lift: 0, sx: 1 + 0.05 * v, sy: 1 - 0.06 * v, sh: 0 };
+}
+// damped king shake at time t (0..1): horizontal offset (fraction of a square) and rotation (degrees)
+function shakeAt(t) {
+  if (t <= 0 || t >= 1) return { x: 0, r: 0 };
+  const d = Math.pow(1 - t, 1.6), w = Math.sin(t * Math.PI * 7);
+  return { x: 0.06 * d * w, r: 6 * d * w };
+}
+const MATE_TILT = -12;   // degrees, the mated king stays like this
+
+/* ---------- the review board (DOM pieces) ---------- */
+// slide the piece element `el` from an offset (dx, dy px, relative to where it now stands) into place
+function slidePieceEl(el, dx, dy, size, ms, o = {}) {
+  const N = o.knight ? 18 : 12, frames = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, p = piecePath(t, o.knight);
+    const y = dy * p.k - p.lift * size * 0.34;
+    frames.push({ offset: t, transform: `translate(${(dx * p.k).toFixed(2)}px,${y.toFixed(2)}px) scale(${p.sx.toFixed(3)},${p.sy.toFixed(3)})`,
+      filter: `drop-shadow(0 ${(p.sh * size * 0.1).toFixed(1)}px ${(p.sh * size * 0.06).toFixed(1)}px rgba(0,0,0,${(0.4 * p.sh).toFixed(2)}))` });
+  }
+  el.style.zIndex = 6; el.style.transformOrigin = '50% 88%';
+  const a = el.animate(frames, { duration: ms, delay: o.delay || 0, easing: 'linear', fill: 'backwards' });
+  const done = () => { el.style.zIndex = ''; };
+  a.onfinish = done; a.oncancel = done;
+  return a;
+}
+// knock a captured piece over: it tips away from the attacker (dir = +1 tips right, −1 left) and falls off
+function knockOverEl(el, dir, ms) {
+  el.style.transformOrigin = '50% 92%';
+  const a = el.animate([
+    { offset: 0, transform: 'none', opacity: 1 },
+    { offset: 0.28, transform: `rotate(${dir * 9}deg) translateY(-3%)`, opacity: 1, easing: 'cubic-bezier(.5,0,.9,.5)' },
+    { offset: 1, transform: `translate(${dir * 14}%,26%) rotate(${dir * 68}deg) scale(.6)`, opacity: 0 }
+  ], { duration: ms * 1.25, delay: ms * 0.62, fill: 'both' });
+  a.onfinish = () => el.remove();
+  return a;
+}
+// a pawn arriving on the last rank turns into its new piece
+function promotePopEl(el, ms) {
+  const img = el.querySelector('img'); if (!img) return;
+  const real = img.src, white = /^white/.test(img.alt || '');
+  img.src = pieceAsset(white ? 'P' : 'p');
+  setTimeout(() => {
+    img.src = real;
+    img.animate([{ transform: 'scale(.5)', filter: 'brightness(2.4)' }, { offset: 0.6, transform: 'scale(1.16)', filter: 'brightness(1.3)' }, { transform: 'none', filter: 'none' }],
+      { duration: 340, easing: 'cubic-bezier(.3,.7,.4,1)' });
+  }, ms * TRAVEL);
+}
+
+/* ---------- canvas boards (puzzles, play) ----------
+   drawBoardCanvas(cv, fen, { animate: true, redraw }) compares the position with the one it drew last on that canvas.
+   When one move (or castling, en passant, a promotion, an undo) separates them, it plays the same motion as the review
+   board, frame by frame, by calling redraw() on the next animation frame until the motion is over. */
+const CV_MOTION = new WeakMap();
+function checkInfo(pos) {
+  if (!inCheck(pos, pos.turn)) return null;
+  const sq = pos.b.indexOf(pos.turn === 'w' ? 'K' : 'k');
+  return sq < 0 ? null : { sq, mate: !legalMoves(pos).length };
+}
+// the moves that turn position A (board array) into B; null when it is not something one move explains
+function diffBoards(A, B) {
+  const gone = [], came = [];
+  for (let s = 0; s < 64; s++) if (A[s] !== B[s]) { if (A[s]) gone.push(s); if (B[s]) came.push(s); }
+  if (!came.length || came.length > 2 || gone.length > 3) return null;
+  const used = new Set(), moves = [], appear = [];
+  for (const t of came) {
+    const p = B[t];
+    let f = gone.find(s => !used.has(s) && A[s] === p), promo = null;
+    if (f == null) { const pawn = isWhite(p) ? 'P' : 'p'; f = gone.find(s => !used.has(s) && A[s] === pawn && (t >> 3) % 7 === 0); if (f != null) promo = p; }
+    if (f == null) { appear.push({ sq: t, piece: p }); continue; }
+    used.add(f); moves.push({ from: f, to: t, piece: promo ? A[f] : p, promo });
+  }
+  if (!moves.length) return null;
+  const caps = gone.filter(s => !used.has(s)).map(s => ({ sq: s, piece: A[s] }));
+  // castling: the king first, the rook a beat later
+  moves.sort((a, b) => (/k/i.test(b.piece) ? 1 : 0) - (/k/i.test(a.piece) ? 1 : 0));
+  return { moves, caps, appear };
+}
+// motion state for this draw, or null when the board is still
+function canvasMotion(cv, fen, pos, flip, o) {
+  let st = CV_MOTION.get(cv);
+  if (!st) { CV_MOTION.set(cv, { fen, flip, run: null, raf: 0 }); return null; }
+  if (st.fen !== fen || st.flip !== flip) {
+    const prev = st.fen, sameView = st.flip === flip;
+    st.fen = fen; st.flip = flip; st.run = null;
+    if (sameView && o.animate && o.redraw && pieceMotion()) {
+      const plan = diffBoards(parseFen(prev).b, pos.b), chk = checkInfo(pos), ms = SET.animMs;
+      if (plan || chk) {
+        const moveEnd = plan ? ms * (plan.moves.length > 1 ? 1.1 : 1) : 0, capEnd = plan && plan.caps.length ? ms * 1.9 : 0;
+        const shake0 = plan ? ms * 0.85 : 0, shakeMs = chk ? (chk.mate ? 640 : 480) : 0;
+        st.run = { plan, chk, ms, t0: performance.now(), shake0, shakeMs, end: Math.max(moveEnd, capEnd, chk ? shake0 + shakeMs : 0) };
+      }
+    }
+  }
+  const run = st.run; if (!run) return null;
+  const el = performance.now() - run.t0;
+  if (el >= run.end) { st.run = null; return null; }
+  if (!st.raf) st.raf = requestAnimationFrame(() => { st.raf = 0; o.redraw(); });
+  return { ...run, el };
+}
+// draw a piece image with its foot at the bottom centre of the square, optionally moved / tilted / scaled
+function drawPieceAt(ctx, im, x, y, q, t = {}) {
+  if (!im || !im.complete) return;
+  if (!t.dx && !t.dy && !t.r && !t.sx && !t.sy && t.a == null && !t.sh) { ctx.drawImage(im, x, y, q, q); return; }
+  ctx.save();
+  if (t.a != null) ctx.globalAlpha = t.a;
+  if (t.sh) { ctx.shadowColor = `rgba(0,0,0,${0.4 * t.sh})`; ctx.shadowBlur = q * 0.12 * t.sh; ctx.shadowOffsetY = q * 0.1 * t.sh; }
+  ctx.translate(x + q / 2 + (t.dx || 0), y + q * 0.88 + (t.dy || 0));
+  if (t.r) ctx.rotate(t.r * Math.PI / 180);
+  ctx.scale(t.sx || 1, t.sy || 1);
+  ctx.drawImage(im, -q / 2, -q * 0.88, q, q);
+  ctx.restore();
+}
+
+/* ---------- interface: tab indicators and page entrances ---------- */
+/* Every .tabs bar and the main navigation get one indicator line that travels to the selected button. It moves like an
+   inchworm: the edge in the direction of travel goes first and the other edge follows. */
+const INK_BARS = '.tabs, #nav';
+function placeInk(bar, instant) {
+  const on = bar.querySelector(':scope > button.on, :scope > [role=tab][aria-selected=true]');
+  let ink = bar.querySelector(':scope > .ink');
+  if (!on || !bar.offsetParent) { if (ink) ink.style.opacity = '0'; return; }
+  if (!ink) { ink = document.createElement('i'); ink.className = 'ink'; ink.setAttribute('aria-hidden', 'true'); bar.appendChild(ink); bar.classList.add('has-ink'); instant = true; }
+  const l = on.offsetLeft, r = bar.scrollWidth - (on.offsetLeft + on.offsetWidth);
+  const pl = parseFloat(ink.dataset.l), goingRight = !isNaN(pl) && l > pl;
+  ink.style.transitionDelay = instant || !motionOK() ? '0ms,0ms' : goingRight ? '70ms,0ms' : '0ms,70ms';   // left, right
+  ink.style.transition = instant || !motionOK() ? 'none' : '';
+  ink.style.left = l + 'px'; ink.style.right = r + 'px'; ink.style.opacity = '1';
+  ink.dataset.l = l;
+}
+let INK_RAF = 0;
+function syncInks(instant) {
+  cancelAnimationFrame(INK_RAF);
+  INK_RAF = requestAnimationFrame(() => document.querySelectorAll(INK_BARS).forEach(b => placeInk(b, instant)));
+}
+function initMotionUi() {
+  // indicators follow any change of the selected button, wherever it comes from (clicks, keys, re-rendered bars)
+  const mo = new MutationObserver(recs => {
+    for (const r of recs) {
+      const t = r.target;
+      if (r.attributeName === 'hidden') { syncInks(true); return; }
+      if (t.nodeType === 1 && (t.closest && t.closest(INK_BARS) || r.type === 'childList' && [...r.addedNodes].some(n => n.nodeType === 1 && (n.matches(INK_BARS) || n.querySelector && n.querySelector('.tabs'))))) { syncInks(false); return; }
+    }
+  });
+  mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'aria-selected', 'hidden'] });
+  addEventListener('resize', () => syncInks(true));
+  syncInks(true);
+  // choosing another tab: its panel slides in from the side of the chosen tab
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.tabs > button, .tabs > [role=tab]');
+    if (!b || b.classList.contains('on') || !motionOK()) return;
+    const bar = b.parentElement, kids = [...bar.querySelectorAll(':scope > button, :scope > [role=tab]')];
+    const cur = kids.findIndex(k => k.classList.contains('on')), dir = kids.indexOf(b) > cur ? 'r' : 'l';
+    const sel = [...b.attributes].filter(a => a.name.startsWith('data-')).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+    setTimeout(() => {   // after the tab's own handler has rendered the new panel
+      const nb = (sel && document.querySelector('.tabs > ' + sel)) || b, nbar = nb.parentElement;
+      const panel = nbar.nextElementSibling || nbar.parentElement.nextElementSibling;
+      if (!panel) return;
+      panel.classList.remove('panel-in-r', 'panel-in-l'); void panel.offsetWidth; panel.classList.add('panel-in-' + dir);
+      clearTimeout(panel._pT); panel._pT = setTimeout(() => panel.classList.remove('panel-in-' + dir), 320);
+    }, 0);
+  }, true);
+}
+// a page that just became visible lays its cards down one after another
+function enterView(el) {
+  if (!el || !motionOK()) return;
+  el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
+  clearTimeout(el._enterT); el._enterT = setTimeout(() => el.classList.remove('enter'), 900);
+}

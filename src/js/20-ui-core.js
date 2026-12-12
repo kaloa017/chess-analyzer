@@ -276,8 +276,19 @@ function renderCoordinates() {
 function renderBoard(anim = null) {
   const board = $('board'), pos = parseFen(curFen()), lm = lastMoveShown();
   const hideBadge = S.retry && !S.retry.locked;
-  [...board.querySelectorAll('.sq')].forEach(e => e.remove());
+  const olds = [...board.querySelectorAll(':scope > .sq')];
   const targets = S.sel != null ? legalMoves(pos).filter(m => m.from === S.sel) : [];
+  // a different position than the last render: arrival effects (highlight fade, badge pop, check shake) may play
+  // the window lasts until the move has landed and the check shake is over; re-renders inside it keep the effects
+  const fen = curFen(), now = performance.now();
+  if (fen !== UI.boardFen) {
+    UI.boardFen = fen; clearTimeout(UI.freshT);
+    UI.freshUntil = motionOK() ? now + (pieceMotion() ? SET.animMs : 0) + 1000 : 0;
+    if (UI.freshUntil) UI.freshT = setTimeout(() => board.classList.remove('fresh'), UI.freshUntil - now);
+  }
+  const fresh = now < (UI.freshUntil || 0);
+  board.classList.toggle('fresh', fresh);
+  const chk = checkInfo(pos), mkNew = UI.marks && UI.marks.fresh && UI.marks.fresh.startsWith('sq') ? UI.marks.takeFresh() : null;
   const frag = document.createDocumentFragment();
   for (let i = 0; i < 64; i++) {
     let r = 7 - (i >> 3), f = i & 7; if (S.flip) { r = 7 - r; f = 7 - f; }
@@ -286,40 +297,51 @@ function renderBoard(anim = null) {
     d.dataset.sq = s;
     if (lm && SET.highlights && (s === lm.from || s === lm.to) && !hideBadge) { d.classList.add('hl'); if (lm.cls) d.style.setProperty('--hlc', CLS[lm.cls].color); }
     if (S.sel === s) d.classList.add('selsq');
-    const mk = UI.marks && UI.marks.squareColor(s); if (mk) { d.classList.add('mk'); d.style.setProperty('--mk', mk); }
+    const mk = UI.marks && UI.marks.squareColor(s); if (mk) { d.classList.add('mk'); d.style.setProperty('--mk', mk); if (mkNew === 'sq' + s) d.classList.add('mknew'); }
+    if (chk && chk.sq === s) d.classList.add('chk');
     const p = pos.b[s];
-    if (p) d.insertAdjacentHTML('beforeend', `<span class="pc${S.drag && S.drag.from === s ? ' ghosted' : ''}"><img src="${pieceAsset(p)}" alt="${(isWhite(p) ? 'white ' : 'black ') + pname(p)}" draggable="false"></span>`);
+    const kc = chk && chk.sq === s ? (chk.mate ? ' mated' : fresh ? ' shake' : '') : '';
+    if (p) d.insertAdjacentHTML('beforeend', `<span class="pc${S.drag && S.drag.from === s ? ' ghosted' : ''}${kc}"><img src="${pieceAsset(p)}" alt="${(isWhite(p) ? 'white ' : 'black ') + pname(p)}" draggable="false"></span>`);
     if (targets.some(m => m.to === s)) d.insertAdjacentHTML('beforeend', `<span class="${p ? 'tgt cap' : 'tgt'}"></span>`);
     if (lm && lm.cls && s === lm.to && SET.badges && !hideBadge) d.insertAdjacentHTML('beforeend', `<span class="badge" style="background:${CLS[lm.cls].color}">${CLS[lm.cls].sym}</span>`);
-    // coordinates printed inside the edge squares (left file column: ranks; bottom row: files)
-    frag.appendChild(d);
+    // only squares that changed are replaced: a square left alone keeps its running animations (a piece still
+    // landing, a king still shaking) when something else causes a re-render
+    const sig = s + '|' + d.className + '|' + (d.getAttribute('style') || '') + '|' + d.innerHTML, old = olds[i];
+    d.dataset.sig = sig;
+    if (old && old.dataset.sig === sig && !(anim && pieceMotion())) continue;
+    if (old) old.replaceWith(d); else frag.appendChild(d);
   }
   board.appendChild(frag);
-  board.setAttribute('aria-label', `Chess board, ${pos.turn === 'w' ? 'White' : 'Black'} to move` + (lm ? `, last move ${sqName(lm.from)} to ${sqName(lm.to)}` : ''));
+  board.setAttribute('aria-label', `Chess board, ${pos.turn === 'w' ? 'White' : 'Black'} to move` + (chk ? (chk.mate ? ', checkmate' : ', in check') : '') + (lm ? `, last move ${sqName(lm.from)} to ${sqName(lm.to)}` : ''));
   renderCoordinates();
   renderArrows();
-  if (anim && SET.animate && SET.animMs > 0) animateMove(anim);
+  if (anim && pieceMotion()) animateMove(anim);
   const top = S.flip ? 0 : 1;
   fillPlayer('pTop', top); fillPlayer('pBot', 1 - top);
   renderEvalBar();
 }
 function animateMove(a) {
-  const board = $('board'), size = board.clientWidth / 8;
-  const slide = (from, to) => {
-    const el = board.querySelector(`.sq[data-sq="${to}"] .pc`); if (!el) return;
-    const [x1, y1] = sqXY(from), [x2, y2] = sqXY(to);
-    el.style.transition = 'none'; el.style.transform = `translate(${(x1 - x2) * size}px,${(y1 - y2) * size}px)`; el.style.zIndex = 6;
-    void el.offsetWidth;
-    el.style.transition = `transform ${SET.animMs}ms cubic-bezier(.2,.7,.3,1)`; el.style.transform = '';
-    setTimeout(() => { el.style.zIndex = ''; }, SET.animMs + 20);
+  const board = $('board'), size = board.clientWidth / 8, ms = SET.animMs;
+  const pcAt = sq => board.querySelector(`.sq[data-sq="${sq}"] .pc:not(.capghost)`);
+  const slide = (from, to, o = {}) => {
+    const el = pcAt(to); if (!el) return null;
+    const [x1, y1] = sqXY(from), [x2, y2] = sqXY(to), img = el.querySelector('img');
+    const knight = /knight/.test(img ? img.alt : '') && !a.promo;
+    slidePieceEl(el, (x1 - x2) * size, (y1 - y2) * size, size, ms, { knight, delay: o.delay });
+    return el;
   };
-  slide(a.from, a.to);
-  if (a.flag === 'k') slide(a.to + 1, a.to - 1);
-  if (a.flag === 'q') slide(a.to - 2, a.to + 1);
+  const el = slide(a.from, a.to);
+  if (a.flag === 'k') slide(a.to + 1, a.to - 1, { delay: ms * 0.22 });   // the rook follows the king
+  if (a.flag === 'q') slide(a.to - 2, a.to + 1, { delay: ms * 0.22 });
+  if (el && a.promo) promotePopEl(el, ms);
   if (a.capPiece && SET.animCapture) {
     const capSq = a.flag === 'e' ? a.to + (isWhite(a.capPiece) ? 8 : -8) : a.to;
     const host = board.querySelector(`.sq[data-sq="${capSq}"]`);
-    if (host) host.insertAdjacentHTML('beforeend', `<span class="pc capghost" style="animation-duration:${Math.max(160, SET.animMs * 1.6)}ms"><img src="${pieceAsset(a.capPiece)}" alt=""></span>`);
+    if (host) {
+      host.insertAdjacentHTML('beforeend', `<span class="pc capghost"><img src="${pieceAsset(a.capPiece)}" alt=""></span><span class="impact"></span>`);
+      const dir = sqXY(a.from)[0] <= sqXY(capSq)[0] ? 1 : -1;   // tips away from the attacker
+      knockOverEl(host.querySelector('.capghost'), dir, ms);
+    }
   }
 }
 function renderArrows() {
@@ -422,26 +444,43 @@ function makeMarks(o) {
   const sync = () => { const k = o.key(); if (k !== M.key) { M.key = k; M.arrows.clear(); M.squares.clear(); M.drag = null; } };
   M.any = () => { sync(); return !!(M.arrows.size || M.squares.size || M.drag); };
   M.clear = () => { const had = M.arrows.size || M.squares.size; M.arrows.clear(); M.squares.clear(); M.drag = null; if (had) o.redraw(); return had; };
-  M.toggleArrow = (from, to, mod = '') => { sync(); const k = from + '-' + to, c = MARK_COLORS.arrow[mod]; if (M.arrows.get(k) === c) M.arrows.delete(k); else M.arrows.set(k, c); };
-  M.toggleSquare = (sq, mod = '') => { sync(); const c = MARK_COLORS.sq[mod]; if (M.squares.get(sq) === c) M.squares.delete(sq); else M.squares.set(sq, c); };
+  // the mark added last ('sq12' / '12-28'), so only it plays its entrance; t = when (for canvas boards)
+  M.fresh = null; M.freshT = 0;
+  M.takeFresh = () => { const f = M.fresh; M.fresh = null; return f; };
+  M.toggleArrow = (from, to, mod = '') => { sync(); const k = from + '-' + to, c = MARK_COLORS.arrow[mod]; if (M.arrows.get(k) === c) M.arrows.delete(k); else { M.arrows.set(k, c); M.fresh = k; M.freshT = performance.now(); } };
+  M.toggleSquare = (sq, mod = '') => { sync(); const c = MARK_COLORS.sq[mod]; if (M.squares.get(sq) === c) M.squares.delete(sq); else { M.squares.set(sq, c); M.fresh = 'sq' + sq; M.freshT = performance.now(); } };
   M.squareColor = sq => { sync(); return M.squares.get(sq) || null; };
   // shapes in a 0..800 board space: [{ d: shaft path, head: polygon points, color }]
   M.arrowShapes = () => {
     sync();
-    const list = [...M.arrows].map(([k, c]) => { const [f, t] = k.split('-').map(Number); return [f, t, c]; });
-    if (M.drag && M.drag.to != null && M.drag.to !== M.drag.from) list.push([M.drag.from, M.drag.to, MARK_COLORS.arrow[M.drag.mod]]);
-    return list.map(([f, t, c]) => markArrowShape(f, t, o.flip(), c));
+    const list = [...M.arrows].map(([k, c]) => { const [f, t] = k.split('-').map(Number); return [f, t, c, k]; });
+    if (M.drag && M.drag.to != null && M.drag.to !== M.drag.from) list.push([M.drag.from, M.drag.to, MARK_COLORS.arrow[M.drag.mod], '']);
+    return list.map(([f, t, c, k]) => Object.assign(markArrowShape(f, t, o.flip(), c), { key: k }));
   };
-  M.svg = () => M.arrowShapes().map(a => `<g opacity=".8"><path d="${a.d}" fill="none" stroke="${a.color}" stroke-width="${a.w}" stroke-linejoin="miter"/><polygon points="${a.head}" fill="${a.color}"/></g>`).join('');
+  M.svg = () => {
+    const fresh = M.fresh && !M.fresh.startsWith('sq') ? M.takeFresh() : null;
+    return M.arrowShapes().map(a => `<g opacity=".8" class="mkarrow${a.key && a.key === fresh ? ' new' : ''}"><path d="${a.d}" pathLength="1" fill="none" stroke="${a.color}" stroke-width="${a.w}" stroke-linejoin="miter"/><polygon points="${a.head}" fill="${a.color}"/></g>`).join('');
+  };
   M.paintCanvas = ctx => {   // after the pieces (arrows) — squares are painted by drawBoardCanvas under the pieces
-    const k = ctx.canvas.width / 800;
-    ctx.save(); ctx.scale(k, k); ctx.globalAlpha = 0.8;
+    const k = ctx.canvas.width / 800, el = performance.now() - M.freshT, growing = M.fresh && el < 300 && motionOK();
+    ctx.save(); ctx.scale(k, k);
     for (const a of M.arrowShapes()) {
+      const p = growing && a.key === M.fresh ? clamp01(el / 200) : 1, ph = growing && a.key === M.fresh ? clamp01((el - 140) / 160) : 1;
+      ctx.globalAlpha = 0.8;
       ctx.strokeStyle = ctx.fillStyle = a.color; ctx.lineWidth = a.w; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
-      ctx.stroke(new Path2D(a.d)); ctx.fill(new Path2D('M' + a.head.replace(/ /g, ' L') + ' Z'));
+      if (p < 1) ctx.setLineDash([a.len * (1 - Math.pow(1 - p, 3)), a.len + 1]); else ctx.setLineDash([]);
+      ctx.stroke(new Path2D(a.d)); ctx.setLineDash([]);
+      if (ph > 0) {   // the head pops in once the shaft is nearly drawn
+        const [tx, ty] = a.head.split(' ')[0].split(',').map(Number), s = ph < 1 ? 1 - Math.pow(1 - ph, 3) + 0.25 * Math.sin(Math.PI * ph) : 1;
+        ctx.save(); ctx.globalAlpha = 0.8 * Math.min(1, ph * 2); ctx.translate(tx, ty); ctx.scale(Math.max(0.05, s), Math.max(0.05, s)); ctx.translate(-tx, -ty);
+        ctx.fill(new Path2D('M' + a.head.replace(/ /g, ' L') + ' Z')); ctx.restore();
+      }
     }
     ctx.restore();
+    if (growing) requestAnimationFrame(() => o.redraw());
+    else if (M.fresh && M.fresh.startsWith('sq') && el >= 300) M.fresh = null;
   };
+  M.squareFresh = sq => (M.fresh === 'sq' + sq && motionOK() ? clamp01((performance.now() - M.freshT) / 200) : 1);
   o.el.addEventListener('contextmenu', e => e.preventDefault());
   o.el.addEventListener('pointerdown', e => {
     if (e.button === 2) {
@@ -479,7 +518,8 @@ function markArrowShape(from, to, flip, color) {
   const s0 = [start[0] + sx / sl * 20, start[1] + sy / sl * 20];   // start just off the centre of the first square
   const shaft = [s0, ...pts.slice(1, -1), [bx + ux, by + uy]];
   const r = v => Math.round(v * 10) / 10;
-  return { color, w, d: 'M' + shaft.map(([x, y]) => r(x) + ' ' + r(y)).join(' L'),
+  let total = 0; for (let i = 1; i < shaft.length; i++) total += Math.hypot(shaft[i][0] - shaft[i - 1][0], shaft[i][1] - shaft[i - 1][1]);
+  return { color, w, len: total, d: 'M' + shaft.map(([x, y]) => r(x) + ' ' + r(y)).join(' L'),
     head: `${r(tipX)},${r(tipY)} ${r(bx - uy * hw)},${r(by + ux * hw)} ${r(bx + uy * hw)},${r(by - ux * hw)}` };
 }
 
@@ -568,13 +608,48 @@ const fmtDate = ms => new Date(ms).toLocaleDateString(undefined, { year: 'numeri
 /* small board images (collection thumbnails, PDF diagrams) drawn on a canvas */
 function drawBoardCanvas(cv, fen, o = {}) {
   const sz = cv.width, q = sz / 8, ctx = cv.getContext('2d'), pos = parseFen(fen), [l, d] = BOARD_THEMES[SET.board] || BOARD_THEMES.green;
-  const flip = !!o.flip;
+  const flip = !!o.flip, chk = checkInfo(pos);
+  const mo = canvasMotion(cv, fen, pos, flip, o);   // o.animate + o.redraw: play the move that led here
+  const xy = s => [(flip ? 7 - (s & 7) : s & 7) * q, (flip ? s >> 3 : 7 - (s >> 3)) * q];
+  const img = p => PIECE_IMG[(isWhite(p) ? 'w' : 'b') + p.toLowerCase()];
   for (let s = 0; s < 64; s++) {
-    let f = s & 7, r = s >> 3; const x = (flip ? 7 - f : f) * q, y = (flip ? r : 7 - r) * q;
+    const f = s & 7, r = s >> 3, [x, y] = xy(s);
     ctx.fillStyle = (f + r) % 2 ? l : d; ctx.fillRect(x, y, q, q);
-    if (o.hl && o.hl.includes(s)) { ctx.fillStyle = (o.hlColor || '#f7c631') + '99'; ctx.fillRect(x, y, q, q); }
-    const mk = o.marks && o.marks.squareColor(s); if (mk) { ctx.fillStyle = mk + 'cc'; ctx.fillRect(x, y, q, q); }
-    const p = pos.b[s];
-    if (p) { const im = PIECE_IMG[(isWhite(p) ? 'w' : 'b') + p.toLowerCase()]; if (im && im.complete) ctx.drawImage(im, x, y, q, q); }
+    if (o.hl && o.hl.includes(s)) { ctx.save(); if (mo && mo.plan) ctx.globalAlpha = clamp01(mo.el / (mo.ms * 0.9)); ctx.fillStyle = (o.hlColor || '#f7c631') + '99'; ctx.fillRect(x, y, q, q); ctx.restore(); }
+    if (chk && chk.sq === s) { ctx.save(); if (mo && mo.chk) ctx.globalAlpha = clamp01((mo.el - mo.shake0 + 60) / 220); ctx.fillStyle = CHECK_RED + 'cc'; ctx.fillRect(x, y, q, q); ctx.restore(); }
+    const mk = o.marks && o.marks.squareColor(s);
+    if (mk) {
+      const t = o.marks.squareFresh ? o.marks.squareFresh(s) : 1, k = 0.6 + 0.4 * (1 - Math.pow(1 - t, 3));
+      ctx.save(); ctx.globalAlpha = t; ctx.fillStyle = mk + 'cc'; ctx.fillRect(x + q * (1 - k) / 2, y + q * (1 - k) / 2, q * k, q * k); ctx.restore();
+      if (t < 1) requestAnimationFrame(() => o.redraw && o.redraw());
+    }
+  }
+  const plan = mo && mo.plan, moving = new Set(plan ? plan.moves.map(m => m.to).concat(plan.appear.map(a => a.sq)) : []);
+  // standing pieces (the king in check shakes; a mated king is tilted)
+  for (let s = 0; s < 64; s++) {
+    const p = pos.b[s]; if (!p || moving.has(s)) continue;
+    const [x, y] = xy(s);
+    if (chk && chk.sq === s) {
+      let t = {};
+      if (mo && mo.chk) { const sh = shakeAt((mo.el - mo.shake0) / mo.shakeMs); t = { dx: sh.x * q, r: sh.r }; if (chk.mate) t.r += MATE_TILT * clamp01((mo.el - mo.shake0 - mo.shakeMs * 0.85) / 220); }
+      else if (chk.mate) t = { r: MATE_TILT };
+      drawPieceAt(ctx, img(p), x, y, q, t);
+    } else drawPieceAt(ctx, img(p), x, y, q);
+  }
+  if (plan) {
+    const ms = mo.ms;
+    for (const c of plan.caps) {   // knocked over, away from the attacker
+      const [x, y] = xy(c.sq), att = plan.moves[0], dir = xy(att.from)[0] <= x ? 1 : -1, u = clamp01((mo.el - ms * 0.62) / (ms * 1.25));
+      const tip = u < 0.28 ? (u / 0.28) : 1, fall = u < 0.28 ? 0 : easeIn2((u - 0.28) / 0.72);
+      drawPieceAt(ctx, img(c.piece), x, y, q, { r: dir * (9 * tip + 59 * fall), dx: dir * 0.14 * q * fall, dy: 0.26 * q * fall - 0.03 * q * tip * (1 - fall), sx: 1 - 0.4 * fall, sy: 1 - 0.4 * fall, a: 1 - fall });
+    }
+    for (const a of plan.appear) { const [x, y] = xy(a.sq); drawPieceAt(ctx, img(a.piece), x, y, q, { a: clamp01(mo.el / ms) }); }
+    plan.moves.forEach((m, k) => {
+      const delay = k ? ms * 0.22 : 0, t = clamp01((mo.el - delay) / ms), [x1, y1] = xy(m.from), [x2, y2] = xy(m.to);
+      const p = piecePath(t, /n/i.test(m.piece) && !m.promo), shown = m.promo && t >= TRAVEL ? m.promo : m.piece;
+      let sx = p.sx, sy = p.sy;
+      if (m.promo && t >= TRAVEL) { const v = clamp01((mo.el - ms * TRAVEL) / 340); const pop = v < 0.6 ? 0.5 + 0.66 * (v / 0.6) : 1.16 - 0.16 * ((v - 0.6) / 0.4); sx = sy = pop; }
+      drawPieceAt(ctx, img(shown), x2, y2, q, { dx: (x1 - x2) * p.k, dy: (y1 - y2) * p.k - p.lift * q * 0.34, sx, sy, sh: p.sh });
+    });
   }
 }

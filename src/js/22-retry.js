@@ -70,7 +70,7 @@ function finishItem(ok) {
   const R = S.retry;
   R.results[R.k] = ok && !R.usedHint ? 'solved' : ok ? 'hinted' : 'revealed';
   if (ok) playSound('good');
-  renderAll(S.v ? { from: S.v.moves[0].from, to: S.v.moves[0].to, flag: S.v.moves[0].flag, capPiece: S.v.moves[0].cap } : null);
+  renderAll(S.v ? { from: S.v.moves[0].from, to: S.v.moves[0].to, flag: S.v.moves[0].flag, capPiece: S.v.moves[0].cap, promo: S.v.moves[0].promo || (S.v.moves[0].uci || '').slice(4) } : null);
 }
 function reveal() {
   const R = S.retry, rec = S.res.moves[R.i], fen = S.game.plies[R.i].fenBefore;

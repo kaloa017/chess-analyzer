@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.12.0
+**Motion, check and planning marks**
+- **Pieces** are lifted, glide, and land with a small squash. **Knights hop** in an arc. In castling the rook follows the king a moment later. A **captured piece is knocked over**, tipping away from the attacker, with a faint ring on the square. A promoting pawn travels as a pawn and **pops into its new piece**. The puzzle and Play boards now animate too, including takebacks.
+- **Check:** the king's square turns red and the king **shakes** briefly. On **checkmate** the king is left tilted. This works on all three boards. Screen readers hear "in check" / "checkmate" in the board's description.
+- **Right-click marks** use exactly the check red. New marked squares fade in from the centre, and new planning arrows draw out from their start square (right-drag, as before; Shift / Ctrl / Alt for other colours).
+- **Menus:** tab bars and the main navigation have an indicator that moves like an inchworm (leading edge first). A new tab's panel slides in from the side of the chosen tab. Pages lay their cards down one after another. Dialogs rise and settle, folding sections unfold, buttons give slightly when pressed, and phone sheets and the evaluation bar move on a softer curve.
+- Re-rendering the board no longer rebuilds every square: only changed squares are replaced, so a move's animation isn't cut off by an update arriving mid-move.
+- **Reduce motion** (Settings, or the system setting) turns all of this movement off. The red check square and marks still show.
+- Analysis: the coach, report and PDF show the same before/after evaluations as the bar and graph. A MultiPV line searched less deeply than the main line is no longer used as the second-best move. Saved reviews are re-labelled once.
+
 ## 3.11.2
 **Phones: board and evaluation bar**
 - The evaluation bar is now **horizontal, directly above the board**, at the board's width. White's part grows from the left (from the right when the board is flipped) and shows White's winning chance, the same value as the desktop bar. The number sits on the side that is ahead, and the bar updates on every move.

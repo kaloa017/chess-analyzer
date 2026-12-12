@@ -358,7 +358,7 @@ function pzAnalyse() {
 function pzDraw() {
   const cv = $('puzBoard'); if (!cv) return;
   const fen = PZ.pos ? toFen(PZ.pos) : START_FEN, hl = PZ.lastMove ? [PZ.lastMove.from, PZ.lastMove.to] : [];
-  drawBoardCanvas(cv, fen, { hl, hlColor: '#f7c631', flip: PZ.flip, marks: PZ.marks });
+  drawBoardCanvas(cv, fen, { hl, hlColor: '#f7c631', flip: PZ.flip, marks: PZ.marks, animate: true, redraw: pzDraw });
   const ctx = cv.getContext('2d'), q = cv.width / 8;
   const xy = s => [(PZ.flip ? 7 - (s & 7) : s & 7) * q, (PZ.flip ? s >> 3 : 7 - (s >> 3)) * q];
   const tint = (s, c) => { const [x, y] = xy(s); ctx.fillStyle = c; ctx.fillRect(x, y, q, q); };

@@ -389,7 +389,7 @@ function plDraw() {
   const cv = $('plBoard'); if (!cv) return;
   plPalette();
   const pos = PL.edit || PL.pos, fen = toFen(pos), last = !PL.edit && PL.hist[PL.hist.length - 1];
-  drawBoardCanvas(cv, fen, { hl: last ? [last.from, last.to] : [], hlColor: last && last.rec ? CLS[last.rec.cls].color : '#f7c631', flip: PL.flip, marks: PL.edit ? null : PL.marks });
+  drawBoardCanvas(cv, fen, { hl: last ? [last.from, last.to] : [], hlColor: last && last.rec ? CLS[last.rec.cls].color : '#f7c631', flip: PL.flip, marks: PL.edit ? null : PL.marks, animate: !PL.edit, redraw: plDraw });
   const ctx = cv.getContext('2d'), q = cv.width / 8;
   const xy = s => [(PL.flip ? 7 - (s & 7) : s & 7) * q, (PL.flip ? s >> 3 : 7 - (s >> 3)) * q];
   if (PL.sel != null) { const [x, y] = xy(PL.sel); ctx.fillStyle = 'rgba(120,200,60,.45)'; ctx.fillRect(x, y, q, q); }

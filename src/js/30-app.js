@@ -84,6 +84,7 @@ function showView(v) {
   else if (v === 'play') renderPlay();
   else if (S.game) renderAll(false);
   fitSoon();
+  enterView($('view-' + v));
 }
 
 /* ---------- import dialog ---------- */
@@ -425,6 +426,7 @@ async function init() {
   const warm = () => { preloadSounds(); removeEventListener('pointerdown', warm); removeEventListener('keydown', warm); };
   addEventListener('pointerdown', warm); addEventListener('keydown', warm);
   applySettings();
+  initMotionUi();
   if (window.ResizeObserver) new ResizeObserver(fitSoon).observe($('left'));
   S.threats = SET.threats; $('tThreats').checked = S.threats;
   bindReviewUi();

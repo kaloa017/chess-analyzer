@@ -11,7 +11,7 @@ function goto(i, o = {}) {
   S.v = null; S.sel = null;
   S.idx = n;
   let anim = null;
-  if (fwd && !o.noAnim) { const p = S.game.plies[n - 1]; anim = { from: p.from, to: p.to, flag: p.flag, capPiece: p.cap }; }
+  if (fwd && !o.noAnim) { const p = S.game.plies[n - 1]; anim = { from: p.from, to: p.to, flag: p.flag, capPiece: p.cap, promo: p.promo || (p.uci || '').slice(4) }; }
   if (fwd) {
     const p = S.game.plies[n - 1];
     if (!RENDER.defer || performance.now() - (goto.snd || 0) > 90) { goto.snd = performance.now(); moveSound(p.san, p.color); }   // no sound pile-up while a key repeats
@@ -22,7 +22,7 @@ function goto(i, o = {}) {
 function step(d) {
   if (S.retry) return;
   if (S.v) {
-    if (d > 0 && S.v.at < S.v.moves.length) { const m = S.v.moves[S.v.at++]; moveSound(m.san); renderAll({ from: m.from, to: m.to, flag: m.flag, capPiece: m.cap }); return; }
+    if (d > 0 && S.v.at < S.v.moves.length) { const m = S.v.moves[S.v.at++]; moveSound(m.san); renderAll({ from: m.from, to: m.to, flag: m.flag, capPiece: m.cap, promo: m.promo || (m.uci || '').slice(4) }); return; }
     if (d < 0) { if (S.v.at > 0) S.v.at--; if (S.v.at === 0) { const b = S.v.base; S.v = null; S.idx = b; } renderAll(); return; }
     if (d > 0) return;
   }
@@ -36,7 +36,7 @@ async function onBoardMove(uci, o = {}) {
   if (S.retry) return retryMove(uci, o);
   const fen = curFen(), pos = parseFen(fen), m = parseUci(pos, uci);
   if (!m) return;
-  const anim = o.dragged ? null : { from: m.from, to: m.to, flag: m.flag, capPiece: m.cap };
+  const anim = o.dragged ? null : { from: m.from, to: m.to, flag: m.flag, capPiece: m.cap, promo: m.promo || (m.uci || '').slice(4) };
   if (!inVar() && S.game.plies[S.idx] && S.game.plies[S.idx].uci === uci) { goto(S.idx + 1, { noAnim: o.dragged }); return; }
   if (S.v && S.v.moves[S.v.at] && S.v.moves[S.v.at].uci === uci) { const mv = S.v.moves[S.v.at++]; moveSound(mv.san); renderAll(anim); return; }
   const hist = curHist(), prevRec = inVar() ? (S.v.moves[S.v.at - 1].evalr ? { ...S.v.moves[S.v.at - 1], ...S.v.moves[S.v.at - 1].evalr.rec } : null) : (S.idx ? plyRec(S.idx - 1) : null);
@@ -71,7 +71,7 @@ function playLine(li, k) {
   S.v.at += seq.length;
   const last = seq[seq.length - 1];
   moveSound(last.san);
-  renderAll(seq.length === 1 ? { from: last.from, to: last.to, flag: last.flag, capPiece: last.cap } : null);
+  renderAll(seq.length === 1 ? { from: last.from, to: last.to, flag: last.flag, capPiece: last.cap, promo: last.promo || (last.uci || '').slice(4) } : null);
 }
 
 /* ---------- engine lines for the displayed position (top 3, on demand) ---------- */
@@ -191,7 +191,7 @@ function playBestAt(idx) {
   const seq = sanLine(curFen(), [mv.bestUci], 1); if (!seq.length) { S.idx = idx; renderAll(); return; }
   startVar('Engine’s choice'); S.v.ret = idx; seq[0].lineEval = mv.evBefore; S.v.moves.push(seq[0]); S.v.at = 1;
   moveSound(seq[0].san);
-  renderAll({ from: seq[0].from, to: seq[0].to, flag: seq[0].flag, capPiece: seq[0].cap });
+  renderAll({ from: seq[0].from, to: seq[0].to, flag: seq[0].flag, capPiece: seq[0].cap, promo: seq[0].promo || (seq[0].uci || '').slice(4) });
 }
 /* The explanation lives in its own tab ("Explanation"); the card element only exists while that tab is shown. */
 function renderCoach() {

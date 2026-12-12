@@ -134,8 +134,7 @@ main.review{display:grid;grid-template-columns:auto var(--sidew,440px);gap:22px;
 .pc{position:relative;z-index:2;width:100%;height:100%;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .pc img{display:block;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}
 .pc.ghosted{opacity:.3}
-.pc.capghost{position:absolute;inset:0;z-index:3;animation:capFade var(--anim) ease-out forwards}
-@keyframes capFade{to{opacity:0;transform:scale(.85)}}
+.pc.capghost{position:absolute;inset:0;z-index:3}
 .dragimg{position:fixed;z-index:50;pointer-events:none}
 .tgt{position:absolute;z-index:3;width:30%;height:30%;border-radius:50%;background:rgba(0,0,0,.16);pointer-events:none}
 /* capture: a thick ring that hugs the square's edges (like Chess.com), so the piece on the square never hides it */
@@ -868,3 +867,68 @@ html[data-w=phone] #evalbar.horiz #evaltxt{top:0;bottom:0;display:flex;align-ite
 html[data-w=phone] #view-review .player{width:var(--sq);max-width:100%;margin-left:auto;margin-right:auto;padding-left:0}
 @media (prefers-reduced-motion:reduce){html[data-w=phone] #evalbar.horiz #evalfill{transition:none}}
 @media (max-height:620px){html[data-w=phone] .pcoach{height:46px}html[data-w=phone] .pcoach .pcbub{font-size:12.5px;line-height:1.25}}
+
+/* ---------- motion (19-motion.js) ---------- */
+/* check: the king's square turns red (the same red as a right-click mark); the king shakes once when the check appears */
+#board .sq.chk::after{content:"";position:absolute;inset:0;z-index:1;background:#eb6150;opacity:.8;pointer-events:none}
+#board.fresh .sq.chk::after{animation:chkIn .22s ease-out both;animation-delay:calc(var(--anim) * .8)}
+@keyframes chkIn{from{opacity:0}to{opacity:.8}}
+#board .pc.mated{transform:rotate(-12deg);transform-origin:50% 88%}
+#board.fresh .pc.shake{transform-origin:50% 88%;animation:kingShake .48s linear both;animation-delay:calc(var(--anim) * .85)}
+#board.fresh .pc.mated{animation:kingShake .64s linear,kingTilt .3s cubic-bezier(.3,1.6,.5,1) both;animation-delay:calc(var(--anim) * .85),calc(var(--anim) * .85 + .6s)}
+@keyframes kingShake{0%,100%{transform:none}12%{transform:translateX(-6%) rotate(-6deg)}26%{transform:translateX(5%) rotate(5deg)}40%{transform:translateX(-3.5%) rotate(-3.5deg)}54%{transform:translateX(2.4%) rotate(2.4deg)}68%{transform:translateX(-1.4%) rotate(-1.4deg)}82%{transform:translateX(.6%) rotate(.6deg)}}
+@keyframes kingTilt{from{transform:none}to{transform:rotate(-12deg)}}
+/* last-move squares and the classification badge arrive with the piece */
+#board.fresh .sq.hl::before{animation:hlIn calc(var(--anim) * .9 + 60ms) ease-out both}
+@keyframes hlIn{from{opacity:0}}
+#board.fresh .badge{animation:badgePop .34s cubic-bezier(.3,1.7,.5,1) both;animation-delay:calc(var(--anim) * .8)}
+@keyframes badgePop{from{transform:scale(0) rotate(-40deg);opacity:0}to{transform:none;opacity:1}}
+/* a capture sends a faint ring across the square */
+.sq .impact{position:absolute;inset:8%;z-index:4;border-radius:50%;border:3px solid rgba(255,255,255,.55);pointer-events:none;opacity:0;animation:impact .42s ease-out both;animation-delay:calc(var(--anim) * .8)}
+@keyframes impact{from{transform:scale(.35);opacity:.9}to{transform:scale(1.15);opacity:0}}
+/* planning marks: a new square fades in from the centre, a new arrow is drawn from its start square */
+#board .sq.mk.mknew::after{animation:mkIn .2s cubic-bezier(.2,.8,.3,1) both}
+@keyframes mkIn{from{opacity:0;transform:scale(.6)}}
+.mkarrow.new path{stroke-dasharray:1;animation:arrowDraw .2s cubic-bezier(.3,.7,.4,1) both}
+.mkarrow.new polygon{transform-box:fill-box;transform-origin:center;animation:headPop .16s .14s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes arrowDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes headPop{from{transform:scale(0);opacity:0}}
+/* tab and navigation indicator: the leading edge moves first, the other edge follows (inchworm) */
+.tabs.has-ink,#nav.has-ink{position:relative}
+.tabs.has-ink>button.on,.tabs.has-ink>[role=tab][aria-selected=true]{border-bottom-color:transparent}
+#nav.has-ink>button.on{border-bottom-color:transparent}
+.tabs>.ink,#nav>.ink{position:absolute;bottom:-1px;height:2px;background:var(--accent);border-radius:2px;pointer-events:none;
+  transition:left .26s cubic-bezier(.5,0,.2,1),right .26s cubic-bezier(.5,0,.2,1),opacity .15s}
+.tabs button,#nav button{transition:color .18s}
+html[data-w=phone] #nav>.ink{bottom:auto;top:0;height:3px;border-radius:0 0 3px 3px}
+/* a new page lays its cards down one after another, slightly tilted, like cards placed on a table */
+.page.enter>*,.page.enter .card,.page.enter .pz-side>*,.review.enter>#right>.card{animation:cardDown .42s cubic-bezier(.2,.75,.25,1) both}
+.page.enter>*:nth-child(2),.page.enter .card:nth-of-type(2){animation-delay:.04s}
+.page.enter>*:nth-child(3),.page.enter .card:nth-of-type(3){animation-delay:.08s}
+.page.enter>*:nth-child(4),.page.enter .card:nth-of-type(4){animation-delay:.12s}
+.page.enter>*:nth-child(n+5),.page.enter .card:nth-of-type(n+5){animation-delay:.16s}
+@keyframes cardDown{from{opacity:0;transform:translateY(14px) rotateX(24deg)}to{opacity:1;transform:none}}
+.page.enter>*,.page.enter .card{transform-origin:50% 0}
+/* switching the panel of a tab bar: the new panel slides in from the side of the tab that was chosen */
+.panel-in-r{animation:panelR .26s cubic-bezier(.2,.75,.25,1) both}.panel-in-l{animation:panelL .26s cubic-bezier(.2,.75,.25,1) both}
+@keyframes panelR{from{opacity:0;transform:translateX(18px)}}@keyframes panelL{from{opacity:0;transform:translateX(-18px)}}
+/* dialogs rise and settle; the backdrop fades */
+dialog[open]{animation:dlgIn .28s cubic-bezier(.2,.9,.3,1.12) both}
+dialog[open]::backdrop{animation:fadeIn .25s ease-out both}
+@keyframes dlgIn{from{opacity:0;transform:translateY(14px) scale(.96)}}
+@keyframes fadeIn{from{opacity:0}}
+/* folding sections unfold */
+details[open]>:not(summary){animation:unfold .24s cubic-bezier(.2,.75,.25,1) both}
+@keyframes unfold{from{opacity:0;transform:translateY(-6px)}}
+/* buttons give under the finger */
+.btn{transition:transform .12s cubic-bezier(.3,.7,.4,1),background-color .15s,border-color .15s,color .15s}
+.btn:active:not(:disabled){transform:scale(.96)}
+/* phone sheets glide in on a softer curve */
+html[data-w=phone].sheet #right,html[data-w=phone] .vsheet.open{transition-timing-function:cubic-bezier(.22,1,.36,1);transition-duration:.32s}
+/* evaluation bar settles smoothly */
+#evalfill{transition:height .45s cubic-bezier(.22,1,.36,1)}
+html[data-w=phone] #evalbar.horiz #evalfill{transition:width .45s cubic-bezier(.22,1,.36,1)}
+@media (prefers-reduced-motion:reduce){.tabs>.ink,#nav>.ink{transition:none}#evalfill,html[data-w=phone] #evalbar.horiz #evalfill{transition:none}.btn:active:not(:disabled){transform:none}}
+body.reduce-motion .btn:active:not(:disabled){transform:none}
+body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation-delay:0s!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-delay:0s!important}}
