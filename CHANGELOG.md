@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.11.2
+**Phones: board and evaluation bar**
+- The evaluation bar is now **horizontal, directly above the board**, at the board's width. White's part grows from the left (from the right when the board is flipped) and shows White's winning chance, the same value as the desktop bar. The number sits on the side that is ahead, and the bar updates on every move.
+- The board is **exactly centred**. The rank numbers on the left are balanced by an empty strip on the right, and the player rows line up with the board's edges.
+- Checked at 320, 375, 390 and 430 px wide: square board, no sideways or vertical scrolling.
+- Short screens (under 620 px tall) get a slightly smaller coach bubble, so the board stays usable.
+- The bar tells screen readers its value (*Evaluation +1.3 from White's side, White's winning chance 70%*).
+- Desktop is unchanged.
+
 ## 3.11.1
 **Phones: the rest of the pages without page scrolling**
 - **Chess.com**:

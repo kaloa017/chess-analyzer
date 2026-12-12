@@ -196,3 +196,41 @@ test('phone Settings: Jump to section shows one section; About & updates one tap
     assert.deepEqual(p.errors, []);
   } finally { await ctx.browser.close(); }
 });
+
+test('7.5 phone board: horizontal eval bar above an exactly centred square board at 320/375/390/430; follows navigation; desktop unchanged', async () => {
+  const ctx = await launch(); await setFast(ctx.context);
+  try {
+    const p = await openApp(ctx.context);
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.evaluate(pgn => importText(pgn), OPERA);
+    await p.waitForFunction(() => S.res && !S.res.partial && !S.running, null, { timeout: 120000 });
+    for (const [w, h] of [[320, 568], [375, 667], [390, 844], [430, 932]]) {
+      await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(300);
+      for (const i of [0, 9, 20]) {
+        await p.evaluate(x => goto(x), i);
+        const m = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); const bar = r('#evalbar'), bd = r('#board');
+          return { bar: { l: bar.left, r: bar.right, b: bar.bottom, w: bar.width, h: bar.height }, bd: { l: bd.left, r: bd.right, t: bd.top, w: bd.width, h: bd.height }, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight,
+            now: +document.getElementById('evalbar').getAttribute('aria-valuenow'), want: Math.round(scoreToWin(S.res.evals[S.idx])), fill: parseFloat(document.getElementById('evalfill').style.width) }; });
+        assert.ok(m.bar.w > m.bar.h * 5, `${w}px: the eval bar is horizontal`);
+        assert.ok(m.bar.b <= m.bd.t + 0.5 && Math.abs(m.bar.l - m.bd.l) < 1 && Math.abs(m.bar.r - m.bd.r) < 1, `${w}px: directly above the board, same width`);
+        assert.ok(Math.abs((m.bd.l + m.bd.r) / 2 - w / 2) < 0.51, `${w}px: the board is centred`);
+        assert.ok(Math.abs(m.bd.w - m.bd.h) < 0.5, 'square');
+        assert.equal(m.sw, w, 'no horizontal overflow');
+        assert.ok(m.sh <= h, 'no vertical scrolling');
+        assert.equal(m.now, m.want, `move ${i}: the bar shows the evaluation of the shown position`);
+        assert.ok(Math.abs(m.fill - m.want) < 1, 'the white part is White’s winning chance');
+      }
+    }
+    await p.evaluate(() => { S.flip = true; renderAll(); });
+    assert.equal(await p.evaluate(() => document.getElementById('evalfill').style.right), '0px', 'flipped: White grows from the right');
+    await p.evaluate(() => { S.flip = false; renderAll(); goto(0); });
+    const sq = async s => p.evaluate(x => { const r = document.getElementById('board').getBoundingClientRect(), q = r.width / 8; return [r.left + ((x & 7) + .5) * q, r.top + (7 - (x >> 3) + .5) * q]; }, s);
+    const [a, b] = await sq(11), [c, d] = await sq(27);
+    await p.mouse.click(a, b); await p.mouse.click(c, d);
+    await p.waitForFunction(() => S.v && S.v.moves.length === 1 && S.v.moves[0].san === 'd4');
+    await p.setViewportSize({ width: 1400, height: 900 }); await p.waitForTimeout(300);
+    const dsk = await p.evaluate(() => { const b = document.getElementById('evalbar').getBoundingClientRect(), bd = document.getElementById('board').getBoundingClientRect(); return { horiz: document.getElementById('evalbar').classList.contains('horiz'), w: b.width, sameH: Math.abs(b.height - bd.height) < 1, left: b.right <= bd.left }; });
+    assert.deepEqual(dsk, { horiz: false, w: 18, sameH: true, left: true }, 'desktop keeps the vertical bar beside the board');
+    assert.deepEqual(p.errors, []);
+  } finally { await ctx.browser.close(); }
+});

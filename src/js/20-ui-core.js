@@ -46,7 +46,7 @@ function fitLayout() {
   if (modeChanged) {
     placePhoneParts(mode === 'phone'); if (typeof placeQuickStart === 'function') placeQuickStart(); for (const k in VSHEETS) placeViewSheet(k);
     // the phone coach bubble, move strip and action bar are only drawn in phone mode: draw them now
-    if (typeof renderPhoneReview === 'function') try { renderPhoneReview(); renderStrip(); } catch (e) { /* drawn on the next render */ }
+    if (typeof renderPhoneReview === 'function') try { renderPhoneReview(); renderStrip(); renderEvalBar(); } catch (e) { /* drawn on the next render */ }
   }
   const set = (k, v) => root.style.setProperty(k, v + 'px');
   set('--vw', W); set('--vh', H);
@@ -70,9 +70,11 @@ function fitLayout() {
     // phone: the whole review fits one screen (top bar, coach, players, board, move strip, buttons, bottom tabs)
     const navH = ($('nav') && $('nav').offsetHeight) || 56;
     const pchrome = UI.chrome && UI.chrome < 400 ? UI.chrome : 250;
-    sq = Math.min(W - 20 - ev - crd, H - topH - navH - pchrome - 20);   // 20: page padding and a little air
+    // width: page padding (20) and the coordinate strip on each side (2 × crd, the right one empty) so the board is
+    // centred exactly; the eval bar is horizontal above the board on phones, so it costs height (measured in pchrome)
+    sq = Math.min(W - 20 - 2 * crd, H - topH - navH - pchrome - 20);
   }
-  set('--sq', clamp(sq, mode === 'phone' ? 180 : 240, 4000)); set('--sidew', sideW);
+  set('--sq', clamp(sq, mode === 'phone' ? 150 : 240, 4000)); set('--sidew', sideW);
   let pzw = W <= 860 ? Math.min(W - 40, Math.max(300, H - topH - 150)) : Math.min(W - 40 - 20 - 320, H - topH - 150, cap);
   if (mode === 'phone') {
     // Puzzles / Play on phones: the board shrinks so it, its labels and the main card fit one screen
@@ -365,19 +367,47 @@ function shownEval() {
   if (S.res && S.res.evals[S.idx]) return S.res.evals[S.idx];
   return null;
 }
-function renderEvalBar() {
-  const fill = $('evalfill'), txt = $('evaltxt'), sc = shownEval();
-  if (!sc || (S.retry && !S.retry.locked)) { fill.style.height = '50%'; txt.textContent = ''; $('evalbar').title = 'No evaluation yet'; return; }
+/* The eval bar: White's share of the bar is White's winning chance (same value on every layout). Desktop: vertical,
+   White's part grows from White's side of the board (bottom, or top when flipped). Phones: horizontal above the board,
+   White's part grows from the left (from the right when the board is flipped), the number on the side ahead. */
+function evalBarState(sc, flip) {
+  if (!sc) return null;
   const w = sc.mate === 0 ? (sc.cp < 0 ? 0 : 100) : scoreToWin(sc);
-  fill.style.height = w + '%';
-  fill.style.top = S.flip ? '0' : 'auto'; fill.style.bottom = S.flip ? 'auto' : '0';
-  let label = fmtEval(sc).replace('+M', 'M').replace('-M', 'M');
-  if (document.documentElement.dataset.w === 'phone' && sc.mate == null) label = Math.abs(sc.cp / 100).toFixed(1);   // narrow bar: "2.4" like Chess.com
-  txt.textContent = SET.evalBarNumbers ? label : '';
-  $('evalbar').title = 'Evaluation ' + fmtEval(sc) + ' (White’s view)';
-  txt.style.color = w > 50 ? '#333' : '#eee';
-  txt.style.top = S.flip ? (w > 50 ? '0' : 'auto') : (w > 50 ? 'auto' : '0');
-  txt.style.bottom = S.flip ? (w > 50 ? 'auto' : '0') : (w > 50 ? '0' : 'auto');
+  const whiteAhead = w > 50 || (w === 50 && !(sc.cp < 0));
+  return { w, whiteAhead, label: fmtEval(sc), short: sc.mate != null && sc.mate !== 0 ? 'M' + Math.abs(sc.mate) : sc.mate === 0 ? (sc.cp < 0 ? '0-1' : '1-0') : Math.abs(sc.cp / 100).toFixed(1), flip: !!flip };
+}
+function renderEvalBar() {
+  const bar = $('evalbar'), fill = $('evalfill'), txt = $('evaltxt'), sc = shownEval();
+  const horiz = document.documentElement.dataset.w === 'phone';
+  bar.classList.toggle('horiz', horiz);
+  for (const k of ['top', 'bottom', 'left', 'right', 'width', 'height']) { fill.style[k] = ''; txt.style[k] = ''; }
+  const st = !sc || (S.retry && !S.retry.locked) ? null : evalBarState(sc, S.flip);
+  bar.setAttribute('role', 'meter'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100');
+  if (!st) {
+    if (horiz) { fill.style.width = '50%'; fill.style.left = S.flip ? 'auto' : '0'; fill.style.right = S.flip ? '0' : 'auto'; } else fill.style.height = '50%';
+    txt.textContent = ''; bar.title = 'No evaluation yet';
+    bar.setAttribute('aria-valuenow', '50'); bar.setAttribute('aria-valuetext', 'No evaluation yet');
+    return;
+  }
+  const { w } = st;
+  if (horiz) {
+    fill.style.width = w + '%'; fill.style.height = '100%';
+    fill.style.left = S.flip ? 'auto' : '0'; fill.style.right = S.flip ? '0' : 'auto';
+    // the number sits at the end of the side that is ahead
+    const whiteSideLeft = !S.flip, atLeft = st.whiteAhead === whiteSideLeft;
+    txt.style.left = atLeft ? '0' : 'auto'; txt.style.right = atLeft ? 'auto' : '0';
+    txt.textContent = SET.evalBarNumbers ? (st.whiteAhead ? '+' : '−') + st.short.replace(/^[+-]/, '') : '';
+  } else {
+    fill.style.height = w + '%';
+    fill.style.top = S.flip ? '0' : 'auto'; fill.style.bottom = S.flip ? 'auto' : '0';
+    txt.textContent = SET.evalBarNumbers ? st.label.replace('+M', 'M').replace('-M', 'M') : '';
+    txt.style.top = S.flip ? (w > 50 ? '0' : 'auto') : (w > 50 ? 'auto' : '0');
+    txt.style.bottom = S.flip ? (w > 50 ? 'auto' : '0') : (w > 50 ? '0' : 'auto');
+  }
+  txt.style.color = st.whiteAhead ? '#333' : '#eee';
+  bar.title = 'Evaluation ' + st.label + ' (White’s view)';
+  bar.setAttribute('aria-valuenow', String(Math.round(w)));
+  bar.setAttribute('aria-valuetext', `Evaluation ${st.label} from White's side, White's winning chance ${Math.round(w)}%`);
 }
 
 /* ---------- planning marks, like Chess.com ----------

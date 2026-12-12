@@ -856,3 +856,15 @@ html[data-w=phone] #view-chesscom #ccStats .cctabs button{flex:none}
 /* phones, Library and Accuracy lab: the page stays put under the top bar; the content scrolls inside it */
 html[data-w=phone] body:has(:is(#view-collection,#view-calibration):not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
 html[data-w=phone] :is(#view-collection,#view-calibration):not([hidden]){height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:auto;overscroll-behavior:contain;box-sizing:border-box}
+
+/* ---------- phones: horizontal eval bar above an exactly centred board (7.5) ----------
+   Column: [eval bar] over [16px ranks | board | 16px empty]. The empty right strip mirrors the rank labels, so the
+   board's centre is the screen's centre; the eval bar and the player rows take the board's width and line up with it. */
+html[data-w=phone] #view-review .boardwrap{flex-direction:column;align-items:center;gap:4px;width:100%}
+html[data-w=phone] #view-review #boardFrame{grid-template-columns:16px var(--sq) 16px}
+html[data-w=phone] #evalbar.horiz{width:var(--sq);height:16px;margin:0;border-radius:3px;box-sizing:border-box}
+html[data-w=phone] #evalbar.horiz #evalfill{top:0;bottom:0;transition:width .3s}
+html[data-w=phone] #evalbar.horiz #evaltxt{top:0;bottom:0;display:flex;align-items:center;padding:0 5px;font-size:10px;letter-spacing:0;left:auto;right:auto}
+html[data-w=phone] #view-review .player{width:var(--sq);max-width:100%;margin-left:auto;margin-right:auto;padding-left:0}
+@media (prefers-reduced-motion:reduce){html[data-w=phone] #evalbar.horiz #evalfill{transition:none}}
+@media (max-height:620px){html[data-w=phone] .pcoach{height:46px}html[data-w=phone] .pcoach .pcbub{font-size:12.5px;line-height:1.25}}
