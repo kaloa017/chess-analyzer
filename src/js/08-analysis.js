@@ -5,7 +5,7 @@
    3. optional deep verification of the most critical positions at depth + 2
    Partial results are published while the passes run, every engine job can be cancelled, and evaluations are
    cached in memory (and persistently through an optional store) keyed by position + relevant repetition history. */
-const ANALYSIS_VERSION = 7;            // bump when classification/explanation logic changes (invalidates saved reviews)
+const ANALYSIS_VERSION = 8;            // bump when classification/explanation logic changes (invalidates saved reviews)
 const EVAL_CACHE = new Map();          // key -> result (deepest search kept)
 const EVAL_CACHE_MAX = 6000;
 const flipScore = s => ({ ...(s.mate != null ? { mate: -s.mate } : {}), ...(s.cp != null ? { cp: -s.cp } : {}) });
@@ -65,7 +65,11 @@ async function evalPosition(engine, fen, depth, o = {}) {
   const h = o.hist && o.hist.moves.length ? o.hist : { rootFen: fen, moves: [] };
   const r = await engine.analyse(h.rootFen, depth, { multipv, moves: h.moves, priority: o.priority || 0, signal: o.signal });
   if (r.partial || (o.signal && o.signal.stop)) throw abortError();     // a stopped search is incomplete: never use it
-  const res = { lines: r.lines.map(l => ({ score: l.score, pv: l.pv.slice(0, 12), depth: l.depth })), depth: r.depth || depth, mpv: multipv };
+  /* With MultiPV every line keeps the depth it last reached: if the search ends inside an iteration (time cap), the
+     main line can be one ply deeper than the others. A shallower line is kept for display but marked approximate, so
+     it is never used as "the second-best move" or as the score of the played move (see moveScores). */
+  const top = r.lines[0] ? r.lines[0].depth || 0 : 0;
+  const res = { lines: r.lines.map((l, k) => ({ score: l.score, pv: l.pv.slice(0, 12), depth: l.depth, ...(k && (l.depth || 0) < top ? { approx: true } : {}) })), depth: r.depth || depth, mpv: multipv };
   if (!res.lines.length) throw new Error('Engine returned no lines for ' + fen);
   cachePut(key, res);
   if (o.store) o.store.putEval(key, res).catch(() => {});
@@ -90,15 +94,17 @@ function rawCpLoss(bestSc, afterSc) {
 const scRaw = sc => (sc.mate != null && sc.mate !== 0 ? (sc.mate > 0 ? 1e5 : -1e5) : sc.mate === 0 ? (sc.cp < 0 ? -1e5 : 1e5) : sc.cp);
 // both the best move and the played move are past the point where winning chances stop changing (same side ahead)
 const decisiveScores = (bestSc, afterSc) => { const b = scRaw(bestSc), a = scRaw(afterSc); return (b >= 800 && a >= 800) || (b <= -800 && a <= -800); };
+// a line usable as an exact score: not approximate, and not shallower than the main line (older saved reviews)
+const exactLine = (l, L0) => !!l && !l.approx && !(l.depth && L0[0] && L0[0].depth && l.depth < L0[0].depth);
 function moveScores(e0, e1, pl) {
   const L0 = e0.lines, best = L0[0];
-  const hit = L0.find(l => l.pv[0] === pl.uci && !l.approx);
+  const hit = L0.find((l, k) => l.pv[0] === pl.uci && (k === 0 || exactLine(l, L0)));
   let afterSc;
   if (hit) afterSc = hit.score;
   else if (e1.terminal === 'mate') afterSc = { mate: 1, cp: MATE_CP };
   else if (e1.terminal === 'stalemate' || e1.terminal === 'insufficient') afterSc = { cp: 0 };
   else afterSc = flipScore(e1.lines[0].score);
-  return { best, second: L0[1] || null, isTop: best.pv[0] === pl.uci, afterSc, hit };
+  return { best, second: L0.slice(1).find(l => exactLine(l, L0)) || null, isTop: best.pv[0] === pl.uci, afterSc, hit };
 }
 const playedLineUcis = (e0, e1, pl) => { const hit = e0.lines.find(l => l.pv[0] === pl.uci); return hit ? hit.pv : [pl.uci, ...((e1.lines[0] && e1.lines[0].pv) || [])]; };
 
@@ -358,6 +364,10 @@ function summarise(game, ev, evDepth, ctx, meta) {
   const winsWhite = [];
   for (let i = 0; i <= n && ev[i]; i++) { const s = ev[i].lines[0].score; winsWhite.push(scoreWin(fensTurn(game, i) === 'w' ? s : flipScore(s))); }
   const evals = ev.map((e, i) => (e ? (fensTurn(game, i) === 'w' ? e.lines[0].score : flipScore(e.lines[0].score)) : null));
+  /* What is DISPLAYED as "the evaluation before / after this move" is each position's own search (White's view), the
+     same numbers as the eval bar and the graph. evBefore/evAfter stay the like-for-like pair the classification uses
+     (for the engine's move both come from the same search, so a best move never shows a loss from search noise). */
+  out.forEach((r, i) => { r.evPosBefore = evals[i] || null; r.evPosAfter = evals[i + 1] || null; });
   // accuracy: model-independent features first, then the selected accuracy model (see 09-accuracy.js)
   const features = accuracyFeatures(game, { moves: out, ev, evals });
   const scored = done ? scoreAccuracy(features, ctx.accModel) : null;

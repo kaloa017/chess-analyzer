@@ -176,7 +176,7 @@ function moveDetail(idx, withThreats) {
   const m = CLS[mv.cls], ex = ensureExplanation(S.res, S.game, idx - 1) || { paras: [], lines: [] };
   const btn = BAD.includes(mv.cls) && mv.bestSan ? `<div class="row tight"><button class="btn ghost sm" data-act="best" data-i="${idx}" title="Play the engine's move on the board">▶ Play ${bestMv(mv.bestSan)} instead</button>${S.res.partial ? '' : `<button class="btn ghost sm" data-act="retry" data-i="${idx}" title="Hide the answer and find the best move yourself">↻ Retry this ${m.label.toLowerCase()}</button>`}</div>` : '';
   const timeChip = pl.t != null ? `<span class="chip" title="Time spent on this move · clock left ${fmtClock(pl.clk)}">⏱ ${fmtMoveTime(pl.t)}</span>` : '';
-  const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(mv.evBefore))} → ${esc(fmtEval(mv.evAfter))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
+  const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(evShownBefore(mv)))} → ${esc(fmtEval(evShownAfter(mv)))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
   const lines = ex.lines && ex.lines.length ? `<div class="clines">${ex.lines.map(l => `<div class="cline"><b>${esc(l.label)}</b> ${esc(l.san)} <span class="chip">${esc(l.ev)}</span></div>`).join('')}</div>` : '';
   return { color: m.color, sym: m.sym, html: `<div class="ctitle" style="color:${m.color}">${moveNum(pl.full, pl.color)} ${esc(pl.san)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan)}</p>`).join('')}${lines}${btn}${withThreats ? threatHtml() : ''}` };
 }
@@ -241,7 +241,7 @@ function renderVarCoach(c) {
     else {
       const r = m.evalr.rec, k = CLS[r.cls], better = r.bestSan && r.bestUci !== m.uci;
       c.innerHTML = `<div class="big" style="background:${k.color}">${k.sym}</div><div class="cbody"><div class="ctitle" style="color:${k.color}">Your move: ${moveNum(m.full, m.color)} ${esc(m.san)} — ${k.label}</div>
-        <div class="csub"><span class="chip">${esc(fmtEval(r.evBefore))} → ${esc(fmtEval(r.evAfter))}</span>${r.loss >= 0.005 ? `<span class="chip ${BAD.includes(r.cls) ? 'bad' : ''}">−${Math.round(r.loss * 100)}% winning chances</span>` : ''}</div>
+        <div class="csub"><span class="chip">${esc(fmtEval(evShownBefore(r)))} → ${esc(fmtEval(evShownAfter(r)))}</span>${r.loss >= 0.005 ? `<span class="chip ${BAD.includes(r.cls) ? 'bad' : ''}">−${Math.round(r.loss * 100)}% winning chances</span>` : ''}</div>
         ${m.evalr.explain.paras.map(t => `<p>${hiBest(t, r.bestSan)}</p>`).join('')}
         <p class="mute">${better ? `Engine’s preferred move: ${bestMv(r.bestSan)}. ` : 'This is the engine’s top choice. '}${m.evalr.replySan ? `Expected reply: <b>${esc(m.evalr.replySan)}</b>.` : ''}</p>
         <div class="row tight">${undo}${back}</div></div>`;
@@ -424,7 +424,8 @@ function renderPhoneReview() {
       // the heading already says "Nf6 is a mistake": drop that opening from the first paragraph
       const lead = new RegExp('^' + pl.san.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+(is|was)\\b[^:.]*[:.]\\s*', 'i');
       body = ex.paras.map((t, k) => { let x = k ? t : t.replace(lead, ''); x = x.charAt(0).toUpperCase() + x.slice(1); return x ? `<p>${hiBest(x, mv.bestSan)}</p>` : ''; }).join('');
-      ev = `<span class="pcev ${mv.evAfter && (mv.evAfter.mate != null ? mv.evAfter.mate < 0 : mv.evAfter.cp < 0) ? 'b' : 'w'}">${esc(fmtEval(mv.evAfter))}</span>`;
+      const ea = evShownAfter(mv);
+      ev = `<span class="pcev ${ea && (ea.mate != null ? ea.mate < 0 : ea.cp < 0) ? 'b' : 'w'}">${esc(fmtEval(ea))}</span>`;
     } else { head = esc(pl.san); body = S.running ? 'Not analysed yet.' : ''; }
   }
   const open = !!S.pcoachOpen;

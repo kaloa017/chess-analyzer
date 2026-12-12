@@ -13,6 +13,9 @@ function scoreToCp(sc) {
 // win chance in percent (0..100). Logistic fitted by Lichess on real games.
 const cpToWin = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * clampCp(cp))) - 1);
 const scoreToWin = sc => cpToWin(scoreToCp(sc));
+// the evaluation shown for a move record: the positions' own searches (as the eval bar / graph), else the classifier's pair
+const evShownBefore = r => (r && (r.evPosBefore || r.evBefore)) || null;
+const evShownAfter = r => (r && (r.evPosAfter || r.evAfter)) || null;
 
 /* --- rating-aware interpretation (classification only; engine scores and accuracy are never altered) ---
    Weaker players convert advantages less reliably, so the same centipawn swing changes their practical winning

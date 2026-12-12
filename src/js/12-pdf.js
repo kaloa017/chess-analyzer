@@ -233,7 +233,7 @@ function reviewPdf(game, res, o = {}) {
       badge(textX + 8, y + 8, r.cls, 7.5);
       pdf.text(textX + 22, y + 12, `${moveNo(i)} ${pl.san} — ${CLS[r.cls].label}`, { size: 11.5, bold: true, color: CLS[r.cls].color });
       y += 20;
-      para(`${name(pl.color)} · ${fmtEval(r.evBefore)} -> ${fmtEval(r.evAfter)}${BAD.includes(r.cls) ? ` · -${Math.round(r.loss * 100)}% winning chances` : ''}${r.bestSan && r.bestSan !== pl.san ? ` · best was ${r.bestSan}` : ''}`, 8.5, false, U.gray, textX, textW);
+      para(`${name(pl.color)} · ${fmtEval(evShownBefore(r))} -> ${fmtEval(evShownAfter(r))}${BAD.includes(r.cls) ? ` · -${Math.round(r.loss * 100)}% winning chances` : ''}${r.bestSan && r.bestSan !== pl.san ? ` · best was ${r.bestSan}` : ''}`, 8.5, false, U.gray, textX, textW);
       y += 2;
       for (const t of ex.slice(0, 3)) { para(t, 9, false, '#333333', textX, textW, 1.35); y += 3; }
       y = Math.max(y, img ? top + 142 : y) + 8;
