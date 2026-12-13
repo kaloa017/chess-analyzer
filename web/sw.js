@@ -2,7 +2,7 @@
 // The page itself is fetched from the network first whenever there is a connection, so a new release shows up on the
 // very next start; the cached copy is only used offline. Icons and the manifest are served from the cache.
 // Chess.com and GitHub requests are never handled here (the app caches Chess.com data itself).
-const CACHE = 'chess-analyzer-v2';
+const CACHE = 'chess-analyzer-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -7,15 +7,18 @@ const PL = {
   showBotCls: true, open: 'engine', line: '', rep: null,
 };
 const PLAY_KEY = 'ca.play';
-/* Bot levels. 1–5 use Stockfish's Skill Level with a shallow search (and, at the bottom, an occasional random move,
-   like a beginner who overlooks things); 6–9 use Stockfish's own Elo limiter (UCI_Elo); 10 is full strength. The Elo
-   figures are rough guides, not measured ratings. */
+/* Bot levels. 1–5 play like a person: the engine lists its best candidate moves (MultiPV) and the bot picks one at
+   random, weighted by how much each loses (`temp`: higher = sloppier; see humanPick). Now and then (`wild`) it plays
+   a move it "didn't think through", favouring captures and checks, the moves a beginner notices first.
+   Measured on 60 positions from real Chess.com games (13 Dec 2026), these play at about 52 / 56 / 67 / 79 / 83 %
+   Chess.com-style accuracy (23 / 22 / 12 / 6 / 5 % of moves lose more than 20 win-%; levels 1–2 differ mostly in depth).
+   6–9 use Stockfish's own Elo limiter (UCI_Elo); 10 is full strength. The Elo figures are rough guides, not measured. */
 const BOT_LEVELS = [
-  { name: 'Beginner', elo: '≈ 400', skill: 0, depth: 1, rand: 0.35 },
-  { name: 'Novice', elo: '≈ 600', skill: 0, depth: 1, rand: 0.18 },
-  { name: 'Casual', elo: '≈ 800', skill: 1, depth: 2, rand: 0.08 },
-  { name: 'Improver', elo: '≈ 1000', skill: 3, depth: 3, rand: 0.03 },
-  { name: 'Intermediate', elo: '≈ 1200', skill: 5, depth: 5 },
+  { name: 'Beginner', elo: '≈ 400', human: true, depth: 1, mpv: 12, temp: 35, wild: 0.35 },
+  { name: 'Novice', elo: '≈ 600', human: true, depth: 2, mpv: 10, temp: 24, wild: 0.22 },
+  { name: 'Casual', elo: '≈ 800', human: true, depth: 3, mpv: 8, temp: 16, wild: 0.12 },
+  { name: 'Improver', elo: '≈ 1000', human: true, depth: 4, mpv: 6, temp: 11, wild: 0.06 },
+  { name: 'Intermediate', elo: '≈ 1200', human: true, depth: 5, mpv: 5, temp: 7, wild: 0.03 },
   { name: 'Club player', elo: '≈ 1400', uci: 1400, ms: 300 },
   { name: 'Strong club', elo: '≈ 1700', uci: 1700, ms: 400 },
   { name: 'Expert', elo: '≈ 2000', uci: 2000, ms: 500 },
@@ -97,6 +100,15 @@ function plOpeningMove() {
 }
 
 /* ---------- page ---------- */
+// Play's buttons: text on wide screens; on phones one row of icon tiles with short labels, so all seven fit
+const PL_ICONS = {
+  new: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4', undo: 'M9 13.5 4.5 9 9 4.5M4.5 9H15a5 5 0 0 1 0 10h-3',
+  hint: 'M9.5 18h5M10.5 21h3M12 3.5a5.5 5.5 0 0 0-3.2 10c.4.3.7.8.7 1.3v.7h5v-.7c0-.5.3-1 .7-1.3a5.5 5.5 0 0 0-3.2-10z',
+  flip: 'M7.5 4v16m0 0-3-3m3 3 3-3M16.5 20V4m0 0-3 3m3-3 3 3', edit: 'M4.5 19.5h3.8L19 8.8 15.2 5 4.5 15.7v3.8zM13.2 7l3.8 3.8',
+  analyse: 'M4.5 4.5v15h15M8 15l3.5-4 3 2.5L19 8', pgn: 'M12 4.5V15m-4.5-4.5L12 15l4.5-4.5M5 19.5h14',
+};
+const plBtn = (id, ic, full, short, title, primary = false, disabled = false) =>
+  `<button class="btn ${primary ? '' : 'ghost '}sm plb" id="${id}"${title ? ` title="${title}"` : ''}${disabled ? ' disabled' : ''} aria-label="${full}"><svg class="bi" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${PL_ICONS[ic]}"/></svg><span class="lf">${full}</span><span class="ls" aria-hidden="true">${short}</span></button>`;
 function renderPlay() {
   const host = $('playBody');
   if (!PL.built) {
@@ -112,7 +124,7 @@ function renderPlay() {
     cv.addEventListener('contextmenu', e => { if (PL.edit) { e.preventDefault(); const s = plSquareAt(e); if (s != null) { PL.edit.b[s] = ''; plDraw(); } } });
     // planning arrows (not in the board editor, where right-click removes a piece)
     attachMoveInput(cv.parentElement, { label: 'Type your move', fen: () => toFen(PL.pos), enabled: () => !PL.edit && plMyTurn(), onMove: m => plTry(m.from, m.to) });
-    PL.marks = makeMarks({ el: cv, squareAt: e => (PL.edit ? null : plSquareAt(e)), flip: () => !!PL.flip, key: () => (PL.edit ? 'edit' : PL.pos ? toFen(PL.pos) : ''), redraw: () => plDraw() });
+    PL.marks = makeMarks({ el: cv, squareAt: e => (PL.edit ? null : plSquareAt(e)), flip: () => !!PL.flip, key: () => (PL.edit ? 'edit' : PL.pos ? toFen(PL.pos) : ''), redraw: () => plDraw(), unselect: () => { PL.sel = null; PL.targets = []; PL.down = null; PL.drag = null; } });
     cv.addEventListener('pointerdown', plDown); cv.addEventListener('pointerup', plUp); cv.addEventListener('pointermove', plMove);
     cv.addEventListener('pointercancel', () => { PL.drag = null; PL.down = null; plDraw(); });
     PL.built = true;
@@ -159,9 +171,9 @@ function plCtl() {
       ${PL.open === 'rep' ? `<p class="note" style="margin:4px 0 0">${PL.rep ? `From ${PL.rep.n} of your analysed games: the bot answers with the moves your opponents actually played, as often as they played them.` : 'Reading your games…'}</p>` : ''}
       ${PL.open === 'line' && PL.line && !openingLines().some(l => lineLabel(l) === PL.line) ? '<p class="note res-l" style="margin:4px 0 0">No opening with that name: pick one from the list.</p>' : ''}
       <label class="chk sm" style="margin-top:6px"><input type="checkbox" id="plBotCls" ${PL.showBotCls ? 'checked' : ''}> Classify the bot’s moves too</label></details>` : '<p class="sm mute" style="margin:8px 0 0">Move pieces for both sides. Each move is checked by Stockfish and labelled like in a game review.</p>'}
-    <div class="row tight" style="margin-top:8px"><button class="btn sm" id="plNewB">${PL.mode === 'bot' ? 'New game' : 'Reset board'}</button><button class="btn ghost sm" id="plUndo" title="Take back (←)"${PL.hist.length ? '' : ' disabled'}>Undo</button>
-      <button class="btn ghost sm" id="plHint" title="Show the engine’s best move (H)">Hint</button><button class="btn ghost sm" id="plFlip" title="Flip the board (F)">Flip</button>
-      <button class="btn ghost sm" id="plEdit" title="Set up any position">Edit position</button><button class="btn ghost sm" id="plAnalyse"${PL.hist.length ? '' : ' disabled'} title="Open this game in the review">Analyse game</button><button class="btn ghost sm" id="plPgnB"${PL.hist.length ? '' : ' disabled'} title="Download the game as PGN (also copied)">PGN</button></div>
+    <div class="row tight plbtns" style="margin-top:8px">${plBtn('plNewB', 'new', PL.mode === 'bot' ? 'New game' : 'Reset board', PL.mode === 'bot' ? 'New' : 'Reset', '', true)}${plBtn('plUndo', 'undo', 'Undo', 'Undo', 'Take back (←)', false, !PL.hist.length)}
+      ${plBtn('plHint', 'hint', 'Hint', 'Hint', 'Show the engine’s best move (H)')}${plBtn('plFlip', 'flip', 'Flip', 'Flip', 'Flip the board (F)')}
+      ${plBtn('plEdit', 'edit', 'Edit position', 'Edit', 'Set up any position')}${plBtn('plAnalyse', 'analyse', 'Analyse game', 'Analyse', 'Open this game in the review', false, !PL.hist.length)}${plBtn('plPgnB', 'pgn', 'PGN', 'PGN', 'Download the game as PGN (also copied)', false, !PL.hist.length)}</div>
     ${PL.mode === 'bot' ? `<p class="note" style="margin:6px 0 0">Level ${PL.level}: ${esc(lv.name)}, roughly ${esc(lv.elo)}. Ratings are rough guides; the bot runs on this computer.</p>` : ''}`;
   el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if (PL.mode === b.dataset.m) return; PL.mode = b.dataset.m; plNew(); });
   const bs = el.querySelector('.plbotset'); if (bs) bs.ontoggle = () => { if (isPhone()) { PL.botSetOpen = bs.open; fitSoon(); } };
@@ -296,11 +308,14 @@ async function plBotMove() {
   try {
     const legal = legalMoves(PL.pos), book = plOpeningMove();
     if (book && legal.some(m => uciOf(m) === book)) uci = book;
-    else if (lv.rand && Math.random() < lv.rand) uci = uciOf(legal[Math.floor(Math.random() * legal.length)]);
     else {
       if (!PL.botP) PL.botP = createEngine(SET.engine, null, { settings: SET, threads: 2, hash: 64 }).then(e => (PL.bot = e), err => { PL.botP = null; throw err; });
       const bot = await PL.botP;
-      uci = await bot.play(fen, lv.uci ? { elo: lv.uci, movetime: lv.ms } : { skill: lv.skill, depth: lv.depth, movetime: lv.ms || 1500 });
+      if (lv.human) {
+        const r = await bot.analyse(fen, lv.depth, { multipv: Math.min(lv.mpv, legal.length), movetime: 1500 });
+        const moves = legal.map(m => { const p = parseFen(fen); makeMove(p, m); return { uci: uciOf(m), capture: !!m.cap, check: inCheck(p, p.turn) }; });
+        uci = humanPick(r.lines, moves, lv);
+      } else uci = await bot.play(fen, lv.uci ? { elo: lv.uci, movetime: lv.ms } : { skill: lv.skill, depth: lv.depth, movetime: lv.ms || 1500 });
     }
   } catch (e) { if (gen === PL.gen) { PL.thinking = false; toast('The bot could not move: ' + e.message, 'err'); plCard(); } return; }
   const wait = Math.max(0, 450 - (Date.now() - t0));        // never answer instantly: it feels like a person thinking

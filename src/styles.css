@@ -562,6 +562,8 @@ details.rsec[open]{padding-bottom:8px}
 /* the top bar itself makes room for the notch / Dynamic Island (see .topbar); the page keeps clear of the rounded
    corners and the home indicator, and floating panels stay above it */
 body{padding-left:var(--sal);padding-right:var(--sar);padding-bottom:var(--sab)}
+html[data-w=phone]{background:var(--panel)}
+html[data-w=phone] body{padding-top:calc(50px + var(--sat));box-sizing:border-box}
 #pzSrc .due{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:var(--bad);color:#fff;font-size:10.5px;font-weight:700;line-height:16px;margin-left:3px}
 .otlay{display:grid;grid-template-columns:minmax(220px,340px) minmax(0,1fr);gap:20px;align-items:start}
 .otleft canvas{width:100%;aspect-ratio:1;display:block;margin-top:8px;border-radius:4px}
@@ -578,7 +580,10 @@ html:is([data-w=narrow],[data-w=phone]) .otlay{grid-template-columns:minmax(0,1f
 html{-webkit-tap-highlight-color:transparent}
 button,.btn,a,label,select,#board,canvas{touch-action:manipulation}
 html[data-w=phone]{
-  .topbar{flex-wrap:nowrap;height:calc(50px + var(--sat));padding:var(--sat) calc(12px + var(--sar)) 0 calc(12px + var(--sal));gap:8px}
+  /* iOS 26 home-screen apps: the status-bar area takes the colour of an opaque position:fixed bar at the top; a sticky bar
+     instead gets iOS's own soft blur/shadow over it. So on phones the bar is fixed, the page starts below it (body
+     padding-top), and the page background behind the status bar is the bar's colour. */
+  .topbar{flex-wrap:nowrap;height:calc(50px + var(--sat));padding:var(--sat) calc(12px + var(--sar)) 0 calc(12px + var(--sal));gap:8px;position:fixed;top:0;left:0;right:0;box-sizing:border-box;background:var(--panel)}
   .topbar #status{display:none}
   #btnBack span,.imfull{display:none}
   .imshort{display:inline}
@@ -1070,3 +1075,48 @@ html[data-w=phone] #view-openings .opdetail{display:none}
 html[data-w=phone] #view-openings.op-open .oplist,html[data-w=phone] #view-openings.op-open .opbar{display:none}
 html[data-w=phone] #view-openings.op-open .opdetail{display:block;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 html[data-w=phone] #view-openings .opback{display:inline-flex;margin:0 0 8px}
+/* phones: the Play card under the board keeps one height in every state (hint before the first move, a verdict,
+   game over, "thinking", a hint), so the board never shrinks or moves when the first move is played. Extra content
+   scrolls inside the card. */
+html[data-w=phone] #plCard{box-sizing:border-box;height:86px;overflow-y:auto;overscroll-behavior:contain}
+html[data-w=phone] #plCard .plverdict p+p{display:none}
+.plbtns .bi,.plbtns .ls{display:none}
+html[data-w=phone] .plbtns{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+html[data-w=phone] .plbtns .plb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:5px 0 4px;min-height:44px;min-width:0;font-size:10.5px;line-height:1.1}
+html[data-w=phone] .plbtns .bi{display:block;width:19px;height:19px}
+html[data-w=phone] .plbtns .lf{display:none}
+html[data-w=phone] .plbtns .ls{display:block;white-space:nowrap}
+html[data-w=phone] #view-play .puzwho{padding:3px 2px}
+/* install as an app (Settings, and the one-time offer on Android phones) */
+.insteps{margin:6px 0;padding-left:20px;line-height:1.6}
+.instd{margin:4px 0}
+.instd summary{cursor:pointer;font-weight:600;padding:4px 0}
+#instOffer{position:fixed;left:calc(10px + var(--sal));right:calc(10px + var(--sar));bottom:calc(66px + var(--sab));z-index:60;display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--raise);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#instOffer img{border-radius:8px;flex:none}
+#instOffer>div{flex:1;min-width:0;display:flex;flex-direction:column}
+#instOffer>div .sm{color:var(--text2)}
+/* short phones (iPhone SE size): a lower card and button row so the Play board keeps a usable size */
+@media (max-height:700px){
+  html[data-w=phone] #plCard{height:70px;padding-top:7px;padding-bottom:7px}
+  html[data-w=phone] #plCard .plverdict .ctitle{display:inline;margin-right:6px}
+  html[data-w=phone] #plCard .plverdict .csub{display:inline}
+  html[data-w=phone] .plbtns .plb{min-height:38px;padding:3px 0}
+  html[data-w=phone] .plbtns .bi{width:16px;height:16px}
+  html[data-w=phone] #plMode button{padding-top:4px;padding-bottom:4px}
+}
+/* eight tabs on narrow phones: smaller labels that never run into each other */
+@media (max-width:380px){html[data-w=phone] #nav button{font-size:9.5px;letter-spacing:-.01em;padding-left:1px;padding-right:1px}html[data-w=phone] #nav .nl{max-width:100%;overflow:hidden;text-overflow:ellipsis}}
+@media (max-width:340px){html[data-w=phone] #nav button{font-size:8.5px;letter-spacing:-.02em}}
+/* the smallest phones (iPhone SE 1st gen class): the card is one line (verdict and evaluation); the explanation is in the Moves sheet */
+@media (max-height:620px){
+  html[data-w=phone] #plCard{height:46px}
+  html[data-w=phone] #plCard .plverdict p{display:none}
+  html[data-w=phone] #plCard .plverdict .big{width:24px;height:24px}
+  html[data-w=phone] #plCtl{padding-top:6px;padding-bottom:6px}
+  html[data-w=phone] #plMode button{min-height:28px}
+}
+/* long-press makes planning marks: no iOS text selection, magnifier or callout on the boards */
+#board,.cvframe canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.oplearn{color:var(--good);font-weight:700}
+.opdone{margin:4px 0;font-size:15px}
+.opdone.clean b{color:var(--good)}

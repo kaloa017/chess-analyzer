@@ -81,6 +81,7 @@ const SET_EXTRA = [   // sections that are not plain settings; they are listed i
   { id: 'keys', title: 'Keyboard shortcuts', desc: 'Everything can be done from the keyboard.', kw: 'keys keyboard hotkeys shortcut' },
   { id: 'data', title: 'Data & storage', desc: 'What is stored on this computer.', kw: 'storage delete clear export games collection reviews' },
   { id: 'backup', title: 'Back up settings', desc: 'Move your settings to another computer or browser.', kw: 'backup export import restore reset settings file' },
+  { id: 'install', title: 'Install as an app', desc: 'Android, iPhone, Windows: get Chess Analyzer as an app.', kw: 'install app android iphone ios home screen pwa apk phone windows exe download' },
   { id: 'about', title: 'About & updates', desc: 'Version and updating.', kw: 'version update about' },
 ];
 const SETQ = { q: '', sec: '' };   // sec: the section shown on phones (one at a time)
@@ -161,16 +162,60 @@ function fillSetExtras() {
   if ($('sb_data')) { $('sb_data').innerHTML = '<div id="setData" class="sm"><span class="spin"></span> Reading storage…</div>'; renderDataSettings(); }
   put('backup', `<p class="sm mute" style="margin-top:0">Settings only: your games, reviews and puzzles are not included (use <b>Data &amp; storage → Export</b> for those).</p>
     <div class="row"><button class="btn ghost sm" id="setBackup">Download settings</button><label class="btn ghost sm">Restore from file…<input type="file" id="setRestore" accept=".json,application/json" hidden></label><button class="btn ghost sm danger" id="setReset">Reset everything to defaults</button><span id="setBackMsg" class="sm"></span></div>`);
+  put('install', installHtml());
   put('about', `<div class="srow col" style="border:0"><span><b>Version <span id="appVer">${esc(APP_VERSION)}</span></b> <span class="sm mute">${window.desktop ? '(desktop app)' : '(browser)'}</span></span>
-    <span class="sm mute">Chess Analyzer runs completely on this computer. Games, reviews and your collection are stored locally (IndexedDB); nothing is uploaded. Chess.com data is fetched from its public API only when you use the Chess.com page. Updating never touches your data: it lives in this app's local storage, not in the program file.</span>
+    <span class="sm mute">Chess Analyzer runs completely on this device. Games, reviews and your collection are stored locally (IndexedDB); nothing is uploaded. Chess.com data is fetched from its public API only when you use the Chess.com page. Updating never touches your data: it lives in this app's local storage, not in the program file.</span>
     <label class="srow tog" style="padding:0;border:0"><span class="sm">Check for updates when the app starts<div class="sm mute">When a newer version exists you are asked first; nothing is downloaded without your OK.${SET.skipVersion ? ` Skipped version: ${esc(SET.skipVersion)} <button class="link" id="updUnskip">offer it again</button>` : ''}</div></span><input type="checkbox" id="set_autoUpdate" data-k="autoUpdate" ${SET.autoUpdate ? 'checked' : ''}><i class="sw"></i></label>
     <div class="srow" style="padding:0;border:0"><label class="sm" for="set_whatsNew">Show what's new at start-up</label><select id="set_whatsNew" data-k="whatsNew">${[['update', 'After an update'], ['always', 'Every time'], ['never', 'Never']].map(([v, l]) => `<option value="${v}"${SET.whatsNew === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     <label class="srow" style="padding:0;border:0"><span class="sm">Update source (GitHub repo or address)</span><input type="text" id="set_updateUrl" value="${esc(SET.updateUrl || '')}" placeholder="${DEFAULT_UPDATE_REPO} (default)" spellcheck="false"></label>
     <div class="row"><button class="btn sm" id="updCheck">Check for updates</button>${window.desktop ? '<button class="btn ghost sm" id="updFile">Update from file…</button>' : ''}<button class="btn ghost sm" id="updLog">Changelog</button><span id="updMsg" class="sm"></span></div></div>`);
 }
 
+/* ---------- install as an app ----------
+   The web version is a Progressive Web App (manifest + service worker, see setupWebApp): Chrome on Android installs it
+   as a real app (icon in the app list, own window, works offline); Safari adds it to the home screen. Chrome and Edge
+   fire `beforeinstallprompt` when it can be installed: kept in INSTALL.evt so a button can show the browser's dialog. */
+const INSTALL = { evt: null, done: false };
+const WEB_URL = 'https://kaloa017.github.io/chess-analyzer/';
+function installPlatform() {
+  const ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) return 'android';
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+  return 'desktop';
+}
+const isInstalledApp = () => !!((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true);
+function installHtml() {
+  const pf = installPlatform(), web = location.protocol === 'https:' || location.hostname === 'localhost';
+  const steps = {
+    android: '<ol class="sm insteps"><li>Open <b>' + WEB_URL + '</b> in <b>Chrome</b>.</li><li>Tap the <b>⋮</b> menu (top right) → <b>Install app</b> (on some phones: <b>Add to Home screen</b> → <b>Install</b>).</li><li>Open <b>Chess Analyzer</b> from your app list or home screen.</li></ol><p class="sm mute">Samsung Internet: menu → <b>Add page to</b> → <b>Home screen</b>. Firefox: ⋮ → <b>Install</b>.</p>',
+    ios: '<ol class="sm insteps"><li>Open <b>' + WEB_URL + '</b> in <b>Safari</b>.</li><li>Tap <b>Share</b> (the square with an arrow; on iOS 26 it can be under <b>⋯</b>) → <b>Add to Home Screen</b> → <b>Add</b>.</li><li>Open <b>Analyzer</b> from your home screen.</li></ol>',
+    desktop: '<p class="sm">Windows: download the desktop app (<b>ChessAnalyzer.exe</b>) from the <a href="https://github.com/kaloa017/chess-analyzer/releases/latest" target="_blank" rel="noopener">latest release</a>. In Chrome or Edge you can also install this page: the install icon at the right of the address bar.</p>',
+  };
+  let top;
+  if (window.desktop) top = '<p class="sm">This is the Windows desktop app. On a phone, open <b>' + WEB_URL + '</b> and install it from there (steps below).</p>';
+  else if (isInstalledApp() || INSTALL.done) top = '<p class="sm"><b>Installed.</b> You are using Chess Analyzer as an app. It works offline, and new versions arrive by themselves when you have a connection.</p>';
+  else if (!web) top = '<p class="sm">This copy was opened as a file, so it can’t be installed. Open <a href="' + WEB_URL + '" target="_blank" rel="noopener">' + WEB_URL + '</a> instead.</p>';
+  else if (INSTALL.evt) top = '<div class="row"><button class="btn" id="instBtn">Install app</button></div><p class="sm mute">Adds Chess Analyzer to your ' + (pf === 'desktop' ? 'computer' : 'home screen and app list') + '. It opens in its own window, works offline, and your games stay on this device.</p>';
+  else top = '';
+  const order = pf === 'android' ? ['android', 'ios', 'desktop'] : pf === 'ios' ? ['ios', 'android', 'desktop'] : ['desktop', 'android', 'ios'], name = { android: 'Android', ios: 'iPhone and iPad', desktop: 'Computer' };
+  return `<div class="srow col" style="border:0">${top}
+    ${order.map((k, i) => `<details class="instd"${i === 0 && !isInstalledApp() && !INSTALL.evt ? ' open' : ''}><summary>${name[k]}</summary>${steps[k]}</details>`).join('')}
+    <p class="sm mute">On Android the installed app uses the same saved games as Chrome. On iPhone the home-screen app keeps its own, separate from Safari: move them with <b>Data &amp; storage → Export</b> and Import.</p></div>`;
+}
+function refreshInstallUi() { const el = $('sb_install'); if (el) { el.innerHTML = installHtml(); bindInstall(); } }
+function bindInstall() {
+  const b = $('instBtn'); if (!b) return;
+  b.onclick = async () => {
+    const e = INSTALL.evt; if (!e) return;
+    INSTALL.evt = null;
+    try { e.prompt(); const r = await e.userChoice; if (r && r.outcome === 'accepted') INSTALL.done = true; } catch (err) { /* the browser declined */ }
+    refreshInstallUi();
+  };
+}
+
 function bindSetControls() {
   const host = $('setSections');
+  bindInstall();
   const commit = (k, v) => {
     SET[k] = v; saveSettings(SET);
     if (k === 'accuracyModel' && S.res && S.game) { S.res = rescoreAccuracy(S.game, S.res, v); C.hist = null; }

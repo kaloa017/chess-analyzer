@@ -2,6 +2,14 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-13 (late evening) · Claude (claude.ai) · 3.16.0 → 3.17.0
+
+Kasper: the iPhone top bar "should look better" (tappable now, still blurred); Play animations confirmed working; "are there more things to add or improve? Do it"; the Play board shifts on the first move; "add a way to get this as an app for android".
+
+**Done (3.17.0):** Android install (button, one-time offer, steps, manifest shortcuts, Back button), Learn this line, human-like bot levels 1–5 (measured), Play board fixed on phones (+ one-row button tiles, short screens), long-press planning marks (WCAG 2.5.7), fixed top bar for the iOS status bar, narrow-phone tab labels.
+**Verified:** unit 73; browser tests app, v311, v312, v316, v317 (4 new tests incl. Android UA + local server), motion, a11y.
+**Not verified:** a real Android phone (install dialog was simulated with a fake `beforeinstallprompt`), and whether the fixed bar removes the blur on Kasper's iPhone (iOS behaviour per WebKit's documented sampling, not testable here).
+
 ## 2026-12-13 (evening) · Claude (claude.ai) · 3.15.2 → 3.16.0
 
 Kasper asked for: GitHub-style day diagrams and more fun stats; highest accuracy only from games with ≥10 moves; the iPhone home-screen app's analysis sheet top was under the status bar (blurred, untappable); "no animations in Play, and why do the icons look different"; an opening catalogue.

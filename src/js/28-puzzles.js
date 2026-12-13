@@ -53,7 +53,7 @@ function renderPuzzles() {
       </div></div>`;
     const cv = $('puzBoard');
     attachMoveInput(cv.parentElement, { label: 'Type your move', fen: () => toFen(PZ.pos), enabled: () => PZ.state === 'play' && !PZ.locked && !!PZ.pos, onMove: m => pzAttempt(m.from, m.to) });
-    PZ.marks = makeMarks({ el: cv, squareAt: pzSquareAt, flip: () => !!PZ.flip, key: () => (PZ.pos ? toFen(PZ.pos) : ''), redraw: () => pzDraw() });
+    PZ.marks = makeMarks({ el: cv, squareAt: pzSquareAt, flip: () => !!PZ.flip, key: () => (PZ.pos ? toFen(PZ.pos) : ''), redraw: () => pzDraw(), unselect: () => { PZ.sel = null; PZ.targets = []; PZ.down = null; PZ.drag = null; } });
     cv.addEventListener('pointerdown', pzDown); cv.addEventListener('pointerup', pzUp); cv.addEventListener('pointermove', pzMove);
     cv.addEventListener('pointercancel', () => { PZ.drag = null; PZ.down = null; pzDraw(); });
     PZ.built = true;

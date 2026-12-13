@@ -121,8 +121,14 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 - The Chess.com public API has no puzzle-rating history. The app reads the unofficial `https://www.chess.com/callback/tactics/stats/{user}/chart?daysAgo=N`. The browser may block this (CORS); the Electron IPC `fetch-json` is the fallback and only allows `chess.com/callback/` URLs.
 - Respect licences: GPL-3.0 app; Stockfish GPL; flags from country-flag-icons (MIT); see THIRD_PARTY_NOTICES.md. Don't commit Chess.com's sounds or other copyrighted assets.
 - **Openings page** (3.16.0, `32-openings.js`): data is `OPENINGS_DATA` (06-openings-data.js, Lichess chess-openings, CC0); the pure logic (`openingCatalogue`, `searchOpenings`, `openingRecord`, `lineSans`, `lineMovetext`) is in 06-openings.js and unit-tested. The Library also has an "Openings" *tab* with its own `renderOpenings(host)` in 23-collection.js; the page's renderer is `renderOpeningsPage()`. "Analyse on the board" calls `openGame(pgn, { study: true })`: `S.study` makes `runAnalysis` skip `Store.saveAnalysis`, so studied lines never become Library games. "Practise vs the bot" is `opPractise()` (replays the line into Play in free mode, then switches to bot mode).
+- **Learn this line** (3.17.0, `OP.drill` in 32-openings.js): results in `ca.opLearn` keyed `"<ucis>|<side>"`.
 - **Fun statistics day logic** (3.16.0): `ccDaily`, `calendarGrid`, `dayStreaks`, `ccDayStats`, `ccAccuracyStats` (highest/lowest only for games with ≥10 of the player's moves), `puzzleDays` in 16-funstats.js; drawn by `calendarHtml`/`punchHtml` in 26-charts.js. Heat colours are theme variables `--l1..--l4`, `--n1..--n4`, `--hz`.
 - **Motion:** `motionOK()` honours the device's Reduce Motion unless `SET.motionOverride` is on (adds `html.motion-ok`, which switches off the CSS reduced-motion rules). On iPhones with Reduce Motion on, nothing moves without it.
+- **Android / install (3.17.0):** the web version is a PWA (`web/manifest.webmanifest` with shortcuts `?view=play|puzzles|openings|collection`, `web/sw.js`; bump `CACHE` in sw.js when those files change). `beforeinstallprompt` is kept in `INSTALL.evt` (25-settings.js) for the Settings → Install as an app button and the one-time phone offer `#instOffer` (30-app.js, dismissed via `ca.installOffer`). `setupAndroidBack()` keeps one history entry so the Android Back button runs `backAction()` (dialog → sheet → drill/opened line → `navBack` → Review → leave). **Not on iOS:** in-app history entries trigger WebKit bug 305546 (status-bar shadow). Tested in `test/e2e/v317.test.mjs` with a local server (`serveSite`).
+- **iPhone status bar:** on phones `.topbar` is `position:fixed` with an opaque background (body has `padding-top`): iOS 26 then colours the status bar like the bar; a sticky bar got iOS's own blur/shadow. `theme-color` follows `--panel` (applySettings).
+- **Phone board sizing for Puzzles/Play** (`fitLayout`): adds up the layout's other children (offsetTop/offsetHeight, not getBoundingClientRect: the page entrance animation moves things) and gives the board the rest; a ResizeObserver on those parts re-fits. The Play card under the board has a fixed height on phones (`#plCard`), so the board never moves when the card's content changes. Check with v317 ("does not move or shrink").
+- **Planning marks:** `makeMarks` also does long-press (450 ms) → tap (arrow / same square = mark), cancelling the board's piece pick-up through `o.unselect` and a synthetic `pointercancel`; plain left click clears marks on release.
+- **Bot levels 1–5** are `human: true` (29-play.js): `humanPick` (07-engine.js, unit-tested) samples MultiPV lines by win-% lost (`temp`) plus `wild` capture/check-biased moves. Measured with `calibration/reference` positions; re-measure if you change them.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`.
 
 ## 7. What to add next / make better (and how)
@@ -136,7 +142,8 @@ Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* sm
    - Remove remaining layout shifts, e.g. panels changing height while stepping through moves, or the coach bubble resizing.
    - Arrows and highlights fade in; a softer piece lift when dragging; on phones, tap feedback that feels native.
    - *How to check:* record before/after in Playwright (screenshots at 1400×900 and 390×844) and count layout shifts with a `PerformanceObserver('layout-shift')`.
-2. **Sync between phone and PC.** Data is per device today.
+2. **A real Android APK (optional).** The PWA install already gives an app icon, full screen and offline use. If Kasper wants an .apk file to sideload or put on Google Play: wrap the site as a Trusted Web Activity with Bubblewrap (`@bubblewrap/cli`), host `/.well-known/assetlinks.json` (needs the site at a domain root, so a custom domain or a user-pages repo), and keep the signing key as a GitHub secret so updates install over the old version.
+3. **Sync between phone and PC.** Data is per device today.
    - Simple, serverless options: an export/import file kept in OneDrive or Google Drive (Settings already has backup/restore to build on), or a QR/one-time-code transfer.
 3. **Faster batch analysis on the desktop.** Run several games in parallel (one native engine per game, `Threads` 1–2 each) instead of one game on all cores. Stockfish does not scale perfectly over threads, so batches should finish faster. Measure before claiming numbers.
 4. *(Done 11 Dec 2026.)* The engine download and the Chess.com puzzle graph were verified in real Electron on Kasper's PC (see HANDOFF-LOG.md). Still worth a look: running the released exe itself.
@@ -148,7 +155,7 @@ Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* sm
 8. **Training from his own games.**
    - Endgame practice: positions from his games where a win was not converted, played out against the engine.
    - Opening drill: his repertoire, taken from his games, tested move by move; the explorer (`openingTree`) already has the data.
-   - Time insights: clock data is already parsed (`pl.clk`); show blunders under time pressure.
+   - *(Done: time trouble in the Report and Library insights, `18-insights.js`; opening drill = Learn this line, 3.17.0.)*
 9. **Hard puzzles are sparse.** Levels 6–10 have only 47 / 20 / 12 / 4 / 5 puzzles.
    - *How:* run `npm run puzzles` much longer (e.g. `--minutes 240`). Better: import a filtered slice of the Lichess puzzle database (CC0), rating ≥ 2000, verified with our engine. Mind the bundle size (store compactly, or load lazily).
 10. **Lichess import.** *(Game links done in 3.14.0: `importLichess`.)* A Lichess profile page like the Chess.com one is still open.
@@ -157,8 +164,8 @@ Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* sm
     - The UI stays; rewrite the desktop shell in Rust: updater, engine bridge, engine download, puzzle-graph window, native dialogs.
     - Needs careful testing on Kasper's PC.
 12. **Smaller things.**
-    - Bot on the Play page: human-like move choice (sample from MultiPV by level).
-    - *(Done 3.14.0: keyboard play, move announcements, contrast, lint in CI, `navigator.storage.persist()`.)* Left: `// @ts-check` + `tsc --checkJs`; a single-pointer alternative for planning arrows (WCAG 2.5.7); a screen-reader description of the whole position; testing with NVDA/VoiceOver.
+    - *(Done 3.17.0: human-like bot, `humanPick`.)*
+    - *(Done 3.14.0: keyboard play, move announcements, contrast, lint in CI, `navigator.storage.persist()`.)* Left: `// @ts-check` + `tsc --checkJs`; testing with NVDA/VoiceOver/TalkBack. *(Done: long-press planning marks for WCAG 2.5.7 in 3.17.0; position read-out in 3.15.2.)*
     - Listen to the Wood sounds with Kasper and tune `synth.py` if needed.
     - Phones: lazy-load the puzzle and opening data; profile the first load.
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.17.0
+**Android app, learn openings, a more human bot**
+- **Get it as an app on Android:** open the website in Chrome and tap **Install** (a one-time offer at the bottom of the screen, or **Settings → Install as an app**). It gets its own icon in your app list, opens full screen and works offline. Long-press the icon for shortcuts to Play, Puzzles, Openings and Library. Settings → Install as an app also has the steps for iPhone and for Windows.
+- **Android Back button:** closes an open sheet, dialog or line first, then goes to the previous page, instead of closing the app.
+- **Learn this line** (Openings page): play your side of any opening line from memory; the app plays the other side. A wrong move is not played: try again, after two tries the piece to move is outlined, after three the move is shown. Learn as White or Black, then go on to the next line. Learned lines get a ✓.
+- **The bot plays more like a person at levels 1–5:** it chooses among the engine's candidate moves, slipping more often at lower levels, and now and then grabs a capture or gives a check without thinking (instead of a random move like a3). Measured on real game positions: about 52 / 56 / 67 / 79 / 83 % accuracy for levels 1 to 5.
+- **Play on phones:** the board no longer shrinks or moves when you make the first move. All seven buttons fit in one row (Edit position, Analyse and PGN were cut off), and the board keeps a usable size on small phones.
+- **Planning arrows without dragging, and on touch screens:** long-press a square, then tap another square for an arrow, or the same square to mark it. Works on every board, with a finger or a mouse (and right-drag still works).
+- **iPhone:** the top bar is now a fixed bar in the app's own colour, so iOS colours the status bar to match instead of blurring the bar under it.
+- The bottom tab labels no longer run into each other on narrow phones.
+
 ## 3.16.0
 **Opening catalogue, activity calendars, more fun statistics, iPhone fix**
 - **New Openings page:** all 3,865 named opening lines (149 families, from the Lichess opening book), with their ECO codes.

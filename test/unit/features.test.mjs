@@ -241,3 +241,21 @@ test('opening catalogue: families, search by name / ECO / moves, your record', (
   assert.deepEqual(JJ(L.openingRecord(games, 'Sicilian Defense', new Set(['me']))), { games: 2, win: 1, draw: 0, loss: 1, white: 1, black: 1 });
   assert.equal(L.openingRecord(games, 'Sicilian Defense: Najdorf Variation', new Set(['me'])).games, 1);
 });
+
+test('Play bot: human-like move choice weights moves by how much they lose', () => {
+  const seq = vals => { let i = 0; return () => vals[i++ % vals.length]; };
+  const lines = [{ score: { cp: 50 }, pv: ['e2e4'] }, { score: { cp: 30 }, pv: ['d2d4'] }, { score: { cp: -400 }, pv: ['f2f3'] }];
+  const moves = ['e2e4', 'd2d4', 'f2f3', 'a2a3', 'g1f3'].map(u => ({ uci: u, capture: false, check: false }));
+  // tally over a deterministic sweep of random numbers
+  const tally = temp => { const c = {}; for (let i = 0; i < 1000; i++) { const u = L.humanPick(lines, moves, { temp, wild: 0 }, seq([(i + 0.5) / 1000])); c[u] = (c[u] || 0) + 1; } return c; };
+  const sloppy = tally(22), careful = tally(4);
+  assert.ok(careful.e2e4 > careful.d2d4 && careful.d2d4 > 0, 'the best move is likeliest; a near-equal move is played too');
+  assert.ok(!careful.f2f3, 'a careful player does not throw away 4 pawns');
+  assert.ok(sloppy.f2f3 > 0 && sloppy.f2f3 < sloppy.e2e4, 'a beginner sometimes does');
+  assert.ok(!careful.a2a3 && !sloppy.a2a3, 'moves the engine did not list are only played in "wild" moves');
+  // a wild move prefers captures and checks
+  const mv = [{ uci: 'a2a3', capture: false, check: false }, { uci: 'd1h5', capture: true, check: true }];
+  const wild = {}; for (let i = 0; i < 100; i++) { const u = L.humanPick([], mv, { temp: 5, wild: 1 }, seq([0, (i + 0.5) / 100])); wild[u] = (wild[u] || 0) + 1; }
+  assert.ok(wild.d1h5 > 3 * wild.a2a3);
+  assert.equal(L.humanPick([], [], { temp: 5 }), null);
+});

@@ -194,6 +194,9 @@ class UciEngine {
           resolve({ lines: arr, depth: maxDepth, partial: !!(job.signal && job.signal.stop) });
         }
       };
+      // analysis is always at full strength, even after play() limited it
+      if (this._opt.UCI_LimitStrength === 'true') { this.t.send('setoption name UCI_LimitStrength value false'); this._opt.UCI_LimitStrength = 'false'; }
+      if (this._opt['Skill Level'] && this._opt['Skill Level'] !== '20') { this.t.send('setoption name Skill Level value 20'); this._opt['Skill Level'] = '20'; }
       if (this._mpv !== mpv) { this.t.send('setoption name MultiPV value ' + mpv); this._mpv = mpv; }
       this.t.send('position fen ' + fen + (moves.length ? ' moves ' + moves.join(' ') : ''));
       this.t.send(`go depth ${depth} movetime ${cap}`);
@@ -353,4 +356,23 @@ async function createEngine(id, onStatus, o = {}) {
     onStatus && onStatus('Bundled Stockfish 19 Lite could not be started (' + ENGINE_STATUS.stockfish + '). Using the basic built-in engine; results are rougher.');
     return new MiniEngine();
   }
+}
+
+/* Pick a human-like move. lines: engine lines [{score, pv}] for the side to move (best first); moves: [{uci, capture,
+   check}] all legal moves; lv: { temp, wild }; rnd: () => [0,1). Weight of a line = exp(-(win% lost vs the best) / temp),
+   so a move losing `temp` win-% is e (2.7×) less likely than the best. A mate the engine sees is never thrown away for
+   a move losing more than 50 win-%... unless the dice say "wild". */
+function humanPick(lines, moves, lv, rnd = Math.random) {
+  if (!moves.length) return null;
+  if (lv.wild && rnd() < lv.wild) {
+    const w = moves.map(m => 1 + (m.capture ? 2 : 0) + (m.check ? 1 : 0)), tot = w.reduce((a, b) => a + b, 0);
+    let r = rnd() * tot; for (let i = 0; i < moves.length; i++) { r -= w[i]; if (r < 0) return moves[i].uci; }
+    return moves[moves.length - 1].uci;
+  }
+  const cand = lines.filter(l => l && l.pv && l.pv[0] && moves.some(m => m.uci === l.pv[0]));
+  if (!cand.length) return moves[Math.floor(rnd() * moves.length)].uci;
+  const wins = cand.map(l => scoreToWin(l.score)), best = Math.max(...wins);
+  const w = wins.map(x => Math.exp(-(best - x) / Math.max(0.5, lv.temp))), tot = w.reduce((a, b) => a + b, 0);
+  let r = rnd() * tot; for (let i = 0; i < cand.length; i++) { r -= w[i]; if (r < 0) return cand[i].pv[0]; }
+  return cand[0].pv[0];
 }

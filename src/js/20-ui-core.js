@@ -82,8 +82,19 @@ function fitLayout() {
     for (const v of ['puzzles', 'play']) {
       const view = $('view-' + v), lay = view && !view.hidden && view.querySelector('.puzlay'), cv = lay && lay.querySelector('canvas');
       if (!cv || !cv.offsetWidth) continue;
-      const navH = ($('nav') && $('nav').offsetHeight) || 56, rest = lay.offsetHeight - cv.offsetHeight;
-      pzw = Math.min(W - 20, H - topH - navH - rest - 16 + 16);   // -16 page padding, +16 the rank strip beside the canvas
+      // re-fit when anything around the board changes height (panels placed into the sheet, a card that grows)
+      if (!lay._fitRO && typeof ResizeObserver === 'function') { lay._fitRO = new ResizeObserver(() => fitSoon()); for (const k of lay.children) if (!k.contains(cv)) lay._fitRO.observe(k); }
+      // add up what is in the layout besides the board (labels, buttons, card) and give the board the rest of the
+      // page's height. The layout itself is stretched to the page, so its own height says nothing about the board:
+      // using it made the board size depend on the previous size, and it jumped when the card under it changed.
+      const vcs = getComputedStyle(view), gap = parseFloat(getComputedStyle(lay).rowGap) || 0;
+      // offsetTop, not getBoundingClientRect: the page's entrance animation moves the content while this runs
+      const offTop = e => { let y = 0; for (; e; e = e.offsetParent) y += e.offsetTop; return y; };
+      const avail = offTop(view) + view.offsetHeight - parseFloat(vcs.paddingBottom) - offTop(lay);
+      let used = 0, n = 0;
+      for (const el of lay.children) { if (getComputedStyle(el).display === 'none') continue; used += el.offsetHeight; n++; }
+      const rest = used + gap * Math.max(0, n - 1) - cv.offsetHeight;
+      pzw = Math.min(W - 20, Math.floor(avail - rest) + 16);   // +16: the rank strip beside the canvas is part of --pzw
     }
   }
   set('--pzw', clamp(pzw, mode === 'phone' ? 140 : 260, 4000));
@@ -164,6 +175,9 @@ function applySettings() {
   root.style.setProperty('--hla', String(Math.max(0.15, Math.min(1, SET.hlIntensity / 100))));
   root.style.setProperty('--anim', SET.animate && !SET.reduceMotion ? SET.animMs + 'ms' : '0ms');
   document.body.classList.toggle('no-evalbar', !SET.evalBar);
+  // the status bar / browser chrome takes the top bar's colour (matters for light theme on phones)
+  const tc = document.querySelector('meta[name="theme-color"]'), panel = getComputedStyle(root).getPropertyValue('--panel').trim();
+  if (tc && panel) tc.setAttribute('content', panel);
   fitLayout();
   if (S.game) renderAll();
 }
@@ -459,8 +473,8 @@ const MARK_COLORS = { arrow: { '': '#ffaa00', s: '#9fcf3f', c: '#eb6150', a: '#4
 const markMod = e => (e.shiftKey ? 's' : e.ctrlKey || e.metaKey ? 'c' : e.altKey ? 'a' : '');
 /* o = { el: element receiving pointer events, squareAt(e) -> square|null, flip() -> bool, key() -> position id, redraw() } */
 function makeMarks(o) {
-  const M = { key: null, arrows: new Map(), squares: new Map(), drag: null };
-  const sync = () => { const k = o.key(); if (k !== M.key) { M.key = k; M.arrows.clear(); M.squares.clear(); M.drag = null; } };
+  const M = { key: null, arrows: new Map(), squares: new Map(), drag: null, pick: null };
+  const sync = () => { const k = o.key(); if (k !== M.key) { M.key = k; M.arrows.clear(); M.squares.clear(); M.drag = null; M.pick = null; } };
   M.any = () => { sync(); return !!(M.arrows.size || M.squares.size || M.drag); };
   M.clear = () => { const had = M.arrows.size || M.squares.size; M.arrows.clear(); M.squares.clear(); M.drag = null; if (had) o.redraw(); return had; };
   // the mark added last ('sq12' / '12-28'), so only it plays its entrance; t = when (for canvas boards)
@@ -468,7 +482,7 @@ function makeMarks(o) {
   M.takeFresh = () => { const f = M.fresh; M.fresh = null; return f; };
   M.toggleArrow = (from, to, mod = '') => { sync(); const k = from + '-' + to, c = MARK_COLORS.arrow[mod]; if (M.arrows.get(k) === c) M.arrows.delete(k); else { M.arrows.set(k, c); M.fresh = k; M.freshT = performance.now(); } };
   M.toggleSquare = (sq, mod = '') => { sync(); const c = MARK_COLORS.sq[mod]; if (M.squares.get(sq) === c) M.squares.delete(sq); else { M.squares.set(sq, c); M.fresh = 'sq' + sq; M.freshT = performance.now(); } };
-  M.squareColor = sq => { sync(); return M.squares.get(sq) || null; };
+  M.squareColor = sq => { sync(); return M.pick === sq ? MARK_COLORS.sq.c : M.squares.get(sq) || null; };
   // shapes in a 0..800 board space: [{ d: shaft path, head: polygon points, color }]
   M.arrowShapes = () => {
     sync();
@@ -501,20 +515,52 @@ function makeMarks(o) {
   };
   M.squareFresh = sq => (M.fresh === 'sq' + sq && motionOK() ? clamp01((performance.now() - M.freshT) / 200) : 1);
   o.el.addEventListener('contextmenu', e => e.preventDefault());
+  /* Without dragging (WCAG 2.5.7) and on touch screens: long-press a square, then tap another square for an arrow,
+     or the same square to mark it. The long-press cancels any piece pick-up it started; the taps that make the mark
+     never reach the board (no move is made). */
+  const LP_MS = 450, LP_MOVE = 8;
+  let lp = null, swallow = false;
+  const nameSq = s => 'abcdefgh'[s & 7] + ((s >> 3) + 1);
+  const fireLongPress = () => {
+    const s = lp.sq, id = lp.id; lp = null; sync();
+    M.pick = s; swallow = true;
+    try { o.el.dispatchEvent(new PointerEvent('pointercancel', { pointerId: id, bubbles: true })); } catch (_) { /* old browser */ }
+    if (o.unselect) o.unselect();
+    if (navigator.vibrate) try { navigator.vibrate(12); } catch (_) { /* not allowed */ }
+    if (typeof announce === 'function') announce(`Planning mark from ${nameSq(s)}: tap another square for an arrow, or ${nameSq(s)} again to mark it.`);
+    o.redraw();
+  };
+  o.el.addEventListener('click', e => { if (swallow) { e.stopImmediatePropagation(); e.preventDefault(); swallow = false; } }, true);
   o.el.addEventListener('pointerdown', e => {
+    if (M.pick != null && e.button === 0) {   // the tap that finishes a long-press mark
+      e.preventDefault(); e.stopImmediatePropagation();
+      const from = M.pick, s = o.squareAt(e); M.pick = null; swallow = true;
+      if (s != null) { if (s === from) M.toggleSquare(from); else M.toggleArrow(from, s); }
+      o.redraw();
+      return;
+    }
+    if (e.button === 0) { const s = o.squareAt(e); if (lp) clearTimeout(lp.t); lp = s == null ? null : { sq: s, id: e.pointerId, x: e.clientX, y: e.clientY, t: setTimeout(fireLongPress, LP_MS) }; }
     if (e.button === 2) {
       const s = o.squareAt(e); if (s == null) return;
       e.preventDefault(); e.stopImmediatePropagation(); sync();
       M.drag = { from: s, to: s, mod: markMod(e) };
       try { o.el.setPointerCapture(e.pointerId); } catch (_) {}
-    } else if (e.button === 0) M.clear();
+    }
   }, true);
   o.el.addEventListener('pointermove', e => {
+    if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > LP_MOVE) { clearTimeout(lp.t); lp = null; }
     if (!M.drag) return;
     const s = o.squareAt(e);
     if (s != null && s !== M.drag.to) { M.drag.to = s; o.redraw(); }
   });
+  const endPress = e => {
+    if (lp) { clearTimeout(lp.t); lp = null; if (e.type === 'pointerup') M.clear(); }   // a plain click clears the marks
+    if (swallow) { e.stopImmediatePropagation(); if (e.type === 'pointercancel') swallow = false; else setTimeout(() => { swallow = false; }, 0); return true; }
+    return false;
+  };
+  o.el.addEventListener('pointercancel', e => { if (lp) { clearTimeout(lp.t); lp = null; } }, true);
   o.el.addEventListener('pointerup', e => {
+    if (e.button === 0 && endPress(e)) return;
     if (!M.drag || e.button !== 2) return;
     e.stopImmediatePropagation();
     const d = M.drag; M.drag = null; d.mod = markMod(e) || d.mod;
@@ -579,7 +625,7 @@ function canMoveFrom(s) {
 function bindBoardInput() {
   const b = $('board');
   attachMoveInput(b.closest('.boardwrap') || b.parentElement, { label: 'Type a move', fen: () => curFen(), enabled: () => !!S.game && !(S.retry && S.retry.locked), onMove: m => onBoardMove(uciOf(m)) });
-  UI.marks = makeMarks({ el: b, squareAt: e => squareAt(e.clientX, e.clientY), flip: () => !!S.flip, key: () => (S.game ? curFen() : ''), redraw: () => renderBoard() });
+  UI.marks = makeMarks({ el: b, squareAt: e => squareAt(e.clientX, e.clientY), flip: () => !!S.flip, key: () => (S.game ? curFen() : ''), redraw: () => renderBoard(), unselect: () => { S.sel = null; } });
   b.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !S.game || !$('promo').hidden) return;
     const s = squareAt(e.clientX, e.clientY); if (s == null) return;

@@ -418,6 +418,13 @@ function setupWebApp() {
   if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
   const add = (rel, href, extra = {}) => { const l = document.createElement('link'); l.rel = rel; l.href = href; Object.assign(l, extra); document.head.appendChild(l); };
   add('manifest', 'manifest.webmanifest'); add('apple-touch-icon', 'apple-touch-icon.png'); add('icon', 'icon-192.png', { type: 'image/png' });
+  // Chrome/Edge (Android and computers): the page can be installed as an app. Keep the event for the Install buttons,
+  // and offer it once on phones (dismissed for good with "Not now").
+  addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); INSTALL.evt = e; refreshInstallUi();
+    if (isPhone() && !localStorage.getItem('ca.installOffer')) showInstallOffer();
+  });
+  addEventListener('appinstalled', () => { INSTALL.evt = null; INSTALL.done = true; hideInstallOffer(); refreshInstallUi(); toast('Installed. Open Chess Analyzer from your app list or home screen.', 'ok', 6000); });
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update().catch(() => {})).catch(() => {});
     // a new service worker took over (new release): reload once so the new page is shown, unless something is open
@@ -425,8 +432,41 @@ function setupWebApp() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || (S.game && S.game.plies.length) || S.running) return; reloaded = true; location.reload(); });
   }
 }
+function showInstallOffer() {
+  if ($('instOffer') || isInstalledApp()) return;
+  const d = document.createElement('div'); d.id = 'instOffer'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Install the app');
+  d.innerHTML = '<img src="icon-192.png" alt="" width="36" height="36"><div><b>Get the app</b><span class="sm">Own icon, full screen, works offline.</span></div><button class="btn sm" id="instOfferGo">Install</button><button class="btn ghost sm" id="instOfferNo">Not now</button>';
+  document.body.appendChild(d);
+  $('instOfferGo').onclick = async () => { const e = INSTALL.evt; hideInstallOffer(); if (!e) return; INSTALL.evt = null; try { e.prompt(); const r = await e.userChoice; if (r && r.outcome === 'accepted') INSTALL.done = true; } catch (err) { /* declined */ } refreshInstallUi(); };
+  $('instOfferNo').onclick = () => { try { localStorage.setItem('ca.installOffer', 'no'); } catch (e) { /* private mode */ } hideInstallOffer(); toast('You can install it any time: Settings → Install as an app.', '', 5000); };
+}
+function hideInstallOffer() { const d = $('instOffer'); if (d) d.remove(); }
 /* Phones: swipe left/right on the board to step forward/back through the game. A touch that starts on a piece is a
    move (drag) and never a swipe. A one-time hint explains it. */
+/* Android: the system Back button / gesture. Without history entries it would close the app at once. One "guard" entry
+   is kept in the history; Back pops it and we do what the app's own Back would (close a dialog or sheet, return to the
+   previous page, or to Review), then put the guard back. From the empty Review page, Back leaves the app as usual.
+   Not on iPhone: there, in-app history entries make iOS 26 draw a shadow over the status bar (WebKit bug 305546). */
+function backAction() {
+  const dlg = document.querySelector('dialog[open]');
+  if (dlg) { dlg.close(); return true; }
+  if (document.documentElement.classList.contains('sheet')) { phoneSheet(false); return true; }
+  for (const k in VSHEETS) if (VSHEETS[k].sheet.classList.contains('open')) { viewSheet(k, false); return true; }
+  if (S.view === 'openings' && OP.drill) { opDrillStop(); return true; }
+  if (S.view === 'openings' && OP.open && isPhone()) { OP.open = false; $('view-openings').classList.remove('op-open'); renderOpList(); return true; }
+  if (NAV.back.length) { navBack(); return true; }
+  if (S.view !== 'review') { showView('review'); return true; }
+  return false;
+}
+function setupAndroidBack() {
+  if (installPlatform() !== 'android') return;
+  const guard = () => { try { if (!(history.state && history.state.caGuard)) history.pushState({ caGuard: 1 }, ''); } catch (e) { /* history unavailable */ } };
+  guard();
+  addEventListener('popstate', () => {
+    if (backAction()) guard();
+    else history.back();            // nothing left to go back to: leave the app
+  });
+}
 function setupSwipe() {
   // listened for on the document: tapping a square re-renders the board, and touch events of a removed square no
   // longer reach the board element
@@ -448,7 +488,7 @@ function swipeHint() {
 }
 async function init() {
   setupWebApp();
-  setupSwipe();
+  setupSwipe(); setupAndroidBack();
   $('goLab').onclick = () => showView('calibration');
   // desktop app: native confirm/alert dialogs that do not break typing afterwards (Electron on Windows)
   if (window.desktop && window.desktop.confirm) { window.confirm = m => window.desktop.confirm(String(m)); window.alert = m => { window.desktop.alert(String(m)); }; }
@@ -494,7 +534,9 @@ async function init() {
   // web version: offer the Windows app (not shown inside the app itself, nor on phones)
   if (!window.desktop && /^https?:$/.test(location.protocol) && $('btnExe')) $('btnExe').hidden = false;
   if (!(await Store.available())) toast('Saving is unavailable in this browser (IndexedDB blocked); reviews will not be kept.', 'err', 8000);
-  if (!(await handleHash())) { if (VIEWS.includes(SET.startView) && SET.startView !== 'review') showView(SET.startView); }   // no import pop-up: the Review page shows the quick start
+  // ?view=play etc.: the installed app's shortcuts (long-press the icon on Android) open a page directly
+  const askView = new URLSearchParams(location.search).get('view');
+  if (!(await handleHash())) { const v = VIEWS.includes(askView) ? askView : SET.startView; if (VIEWS.includes(v) && v !== 'review') showView(v); }   // no import pop-up: the Review page shows the quick start
   document.documentElement.dataset.ready = '1';      // start-up finished (the e2e tests wait for this)
   getEngine().catch(() => {});
   setTimeout(() => upgradeSavedReviews().catch(() => {}), 2500);
