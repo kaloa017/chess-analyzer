@@ -138,8 +138,9 @@ test('phone: switching tabs in the analysis sheet shows the new tab from its top
     const p = await openApp(context);
     await p.evaluate(pgn => importText(pgn), OPERA);
     await p.waitForFunction(() => S.game && S.res && !S.res.partial && !S.running, null, { timeout: 180000 });
-    await p.evaluate(() => { showTab('moves'); phoneSheet(true); document.getElementById('right').scrollTop = 900; });
-    await p.evaluate(() => showTab('review'));
+    await p.evaluate(() => { showTab('moves'); phoneSheet(true); });
+    await p.waitForTimeout(700);   // the sheet slides in first
+    await p.evaluate(() => { document.getElementById('right').scrollTop = 900; showTab('review'); });
     const r = await p.evaluate(() => { const hd = document.getElementById('sheetHd').getBoundingClientRect(), tabs = document.getElementById('rtabs').getBoundingClientRect(), brief = document.querySelector('.brief').getBoundingClientRect(); return { hdBottom: hd.bottom, tabsTop: tabs.top, briefTop: brief.top, h: innerHeight }; });
     assert.ok(r.tabsTop >= r.hdBottom - 1 && r.tabsTop < r.hdBottom + 40, 'the tab bar sits right under the header ' + JSON.stringify(r));
     assert.ok(r.briefTop > r.tabsTop && r.briefTop < r.h / 2, 'the summary is visible ' + JSON.stringify(r));
