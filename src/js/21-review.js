@@ -722,6 +722,7 @@ function bindReviewUi() {
     else if (e.key === 'Escape') { if (S.retry) stopRetry(); else if (S.v) backToGame(); else if (S.openRow != null) { S.openRow = null; renderPanel(); } }
     else if (e.key === 'Enter' && S.tab === 'moves' && SET.inlineDetails && S.idx) { S.openRow = S.openRow != null ? null : S.idx; renderPanel(); }
     else if (e.key === 'e' || e.key === 'E') { if (S.game && S.game.plies.length) showTab(S.tab === 'explain' ? 'moves' : 'explain'); }
+    else if (e.key === 'd' || e.key === 'D') { if (S.game) announce(describePosition(curFen())); }
     else if (e.key === 'a' || e.key === 'A') { S.altArrows = !S.altArrows; renderLinesCard(); renderArrows(); toast(S.altArrows ? 'Engine arrows on (A)' : 'Engine arrows off (A)', '', 1200); }
     else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); }
     else return;

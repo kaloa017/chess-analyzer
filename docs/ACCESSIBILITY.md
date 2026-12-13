@@ -40,8 +40,8 @@ Result: **no violations**. Automated tools find only part of the possible proble
 ## Known gaps / not verified
 
 - **Screen readers:** not tested with NVDA, JAWS, VoiceOver or TalkBack. The board is described by its label
-  (side to move, check, last move) and moves are announced, but there is no square-by-square reading of the position.
-  A "describe the position" command would help blind users.
+  (side to move, check, last move) and moves are announced. Since 3.15.2, D (or `?` in the move field) reads the whole
+  position: side to move, check/mate, and each side's pieces by square.
 - **2.5.7 Dragging movements:** planning arrows are drawn by right-dragging. Moves themselves do not need dragging
   (click-click works everywhere), but arrows have no single-pointer alternative.
 - **Charts:** the evaluation graph's label describes the game in words (who was better in the opening, middle and end,

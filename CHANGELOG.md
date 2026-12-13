@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.15.2
+- **Hear the position:** press **D** on the Review page (or type `?` in a board's "Type a move" field) and screen readers read the whole position: whose move it is, check or checkmate, and where every piece stands.
+
 ## 3.15.1
 - Phones: opening the Report (or any other tab) in the analysis sheet now shows it from the top, right under the sheet header. Before, the sheet kept the old scroll position, so the report's summary could be scrolled out of view.
 - "The game in brief" only names a **turning point** when a move actually changed who was better (ahead → level, or level → behind). A costly move that left the balance as it was is called the biggest slip instead.

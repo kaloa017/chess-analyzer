@@ -54,6 +54,8 @@ test('keyboard: every board has a "Type a move" field; moves are announced', { t
     await p.keyboard.type('Qz9'); await p.keyboard.press('Enter');
     await p.waitForFunction(() => /not a legal move/.test(document.getElementById('srLive').textContent));
     assert.equal(await p.evaluate(() => S.flip), false, 'typing F in the field does not flip the board');
+    await p.keyboard.type('?'); await p.keyboard.press('Enter');
+    await p.waitForFunction(() => /^Black to move\. White: king e1, queen d1/.test(document.getElementById('srLive').textContent));
     // the play board: a typed move is played
     await p.keyboard.press('Escape');
     await p.evaluate(() => showView('play')); await p.waitForTimeout(500);

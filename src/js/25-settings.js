@@ -75,7 +75,7 @@ const SET_PRESETS = {
   balanced: ['Balanced', { depth: 16, deep: true, selective: true, budgetSec: 0 }, 'Depth 16 with deeper checks on key moves'],
   thorough: ['Thorough', { depth: 22, deep: true, selective: false, budgetSec: 0 }, 'Depth 22, no shortcuts: slow but careful'],
 };
-const SET_SHORTCUTS = [['← →', 'Previous / next move'], ['Home / End', 'First / last move'], ['Space', 'Play or pause'], ['F', 'Flip the board'], ['T', 'Show threats'], ['A', 'Engine arrows on/off'], ['E', 'Moves / Explanation tab'], ['Esc', 'Back to the game (leave a variation or Retry)'], ['Alt + ←', 'Go back to the previous page'], ['H / S / N', 'Puzzles: hint / show solution / next puzzle'], ['← / H / F / N', 'Play: undo / hint / flip / new game']];
+const SET_SHORTCUTS = [['← →', 'Previous / next move'], ['Home / End', 'First / last move'], ['Space', 'Play or pause'], ['F', 'Flip the board'], ['T', 'Show threats'], ['A', 'Engine arrows on/off'], ['D', 'Read the position aloud (screen readers)'], ['E', 'Moves / Explanation tab'], ['Esc', 'Back to the game (leave a variation or Retry)'], ['Alt + ←', 'Go back to the previous page'], ['H / S / N', 'Puzzles: hint / show solution / next puzzle'], ['← / H / F / N', 'Play: undo / hint / flip / new game']];
 const SET_EXTRA = [   // sections that are not plain settings; they are listed in the sidebar after the schema groups
   { id: 'keys', title: 'Keyboard shortcuts', desc: 'Everything can be done from the keyboard.', kw: 'keys keyboard hotkeys shortcut' },
   { id: 'data', title: 'Data & storage', desc: 'What is stored on this computer.', kw: 'storage delete clear export games collection reviews' },

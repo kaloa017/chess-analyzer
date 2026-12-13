@@ -248,6 +248,21 @@ function announce(text) {
   if (!el) { el = document.createElement('div'); el.id = 'srLive'; el.className = 'sr-only'; el.setAttribute('aria-live', 'polite'); el.setAttribute('role', 'status'); document.body.appendChild(el); }
   el.textContent = ''; setTimeout(() => { el.textContent = text; }, 30);
 }
+// the whole position in words, for screen readers: "White to move, in check. White: king g1, queen d1, rooks a1 and f1,
+// pawns a2, b2 and c3. Black: …" (pieces in the order king, queen, rooks, bishops, knights, pawns)
+function describePosition(fen) {
+  const p = parseFen(fen), side = c => (c === 'w' ? 'White' : 'Black'), list = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+  const part = c => {
+    const out = [];
+    for (const t of 'KQRBNP') {
+      const sq = []; for (let s = 0; s < 64; s++) if (p.b[s] === (c === 'w' ? t : t.toLowerCase())) sq.push(sqName(s));
+      if (sq.length) out.push(`${PNAME[t]}${sq.length > 1 ? 's' : ''} ${list(sq)}`);
+    }
+    return `${side(c)}: ${out.join(', ')}.`;
+  };
+  const chk = checkInfo(p);
+  return `${side(p.turn)} to move${chk ? (chk.mate ? ', checkmate' : ', in check') : !legalMoves(p).length ? ', stalemate' : ''}. ${part('w')} ${part('b')}`;
+}
 function parseTypedMove(pos, text) {
   const t = String(text || '').trim().replace(/\s+/g, '');
   if (!t) return null;
@@ -262,7 +277,7 @@ function attachMoveInput(host, o) {
   const id = 'kb' + Math.random().toString(36).slice(2, 8);
   const box = document.createElement('div');
   box.className = 'kbmove';
-  box.innerHTML = `<label for="${id}">${esc(o.label || 'Type a move')}</label><input id="${id}" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. Nf3, e4, O-O" aria-describedby="${id}h"><span id="${id}h" class="kbhint">Enter to play · Esc to leave</span>`;
+  box.innerHTML = `<label for="${id}">${esc(o.label || 'Type a move')}</label><input id="${id}" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. Nf3, e4, O-O" aria-describedby="${id}h"><span id="${id}h" class="kbhint">Enter to play · ? reads the position · Esc to leave</span>`;
   host.appendChild(box);
   const inp = box.querySelector('input');
   inp.addEventListener('keydown', e => {
@@ -270,6 +285,7 @@ function attachMoveInput(host, o) {
     if (e.key === 'Escape') { inp.value = ''; inp.blur(); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
+    if (inp.value.trim() === '?') { inp.value = ''; try { announce(describePosition(o.fen())); } catch (err) { /* no position */ } return; }
     if (o.enabled && !o.enabled()) { announce('You cannot move on this board right now.'); return; }
     let pos; try { pos = parseFen(o.fen()); } catch (err) { return; }
     const m = parseTypedMove(pos, inp.value);
