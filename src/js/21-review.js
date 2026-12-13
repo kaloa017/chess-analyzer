@@ -339,7 +339,11 @@ function renderScoreboard() {
 const winWords = (w, W, B) => (w >= 90 ? `winning for ${W}` : w >= 70 ? `clearly better for ${W}` : w >= 58 ? `slightly better for ${W}` : w > 42 ? 'about equal'
   : w > 30 ? `slightly better for ${B}` : w > 10 ? `clearly better for ${B}` : `winning for ${B}`);
 function gameStory(r, game) {
-  const h = game.headers, W = esc(h.White || 'White'), B = esc(h.Black || 'Black'), nm = c => (c === 'w' ? W : B);
+  // when you are one of the players (Settings → my names), the summary talks to you: "You won…", "your accuracy…"
+  const h = game.headers, mine = myNameSet(SET), me = mine.has(String(h.White || '').toLowerCase()) ? 'w' : mine.has(String(h.Black || '').toLowerCase()) ? 'b' : null;
+  const W = me === 'w' ? 'you' : esc(h.White || 'White'), B = me === 'b' ? 'you' : esc(h.Black || 'Black');
+  const nm = c => (c === 'w' ? W : B), Nm = c => { const n = nm(c); return n === 'you' ? 'You' : n; };
+  const poss = c => (nm(c) === 'you' ? 'Your' : nm(c) + "'s"), cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
   const n = game.plies.length, full = Math.ceil(n / 2), res = game.result, end = r.end || {};
   const aw = r.accuracy && r.accuracy.w, ab = r.accuracy && r.accuracy.b, accOk = aw != null && ab != null;
   const how = { checkmate: 'by checkmate', resignation: 'on resignation', time: 'on time', abandoned: 'by abandonment' }[end.reason] || '';
@@ -349,7 +353,7 @@ function gameStory(r, game) {
   const more = accOk && Math.abs(aw - ab) >= 1 ? (aw > ab ? 'w' : 'b') : null, accTxt = accOk ? ` (${aw.toFixed(1)} to ${ab.toFixed(1)} accuracy)` : '';
   if (res === '1-0' || res === '0-1') {
     const win = res === '1-0' ? 'w' : 'b';
-    out.push(`${nm(win)} won ${how} after ${full} moves${more ? (more === win ? `, playing the more accurate game${accTxt}` : `, despite the lower accuracy${accTxt}`) : accOk ? ', with both sides equally accurate' : ''}.`);
+    out.push(`${Nm(win)} won ${how} after ${full} moves${more ? (more === win ? `, playing the more accurate game${accTxt}` : `, despite the lower accuracy${accTxt}`) : accOk ? ', with both sides equally accurate' : ''}.`);
   } else if (res === '1/2-1/2') out.push(`The game was drawn ${drawHow || ''} after ${full} moves${more ? `; ${nm(more)} played the more accurate game${accTxt}` : ''}.`.replace(/ +/g, ' '));
   else out.push(`The game stopped without a result after ${full} moves${more ? `; so far ${nm(more)} has played more accurately${accTxt}` : ''}.`);
   // 2. turning point: the inaccurate move that cost the most where it mattered — a move that throws away a win, an
@@ -368,7 +372,7 @@ function gameStory(r, game) {
     const better = m.bestSan && m.bestUci ? `; ${bestMv(m.bestSan, { fen: pl.fenBefore, uci: m.bestUci })} was better` : '';
     const art = /^[aeiou]/i.test(CLS[m.cls].label) ? 'an' : 'a';
     out.push(slip
-      ? `${nm(c)}'s biggest slip was ${plyRefHtml(tp)}, ${art} ${CLS[m.cls].label.toLowerCase()}${better}, but the position stayed ${winWords(ww[tp + 1], W, B)}.`
+      ? `${poss(c)} biggest slip was ${plyRefHtml(tp)}, ${art} ${CLS[m.cls].label.toLowerCase()}${better}, but the position stayed ${winWords(ww[tp + 1], W, B)}.`
       : `The turning point was ${plyRefHtml(tp)}, ${art} ${CLS[m.cls].label.toLowerCase()} by ${nm(c)}: it took the game from ${winWords(ww[tp], W, B)} to ${winWords(ww[tp + 1], W, B)}${better}.`);
   } else {
     const worst = Math.max(0, ...r.moves.map(m => (m && BAD.includes(m.cls) ? m.loss : 0)));
@@ -378,7 +382,7 @@ function gameStory(r, game) {
   const pick = k => r.moves.findIndex(m => m && m.cls === k);
   const br = pick('brilliant'), gr = br < 0 ? pick('great') : -1;
   if (br >= 0) { const m = r.moves[br], pl = game.plies[br]; out.push(`The highlight was ${plyRefHtml(br)}, a brilliant ${m.kind ? esc(m.kind.toLowerCase()) : 'move'} by ${nm(pl.color)}.`); }
-  else if (gr >= 0) { const pl = game.plies[gr]; out.push(`The best find was ${plyRefHtml(gr)}: ${nm(pl.color)} spotted the only move that kept the position.`); }
+  else if (gr >= 0) { const pl = game.plies[gr]; out.push(`The best find was ${plyRefHtml(gr)}: ${nm(pl.color) === 'you' ? 'you' : nm(pl.color)} spotted the only move that kept the position.`); }
   else {
     let drop = null;
     if (r.phaseAcc) for (const c of ['w', 'b']) {
@@ -386,8 +390,8 @@ function gameStory(r, game) {
       for (let a = 0; a < ph.length; a++) for (let b = a + 1; b < ph.length; b++) { const d = pa[ph[a]] - pa[ph[b]]; if (d >= 12 && (!drop || d > drop.d)) drop = { c, d, from: ph[a], to: ph[b], va: pa[ph[a]], vb: pa[ph[b]] }; }
     }
     const errs = c => ['blunder', 'mistake', 'miss'].reduce((t, k) => t + (r.counts[c][k] || 0), 0);
-    if (drop) out.push(`${nm(drop.c)}'s accuracy fell from ${drop.va.toFixed(0)} in the ${drop.from} to ${drop.vb.toFixed(0)} in the ${drop.to}.`);
-    else if (errs('w') + errs('b')) out.push(`Serious errors: ${W} ${errs('w')}, ${B} ${errs('b')} (blunders, mistakes and misses).`);
+    if (drop) out.push(`${poss(drop.c)} accuracy fell from ${drop.va.toFixed(0)} in the ${drop.from} to ${drop.vb.toFixed(0)} in the ${drop.to}.`);
+    else if (errs('w') + errs('b')) out.push(`Serious errors: ${cap1(W)} ${errs('w')}, ${B} ${errs('b')} (blunders, mistakes and misses).`);
     else out.push('Both sides kept a steady level from start to finish.');
   }
   return out.join(' ');
@@ -447,12 +451,28 @@ function insightsHtml() {
   return sides.map(block).join('') || '<div class="sm mute">Nothing stands out in this game.</div>';
 }
 // evaluation graph under the board (Chart.js); redrawn only when the data changes, otherwise just the cursor moves
+/* The evaluation graph in words, for screen readers (it is role="img"): who was better in each third of the game, the
+   biggest single swing, and the final evaluation. */
+function graphSummary() {
+  const w = S.res.winsWhite || [], n = w.length - 1, h = S.game.headers;
+  if (n < 1) return 'Evaluation graph (no moves analysed yet)';
+  const side = v => (v >= 58 ? `${h.White || 'White'} better` : v <= 42 ? `${h.Black || 'Black'} better` : 'about equal');
+  const avg = (a, b) => { const s = w.slice(a, b + 1).filter(x => x != null); return s.length ? s.reduce((x, y) => x + y, 0) / s.length : 50; };
+  const t1 = Math.floor(n / 3), t2 = Math.floor(2 * n / 3);
+  let big = 0, at = -1;
+  for (let i = 1; i <= n; i++) if (w[i] != null && w[i - 1] != null && Math.abs(w[i] - w[i - 1]) > big) { big = Math.abs(w[i] - w[i - 1]); at = i; }
+  const p = at > 0 ? S.game.plies[at - 1] : null, fin = S.res.evals[n];
+  return `Evaluation graph. Opening: ${side(avg(0, t1))}; middle: ${side(avg(t1, t2))}; end: ${side(avg(t2, n))}.` +
+    (p && big >= 10 ? ` Biggest swing: ${moveNum(p.full, p.color)} ${p.san} (${Math.round(big)} points of winning chance).` : '') +
+    (fin ? (fin.mate === 0 ? ' The game ended in checkmate.' : ` Final evaluation ${fmtEval(fin)}.`) : '') + ' Click a point to jump to that move.';
+}
 function drawGraph() {
   const el = $('evalgraph'); if (!el) return;
   if (!S.res || !S.game || !S.game.plies.length) { destroyChart(el); el.innerHTML = ''; return; }
   const w = S.res.winsWhite, n = S.game.plies.length;
   const marks = S.res.moves.map((m, i) => ({ i: i + 1, color: CLS[m.cls].color, cls: m.cls })).filter(m => ['brilliant', 'great', 'mistake', 'miss', 'blunder'].includes(m.cls));
   const sig = S.res.analysed + ':' + (S.res.partial ? 'p' : 'f') + ':' + S.res.evDepth.join(',') + ':' + marks.map(m => m.i + m.cls).join(',');
+  if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.setAttribute('aria-label', graphSummary()); }
   evalChart(el, { wins: w, total: n, marks, cur: inVar() ? S.v.base : S.idx, sig, onPick: i => goto(i),
     label: i => { if (!i) return 'Start · ' + fmtEval(S.res.evals[0] || { cp: 0 }); const p = S.game.plies[i - 1], m = S.res.moves[i - 1], e = S.res.evals[i]; return `${moveNum(p.full, p.color)} ${p.san}${e ? ' · ' + fmtEval(e) : ''}${m ? ' · ' + CLS[m.cls].label : ''}`; } });
 }

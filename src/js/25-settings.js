@@ -261,7 +261,8 @@ async function renderDataSettings() {
       <p>The app only goes online for things you use:</p>
       <ul>
         <li><b>Chess.com page:</b> asks Chess.com's public API for the profile and games you open (Chess.com sees your IP address, as with any website).</li>
-        <li><b>Update check</b>${SET.autoUpdate ? ' (on)' : ' (off)'}: asks GitHub for the newest version number when the app starts, and downloads an update only after you say yes. You can switch it off under About &amp; updates.</li>
+        ${location.protocol === 'https:' && !window.desktop ? '<li><b>Updates:</b> this web version is always the newest; it does not check anywhere for updates.</li>' : `<li><b>Update check</b>${SET.autoUpdate ? ' (on)' : ' (off)'}: asks GitHub for the newest version number when the app starts, and downloads an update only after you say yes. You can switch it off under About &amp; updates.</li>`}
+        <li><b>Lichess game links:</b> when you paste one, the game is downloaded from Lichess.</li>
         <li><b>Chess.com sound set</b> (only if you choose it): loads the sound files from Chess.com.</li>
         ${window.desktop ? '<li><b>Desktop engine:</b> downloads Stockfish from its official GitHub release only when you click Download.</li>' : ''}
       </ul>

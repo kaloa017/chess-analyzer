@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.15.0
+**A friendlier report**
+- **"The game in brief" talks to you** in your own games (when your names are set in Settings → Library & accounts): "You won by checkmate…", "a mistake by you", "Your accuracy fell from 88 in the opening to 61 in the middlegame".
+- The report's player columns no longer run into each other when the names are long.
+- Screen readers now hear the **evaluation graph in words**: who was better in the opening, middle and end, the biggest swing, and how it ended.
+- Privacy section: the web version says that it never checks for updates (only the desktop app does), and Lichess game links are listed among the things that go online.
+- New test: accuracy on controlled games (perfect play, regular inaccuracies, regular mistakes, a single blunder, random moves) must come out in that order.
+
 ## 3.14.0
 **Accessibility (WCAG 2.2 AA) and privacy**
 - **Keyboard play:** every board (Review, Puzzles, Play) has a **Type a move** field. Press Tab until it appears over the board, type `Nf3`, `e4`, `O-O`, `e8=Q` or `g1f3`, and press Enter. Before, the boards could only be used with a mouse or finger.

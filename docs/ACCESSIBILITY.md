@@ -44,7 +44,9 @@ Result: **no violations**. Automated tools find only part of the possible proble
   A "describe the position" command would help blind users.
 - **2.5.7 Dragging movements:** planning arrows are drawn by right-dragging. Moves themselves do not need dragging
   (click-click works everywhere), but arrows have no single-pointer alternative.
-- **Charts** (evaluation graph, rating history): described by a label only; the values are not available as a table.
+- **Charts:** the evaluation graph's label describes the game in words (who was better in the opening, middle and end,
+  the biggest swing, the final result; since 3.15.0). The values themselves are not available as a table, and the rating
+  history charts on the Chess.com page are described by a label only.
 - **1.4.12 Text spacing** and **1.4.4 Resize text** were not tested systematically (the app has its own text-size and
   interface-size settings).
 - **Native desktop shell** (Electron menus, dialogs, the update prompt) was not checked.

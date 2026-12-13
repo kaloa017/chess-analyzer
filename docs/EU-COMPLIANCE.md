@@ -12,8 +12,9 @@ certification. Reviewed 13 Dec 2026 for version 3.14.0.
 - All processing happens on the user's own device. Data the user creates (settings, games, reviews, puzzles,
   statistics, caches) is stored locally (localStorage, IndexedDB) and never sent to the developer.
 - Network requests, all from the user's device directly to a third party: Chess.com's public API (when the user opens
-  the Chess.com page), GitHub (update check at start-up, which can be turned off, and the release download when the
-  user accepts an update), Chess.com's sound files (only if the user picks that sound set), and the Stockfish release
+  the Chess.com page), GitHub (desktop app and downloaded HTML file only: update check at start-up, which can be turned
+  off, and the release download when the user accepts an update; the website version never checks), Lichess's game export (only when the user pastes a Lichess game link), Chess.com's sound files (only if the user picks
+  that sound set), and the Stockfish release
   on GitHub (desktop app, only when the user clicks Download).
 
 ## Accessibility
@@ -38,8 +39,8 @@ certification. Reviewed 13 Dec 2026 for version 3.14.0.
 
 - A short `PRIVACY.md` linked from the README and the website, with the same content as the in-app Privacy section,
   for people who read it before installing.
-- Decide whether the start-up update check should be **off by default** on the website build. It sends an IP address to
-  GitHub before the user has done anything. It is disclosed and can be switched off; turning it off by default would be
-  the more privacy-friendly choice.
+- Decide whether the start-up update check of the **desktop app** should ask once before it is first used. It sends an IP
+  address to GitHub before the user has done anything; it is disclosed and can be switched off. (The website version
+  never checks.)
 - If the project ever takes donations, ads or accounts, or becomes a company, re-check the EAA microenterprise exemption,
   GDPR controller duties and the Norwegian ICT regulation.
