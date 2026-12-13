@@ -2,7 +2,7 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
-## 2026-12-13 · Claude (claude.ai), Project Nighthawk + Kasper's requests · 3.11.1 → 3.14.0
+## 2026-12-13 · Claude (claude.ai), Project Nighthawk + Kasper's requests · 3.11.1 → 3.15.2
 
 Kasper asked, in order: a mandatory phone board layout (7.5), Project Nighthawk (accuracy/engine/classification audit, WCAG 2.2 AA, EU review), "WCAG 2.2 for desktop UI as well", smooth and unusual animations (pieces, menus), king shake + red square on check, right-click red squares and planning arrows, "real chess noises like chess.com", the iPhone icon bug and green-for-Great chip (screenshot), "the move strip seems to be very buggy", a short human summary on the report, hover/tap move previews with underline, puzzle animations and drag, "is on-device puzzle generation possible" (yes: the Random source), and a whole-project review.
 
@@ -12,8 +12,10 @@ Kasper asked, in order: a mandatory phone board layout (7.5), Project Nighthawk 
 - **3.13.0** "Wood" sound set (`tools/sounds/synth.py`, original, modal synthesis; 3 variants per move sound + playback jitter; `SET.soundTheme` wood|chesscom; sound on by default for new users). Report: "The game in brief" (`gameStory`) + labelled sections. Move references (`hiBest(text, sans, ctx)`, `.mvref`, popover `#mvpop`). Puzzle/Play drag on canvas (`o.drag`), puzzle intro move (`unmoveFen`), wrong move slides there and back. iPhone icon fix (`.ico>svg{width:74%}`), strip cache key includes labels. Engine watchdog (`UciEngine._watch`, `graceMs`), dead engine replaced in `getEngine`.
 - **3.14.0** WCAG 2.2 AA: contrast (theme greys, CTA green #567f2f, `inkFor()` for coloured text), "Type a move" field on every board (`attachMoveInput`), live announcements (`announce`), focus outlines, graph role. Privacy section + **Delete all data** (`Store.eraseEverything`), `navigator.storage.persist()`. Lichess game links (`LICHESS_RX`, `importLichess`). Analysis auto-restarts once after an engine death. Chess.com: a month cached while still running is re-fetched after it ends (`validAfter`). PGN: e.p., en dashes, figurines, clear errors for Chess960 / null moves. `npm run lint` (tools/lint.mjs) in CI.
 
+- **3.15.0–3.15.2** the report summary says "you" in your own games; report columns spaced; the evaluation graph's label describes the game in words; the phone sheet scrolls the chosen tab to its top; "turning point" only when the balance changes (`band()`); D / `?` reads the whole position aloud (`describePosition`). Final report: `docs/NIGHTHAWK-REPORT.md` (also in the claude.ai Project).
+
 **Verified (how)**
-- Unit 68, browser tests: app 26, v32 7, v38 6, v311 6, v312 5, motion 2, a11y 3 — all passing on the final build.
+- Unit 69, browser tests: app 26, v32 7, v38 6, v311 6, v312 6, motion 2, a11y 3 (56) — all passing; lint clean.
 - `test/e2e/a11y.test.mjs`: axe-core, WCAG 2.2 AA tags, every page, dark + light, 1400×900 + 390×844: no violations. Tab walk on every page: every focused element shows an outline and is not covered.
 - Accuracy: controlled games with the real engine (self-play ≈99–100, random ≈30, injected inaccuracies/mistakes/blunders lower it as expected). **`matedCap: 50` was questioned and kept on evidence:** on the 19 sides in the 65 reference games that faced a forced mate, MAE vs Chess.com is 3.98 with the cap and 7.00 without (all games: 4.02 vs 4.46). Chess.com itself scores moves while being mated harshly. Don't remove it.
 - Sounds: decoded in Chromium, analysed (onset, decay to −40 dB ≈ 180 ms for moves, spectral centroid ≈ 1.0–1.8 kHz). **Nobody has listened to them yet**; ask Kasper.
