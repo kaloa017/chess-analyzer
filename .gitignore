@@ -5,6 +5,7 @@ backup/
 chess-analyzer.html
 src/assets/sounds/*
 !src/assets/sounds/.gitkeep
+!src/assets/sounds/wood/
 .DS_Store
 Thumbs.db
 *.log

@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.13.0
+**Sounds, report summary, move previews, puzzle motion**
+- **New built-in sound set, "Wood":** wooden pieces on a wooden board, made for this app (`tools/sounds/synth.py`, physically modelled). Your moves get a warm "tock", the opponent's moves are slightly deeper, captures are a sharper double clack, castling is two knocks, check adds a short wooden accent, and promotion adds a rising shimmer. Game start/end use soft marimba notes. Each move sound has three variants with slight pitch variation, so stepping quickly through a game never sounds mechanical. Works offline; adds about 140 KB.
+- Sound is **on by default** for new users. Settings → Sound & animation → *Sound set* switches between Wood and Chess.com (Chess.com's sounds load from chess.com and need internet, as before).
+- **Report:** a three-sentence **"The game in brief"** at the top: how the game ended and who played more accurately, the turning point in plain words (e.g. "from about equal to winning for White") with the better move, and the highlight. Below it, the data in labelled sections with the players' names as column headers: Players, Accuracy by phase, Move quality, Key moments, Insights, Game, Analysis details.
+- **Move previews:** moves written in the coach, explanations, report and insights are **underlined**. Hover on desktop, tap on a phone, or focus with the keyboard to see a small board with the position after that move. Esc closes it. A move is only linked when it is certainly legal in the position the text is about, so square names like "the queen on d4" stay plain text.
+- **Puzzles and Play:** pieces can be **dragged**: they lift and follow your finger or mouse, and the target square gets a frame. Each puzzle starts by **playing in the opponent's move** that set it up, like Chess.com. A **wrong move** slides onto the board in red and back, instead of only flashing the squares.
+- Fixed: on iPhone the classification icons (coach avatar, move strip, move list) showed as plain coloured dots; Safari collapsed the unsized symbol. The board badge symbol had the same problem in some browsers.
+- **Engine watchdog:** a search that runs far past its time limit is stopped. If the engine doesn't answer at all, it is restarted automatically on the next request. Before, a hung engine left the analysis waiting forever, and a crashed one made every later analysis fail until the app was reloaded.
+- Fixed: the phone **move strip** kept old colours after the deep analysis pass or an analysis update re-labelled moves (e.g. a Great move still showing Best's green dot). It now rebuilds whenever any label changes or another game opens.
+
 ## 3.12.0
 **Motion, check and planning marks**
 - **Pieces** are lifted, glide, and land with a small squash. **Knights hop** in an arc. In castling the rook follows the king a moment later. A **captured piece is knocked over**, tipping away from the attacker, with a faint ring on the square. A promoting pawn travels as a pawn and **pops into its new piece**. The puzzle and Play boards now animate too, including takebacks.

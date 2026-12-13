@@ -107,15 +107,31 @@ function diffBoards(A, B) {
   moves.sort((a, b) => (/k/i.test(b.piece) ? 1 : 0) - (/k/i.test(a.piece) ? 1 : 0));
   return { moves, caps, appear };
 }
+// the position `fen` with the move `uci` taken back (to show a move being played into a given position). A captured
+// piece is not known, so its square is left empty; the side to move is swapped. Only the board is used.
+function unmoveFen(fen, uci) {
+  if (!uci || uci.length < 4) return null;
+  const p = parseFen(fen), f = sqFrom(uci.slice(0, 2)), t = sqFrom(uci.slice(2, 4)), pc = p.b[t];
+  if (!pc || p.b[f]) return null;
+  p.b[f] = uci.length > 4 ? (isWhite(pc) ? 'P' : 'p') : pc; p.b[t] = '';
+  if (/k/i.test(pc) && Math.abs((t & 7) - (f & 7)) === 2) { const row = t & 56, ks = (t & 7) === 6, rf = row + (ks ? 5 : 3), rt = row + (ks ? 7 : 0); p.b[rt] = p.b[rf]; p.b[rf] = ''; }
+  p.turn = p.turn === 'w' ? 'b' : 'w'; p.ep = -1;
+  return toFen(p);
+}
+// the next position change on this canvas appears without the slide (the piece was dragged there by hand)
+function canvasNoSlide(cv) { const st = cv && CV_MOTION.get(cv); if (st) st.noSlide = true; }
+/* Dragging a piece on a canvas board: o.drag = { from, x, y } (canvas pixels). The piece is lifted (a little bigger,
+   with a shadow) under the pointer, its square keeps a faint ghost, and the square under the pointer gets a frame. */
+function canvasDragPoint(cv, e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * cv.width, y: (e.clientY - r.top) / r.height * cv.height }; }
 // motion state for this draw, or null when the board is still
 function canvasMotion(cv, fen, pos, flip, o) {
   let st = CV_MOTION.get(cv);
   if (!st) { CV_MOTION.set(cv, { fen, flip, run: null, raf: 0 }); return null; }
   if (st.fen !== fen || st.flip !== flip) {
     const prev = st.fen, sameView = st.flip === flip;
-    st.fen = fen; st.flip = flip; st.run = null;
+    st.fen = fen; st.flip = flip; st.run = null; const noSlide = st.noSlide; st.noSlide = false; st._ns = noSlide;
     if (sameView && o.animate && o.redraw && pieceMotion()) {
-      const plan = diffBoards(parseFen(prev).b, pos.b), chk = checkInfo(pos), ms = SET.animMs;
+      const plan = st._ns ? null : diffBoards(parseFen(prev).b, pos.b), chk = checkInfo(pos), ms = SET.animMs;
       if (plan || chk) {
         const moveEnd = plan ? ms * (plan.moves.length > 1 ? 1.1 : 1) : 0, capEnd = plan && plan.caps.length ? ms * 1.9 : 0;
         const shake0 = plan ? ms * 0.85 : 0, shakeMs = chk ? (chk.mate ? 640 : 480) : 0;

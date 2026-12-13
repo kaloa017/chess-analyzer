@@ -112,7 +112,8 @@ function renderPlay() {
     cv.addEventListener('contextmenu', e => { if (PL.edit) { e.preventDefault(); const s = plSquareAt(e); if (s != null) { PL.edit.b[s] = ''; plDraw(); } } });
     // planning arrows (not in the board editor, where right-click removes a piece)
     PL.marks = makeMarks({ el: cv, squareAt: e => (PL.edit ? null : plSquareAt(e)), flip: () => !!PL.flip, key: () => (PL.edit ? 'edit' : PL.pos ? toFen(PL.pos) : ''), redraw: () => plDraw() });
-    cv.addEventListener('pointerdown', plDown); cv.addEventListener('pointerup', plUp);
+    cv.addEventListener('pointerdown', plDown); cv.addEventListener('pointerup', plUp); cv.addEventListener('pointermove', plMove);
+    cv.addEventListener('pointercancel', () => { PL.drag = null; PL.down = null; plDraw(); });
     PL.built = true;
     setupViewSheet('play', 'Moves & statistics', '☰  Moves & statistics', [$('plMoves').parentElement, $('plStats').parentElement], $('plCard').parentElement);
     if (!PL.pos) plNew();
@@ -205,16 +206,25 @@ function plDown(e) {
   e.preventDefault();
   if (PL.edit) { PL.edit.b[sq] = PL.edit.b[sq] === PL.edit.pick ? '' : PL.edit.pick; plDraw(); return; }
   if (!plMyTurn()) return;
-  PL.down = sq;
+  PL.down = sq; PL.downAt = canvasDragPoint($('plBoard'), e);
   const own = PL.pos.b[sq] && colorOf(PL.pos.b[sq]) === PL.pos.turn;
   if (PL.sel != null && PL.targets.some(m => m.to === sq)) { plTry(PL.sel, sq); PL.down = null; return; }
   if (own) { PL.sel = sq; PL.targets = legalMoves(PL.pos).filter(m => m.from === sq); } else { PL.sel = null; PL.targets = []; }
   plDraw();
 }
+function plMove(e) {
+  if (PL.edit || PL.down == null || PL.sel !== PL.down) return;
+  const cv = $('plBoard'), pt = canvasDragPoint(cv, e);
+  if (!PL.drag) { const s0 = PL.downAt; if (!s0 || Math.hypot(pt.x - s0.x, pt.y - s0.y) < cv.width * 0.012) return; try { cv.setPointerCapture(e.pointerId); } catch (_) {} }
+  PL.drag = { from: PL.down, x: pt.x, y: pt.y };
+  if (!PL.dragRaf) PL.dragRaf = requestAnimationFrame(() => { PL.dragRaf = 0; plDraw(); });
+}
 function plUp(e) {
-  if (e.button !== 0 || PL.edit || PL.down == null) return;
+  const dragged = !!PL.drag; PL.drag = null;
+  if (e.button !== 0 || PL.edit || PL.down == null) { if (dragged) plDraw(); return; }
   const sq = plSquareAt(e), from = PL.down; PL.down = null;
-  if (sq != null && sq !== from && PL.sel === from && PL.targets.some(m => m.to === sq)) plTry(from, sq);
+  if (sq != null && sq !== from && PL.sel === from && PL.targets.some(m => m.to === sq)) { if (dragged) canvasNoSlide($('plBoard')); plTry(from, sq); }
+  else if (dragged) plDraw();
 }
 function plTry(from, to) {
   const cands = legalMoves(PL.pos).filter(m => m.from === from && m.to === to);
@@ -348,7 +358,7 @@ function plCard() {
     const k = CLS[last.rec.cls], ex = last.explain || { paras: [] };
     html += `<div class="plverdict"><span class="big" style="background:${k.color}">${k.sym}</span><div><div class="ctitle" style="color:${k.color}">${last.by === 'bot' ? 'Bot: ' : ''}${esc(last.san)} — ${k.label}</div>
       <div class="csub"><span class="chip">${esc(fmtEval(last.rec.evBefore))} → ${esc(fmtEval(last.rec.evAfter))}</span>${BAD.includes(last.rec.cls) ? `<span class="chip bad">−${Math.round(last.rec.loss * 100)}%</span>` : ''}${last.rec.cls !== 'book' && last.rec.bestSan && last.rec.bestUci !== last.uci ? `<span class="chip">best ${esc(last.rec.bestSan)}</span>` : ''}</div>
-      ${ex.paras.slice(0, 2).map(t => `<p class="sm">${hiBest(t, last.rec.bestSan)}</p>`).join('')}</div></div>`;
+      ${ex.paras.slice(0, 2).map(t => `<p class="sm">${hiBest(t, last.rec.bestSan, { fens: [last.fenBefore, last.fenAfter] })}</p>`).join('')}</div></div>`;
   } else if (last.err) html += `<p class="sm mute">${esc(last.san)}: could not be checked (${esc(last.err)}).</p>`;
   else html += `<p class="sm"><b>${esc(last.san)}</b></p>`;
   if (PL.thinking && last) html += '<p class="sm mute" style="margin:6px 0 0"><span class="spin"></span> The bot is thinking…</p>';
@@ -389,7 +399,7 @@ function plDraw() {
   const cv = $('plBoard'); if (!cv) return;
   plPalette();
   const pos = PL.edit || PL.pos, fen = toFen(pos), last = !PL.edit && PL.hist[PL.hist.length - 1];
-  drawBoardCanvas(cv, fen, { hl: last ? [last.from, last.to] : [], hlColor: last && last.rec ? CLS[last.rec.cls].color : '#f7c631', flip: PL.flip, marks: PL.edit ? null : PL.marks, animate: !PL.edit, redraw: plDraw });
+  drawBoardCanvas(cv, fen, { hl: last ? [last.from, last.to] : [], hlColor: last && last.rec ? CLS[last.rec.cls].color : '#f7c631', flip: PL.flip, marks: PL.edit ? null : PL.marks, animate: !PL.edit, redraw: plDraw, drag: PL.edit ? null : PL.drag });
   const ctx = cv.getContext('2d'), q = cv.width / 8;
   const xy = s => [(PL.flip ? 7 - (s & 7) : s & 7) * q, (PL.flip ? s >> 3 : 7 - (s >> 3)) * q];
   if (PL.sel != null) { const [x, y] = xy(PL.sel); ctx.fillStyle = 'rgba(120,200,60,.45)'; ctx.fillRect(x, y, q, q); }

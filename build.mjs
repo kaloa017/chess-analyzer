@@ -21,6 +21,9 @@ export function build(out = join(root, 'chess-analyzer.html')) {
   // Chess.com default sounds, if fetched with `npm run sounds` (embedded as base64 so the file works offline)
   const sndDir = src('assets/sounds'), sounds = {};
   if (existsSync(sndDir)) for (const f of readdirSync(sndDir).filter(f => f.endsWith('.mp3'))) sounds[f.slice(0, -4)] = 'data:audio/mpeg;base64,' + readFileSync(join(sndDir, f)).toString('base64');
+  // the app's own "Wood" sound set (tools/sounds/synth.py), always built in: keys 'wood/<name>'
+  const woodDir = join(sndDir, 'wood');
+  if (existsSync(woodDir)) for (const f of readdirSync(woodDir).filter(f => f.endsWith('.mp3'))) sounds['wood/' + f.slice(0, -4)] = 'data:audio/mpeg;base64,' + readFileSync(join(woodDir, f)).toString('base64');
   const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
   const assets = [
     `<script type="application/json" id="app-version">${JSON.stringify(version)}</script>`,

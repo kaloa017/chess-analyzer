@@ -90,6 +90,8 @@ textarea{height:210px;font-family:var(--font-num);font-size:12px}
 .tabs.inline{border:0}
 .ico{display:inline-flex;width:16px;height:16px;border-radius:50%;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:9.5px;margin-right:6px;vertical-align:-3px;flex:none;line-height:1}
 .ico.pend{background:var(--line2)}
+/* the symbol inside a classification circle needs an explicit size: Safari shrinks an unsized SVG in a flex circle to nothing */
+.ico>svg,.badge>svg{display:block;flex:none;width:74%;height:74%}
 table{border-collapse:collapse}
 .glist{width:100%;font-size:12.5px}
 .glist th{font-weight:500;color:var(--mute);font-size:11.5px;text-align:left;padding:5px 8px;border-bottom:1px solid var(--line2);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
@@ -932,3 +934,26 @@ html[data-w=phone] #evalbar.horiz #evalfill{transition:width .45s cubic-bezier(.
 body.reduce-motion .btn:active:not(:disabled){transform:none}
 body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation-delay:0s!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-delay:0s!important}}
+
+/* ---------- move references (hover / tap to see the position) ---------- */
+.mvref{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent);cursor:pointer;border-radius:3px;white-space:nowrap}
+.mvref:hover,.mvref.on{text-decoration-color:currentColor;background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.mvref:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#mvpop{position:fixed;z-index:90;width:min(220px,calc(100vw - 16px));padding:6px;background:var(--raise);border:1px solid var(--line2);border-radius:8px;box-shadow:0 14px 40px rgba(0,0,0,.45);pointer-events:auto}
+#mvpop canvas{display:block;width:100%;height:auto;border-radius:4px}
+#mvpop .mvcap{font-size:12px;color:var(--mute);text-align:center;padding:5px 0 1px}
+#mvpop.in{animation:popIn .16s cubic-bezier(.2,.9,.3,1.15) both}
+@keyframes popIn{from{opacity:0;transform:translateY(4px) scale(.96)}}
+/* ---------- report ---------- */
+.report .brief{background:var(--accent-bg,rgba(129,182,76,.1));border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:9px 12px;margin:0 0 10px}
+.report .brief h3{margin:0 0 4px;font-size:13px;font-weight:700;color:var(--text);letter-spacing:.01em}
+.report .brief p{margin:0;line-height:1.55;color:var(--text)}
+.rtab{width:100%}
+.rtab th[scope=row]{text-align:left;font-weight:600;color:var(--text);padding-right:8px}
+.rtab thead th{font-weight:600;color:var(--mute);font-size:12px}
+.rtab .rhint{display:block;font-weight:400;font-size:11px;color:var(--faint)}
+.rtab .qcls{text-align:center;font-weight:500}
+.rtab.info td{color:var(--text)}
+.rtab thead th{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* canvas boards: a finger drags the piece instead of scrolling the page */
+#puzBoard,#plBoard{touch-action:none}

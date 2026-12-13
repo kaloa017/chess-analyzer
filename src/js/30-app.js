@@ -3,6 +3,12 @@
 let ENGINE = null, ENGINE_P = null;
 function setStatus(m) { const el = $('status'); if (el) { el.textContent = m; el.title = m; } }
 async function getEngine() {
+  // an engine that crashed or stopped answering is replaced by a fresh one instead of failing every request after it
+  if (ENGINE && ENGINE._dead) {
+    const why = ENGINE._dead.message || 'it stopped';
+    try { ENGINE.destroy(); } catch (e) { /* already gone */ }
+    ENGINE = null; ENGINE_P = null; setStatus(`The engine stopped (${why}); starting it again…`);
+  }
   if (ENGINE) return ENGINE;
   if (!ENGINE_P) ENGINE_P = createEngine(SET.engine, setStatus, { settings: SET }).then(e => { ENGINE = e; setStatus(`${e.name} ready.`); return e; }, err => { ENGINE_P = null; throw err; });
   return ENGINE_P;
@@ -427,6 +433,7 @@ async function init() {
   addEventListener('pointerdown', warm); addEventListener('keydown', warm);
   applySettings();
   initMotionUi();
+  initMovePreviews();
   if (window.ResizeObserver) new ResizeObserver(fitSoon).observe($('left'));
   S.threats = SET.threats; $('tThreats').checked = S.threats;
   bindReviewUi();

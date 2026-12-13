@@ -94,6 +94,7 @@ The app **checks GitHub for a newer release every time it starts** (Settings →
 | `npm run exe` / `build-exe.bat` | build the portable Windows `.exe` into `dist/` (build on Windows) |
 | `npm run puzzles` | grow the pre-generated puzzle pool (`src/data/puzzles-seed.json`) |
 | `npm run sounds` | download Chess.com's default sound theme for offline use (not redistributed in this repo) |
+| `python3 tools/sounds/synth.py` | regenerate the built-in *Wood* sound set (needs numpy, scipy, ffmpeg) |
 | `npm run calibrate:collect` | collect more reference games from Chess.com for the accuracy model |
 | `npm run calibrate:analyse`, `calibrate:evaluate` | re-fit and report the accuracy model |
 
@@ -125,7 +126,7 @@ Three independent systems:
 Honest caveat: results from a short, shallow engine search differ from Chess.com's. Use depth 16+ for review-quality numbers; the accuracy numbers are close to Chess.com's, not identical.
 
 ## Privacy
-No accounts, no analytics, no server. The only network requests are the ones you trigger: the Chess.com public API on the Chess.com page, the optional update check, and (if you did not run `npm run sounds`) the move sounds from Chess.com's CDN.
+No accounts, no analytics, no server. The only network requests are the ones you trigger: the Chess.com public API on the Chess.com page, the optional update check, and Chess.com's move sounds if you pick the *Chess.com* sound set (the default *Wood* set is built in).
 
 ## Contributing
 Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Good first areas: more puzzle themes, translations, a mobile/PWA install, more accuracy calibration data.

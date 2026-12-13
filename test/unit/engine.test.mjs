@@ -108,3 +108,19 @@ test('mate handling: mate scores are never read as centipawns, the mover keeps t
   assert.deepEqual(J(L.flipScore({ cp: 35 })), { cp: -35 });
   assert.equal(L.scoreWin({ mate: 0, cp: -1 }), 0); assert.equal(L.scoreWin({ mate: 0, cp: 1 }), 100);
 });
+
+test('UCI watchdog: a search that never ends is stopped; an engine that ignores stop is declared dead', async () => {
+  // 1. answers only after "stop"
+  let { e, t } = await mk([]);
+  e.graceMs = 30; t.hold = true;
+  const p1 = e.analyse('fen', 10, { movetime: 20 });
+  t.pending = ['info depth 4 multipv 1 score cp 12 pv e2e4', 'bestmove e2e4'];
+  const r = await p1;
+  assert.ok(t.sent.includes('stop'), 'stop was sent'); assert.equal(r.lines[0].pv[0], 'e2e4');
+  // 2. never answers at all
+  ({ e, t } = await mk([]));
+  e.graceMs = 20; t.hold = true; t.send = (orig => cmd => { if (cmd !== 'stop') orig(cmd); else t.sent.push(cmd); })(t.send);
+  await assert.rejects(e.analyse('fen', 10, { movetime: 10 }), /stopped responding/);
+  assert.ok(e._dead, 'marked dead');
+  await assert.rejects(e.analyse('fen', 10), /stopped responding/, 'later jobs fail at once');
+});

@@ -87,13 +87,13 @@ function renderRetryCoach(c) {
     const f = R.feedback;
     if (f.pending) fb = '<p class="mute"><span class="spin"></span> Checking your move…</p>';
     else if (f.err) fb = `<p class="fb bad">${esc(f.err)}</p>`;
-    else if (f.ok) fb = `<p class="fb ok">✓ ${hiBest(f.text, f.best)}</p>`;
-    else fb = `<p class="fb bad">✗ ${esc(f.san)} is ${/^[aeiou]/i.test(CLS[f.cls].label) ? 'an' : 'a'} ${CLS[f.cls].label.toLowerCase()}. ${hiBest(f.text, f.best)}</p>${f.left !== Infinity ? `<p class="mute sm">${f.left} attempt${f.left === 1 ? '' : 's'} left.</p>` : '<p class="mute sm">Try again.</p>'}`;
+    else if (f.ok) fb = `<p class="fb ok">✓ ${hiBest(f.text, f.best, moveCtx(i))}</p>`;
+    else fb = `<p class="fb bad">✗ ${esc(f.san)} is ${/^[aeiou]/i.test(CLS[f.cls].label) ? 'an' : 'a'} ${CLS[f.cls].label.toLowerCase()}. ${hiBest(f.text, f.best, moveCtx(i))}</p>${f.left !== Infinity ? `<p class="mute sm">${f.left} attempt${f.left === 1 ? '' : 's'} left.</p>` : '<p class="mute sm">Try again.</p>'}`;
   }
   let solution = '';
   if (R.locked) {
     const ex = ensureExplanation(S.res, S.game, i);
-    solution = `<p>${R.revealed ? 'Solution' : 'Engine’s move'}: ${bestMv(rec.bestSan)}. In the game ${who} played <b>${esc(pl.san)}</b> (${CLS[rec.cls].label.toLowerCase()}, −${Math.round(rec.loss * 100)}%).</p>${ex && ex.paras[0] ? `<p class="mute">${hiBest(ex.paras[0], rec.bestSan)}</p>` : ''}`;
+    solution = `<p>${R.revealed ? 'Solution' : 'Engine’s move'}: ${bestMv(rec.bestSan, rec.bestUci ? { fen: pl.fenBefore, uci: rec.bestUci } : null)}. In the game ${who} played <b>${esc(pl.san)}</b> (${CLS[rec.cls].label.toLowerCase()}, −${Math.round(rec.loss * 100)}%).</p>${ex && ex.paras[0] ? `<p class="mute">${hiBest(ex.paras[0], rec.bestSan, moveCtx(i))}</p>` : ''}`;
   }
   const last = R.k === n - 1;
   const btns = R.locked

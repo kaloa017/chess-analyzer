@@ -111,6 +111,7 @@ class UciEngine {
   constructor(transport, meta = ENGINES.stockfish) {
     Object.assign(this, { t: transport, id: meta.id, name: meta.name, reliable: meta.reliable !== false });
     this.queue = []; this.cur = null; this.seq = 0; this.listener = null; this._mpv = 0; this._dead = null; this._opt = {};
+    this.graceMs = 10000;   // watchdog: how long past its time limit a search may run before it is stopped, then declared dead
     transport.onLine = line => this.listener && this.listener(line);
     transport.onDead = err => { this._dead = err; if (this.listener) this.listener('__dead__'); };
   }
@@ -150,6 +151,17 @@ class UciEngine {
     if (this.cur && this.cur.signal === signal) this.t.send('stop');
   }
   stop() { this.t.send('stop'); }
+  /* Watchdog for one search: `stop` once it runs graceMs past its time limit; if there is still no answer after another
+     graceMs, the engine is declared dead (a hung worker or process), the search fails, and later jobs fail at once so
+     the app can start a new engine (getEngine). Returns a function that clears the timers. */
+  _watch(limitMs, reject) {
+    let t2 = null;
+    const t1 = setTimeout(() => {
+      this.t.send('stop');
+      t2 = setTimeout(() => { this._dead = new Error('The engine stopped responding'); this.listener = null; reject(this._dead); }, this.graceMs);
+    }, limitMs + this.graceMs);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }
   pending() { return this.queue.length + (this.cur ? 1 : 0); }
   // Clear the hash once per game; afterwards the transposition table is shared between neighbouring positions.
   newGame(o = {}) {
@@ -166,8 +178,9 @@ class UciEngine {
     return this._run(job => new Promise((resolve, reject) => {
       if (this._dead) return reject(this._dead);
       const lines = {}; let maxDepth = 0;
+      const unwatch = this._watch(cap, reject);
       this.listener = txt => {
-        if (txt === '__dead__') { this.listener = null; return reject(this._dead); }
+        if (txt === '__dead__') { unwatch(); this.listener = null; return reject(this._dead); }
         if (txt.startsWith('info') && txt.includes(' score ') && txt.includes(' pv ') && !/lowerbound|upperbound/.test(txt)) {
           const d = txt.match(/ depth (\d+)/), sc = txt.match(/ score (cp|mate) (-?\d+)/), mp = txt.match(/ multipv (\d+)/), pv = txt.match(/ pv (.+)$/);
           if (d && sc && pv) {
@@ -176,7 +189,7 @@ class UciEngine {
             maxDepth = Math.max(maxDepth, +d[1]);
           }
         } else if (txt.startsWith('bestmove')) {
-          this.listener = null;
+          unwatch(); this.listener = null;
           const arr = Object.keys(lines).sort((a, b) => a - b).map(k => lines[k]);
           resolve({ lines: arr, depth: maxDepth, partial: !!(job.signal && job.signal.stop) });
         }
@@ -194,9 +207,10 @@ class UciEngine {
       const opts = o.elo ? [['UCI_LimitStrength', 'true'], ['UCI_Elo', Math.max(1320, Math.min(3190, Math.round(o.elo)))], ['Skill Level', 20]] : [['UCI_LimitStrength', 'false'], ['Skill Level', o.skill == null ? 20 : o.skill]];
       for (const [k, v] of opts) if (this._opt[k] !== String(v)) { this.t.send(`setoption name ${k} value ${v}`); this._opt[k] = String(v); }
       if (this._mpv !== 1) { this.t.send('setoption name MultiPV value 1'); this._mpv = 1; }
+      const unwatch = this._watch(o.movetime || 3000, reject);
       this.listener = txt => {
-        if (txt === '__dead__') { this.listener = null; return reject(this._dead); }
-        if (txt.startsWith('bestmove')) { this.listener = null; const m = txt.split(/\s+/)[1]; resolve(m && m !== '(none)' ? m : null); }
+        if (txt === '__dead__') { unwatch(); this.listener = null; return reject(this._dead); }
+        if (txt.startsWith('bestmove')) { unwatch(); this.listener = null; const m = txt.split(/\s+/)[1]; resolve(m && m !== '(none)' ? m : null); }
       };
       this.t.send('position fen ' + fen + (o.moves && o.moves.length ? ' moves ' + o.moves.join(' ') : ''));
       this.t.send(o.depth ? `go depth ${o.depth} movetime ${o.movetime || 3000}` : `go movetime ${o.movetime || 500}`);

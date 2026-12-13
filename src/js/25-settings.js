@@ -42,7 +42,9 @@ const SETTINGS_SCHEMA = [
     { k: 'insights', type: 'bool', label: 'Show insights', hint: () => 'Time use, conversion of winning positions, phases and more: under the move list and in the Report.' },
   ] },
   { id: 'sound', title: 'Sound & animation', desc: 'Move sounds and board animation.', kw: 'volume sound animation speed', items: [
-    { k: 'sound', type: 'bool', label: 'Sound effects', hint: () => (Object.keys(sndEmbedded()).length ? 'Chess.com default sounds (built in).' : 'Chess.com default sounds, loaded from chess.com (needs internet). Run “npm run sounds” and rebuild to build them in for offline use.') },
+    { k: 'sound', type: 'bool', label: 'Sound effects' },
+    { k: 'soundTheme', type: 'select', label: 'Sound set', dep: 'sound', opts: [['wood', 'Wood (built in)'], ['chesscom', 'Chess.com']],
+      hint: () => (SET.soundTheme === 'chesscom' ? (sndEmbedded()['move-self'] ? 'Chess.com’s default sounds, built in on this computer.' : 'Chess.com’s default sounds, loaded from chess.com (needs internet).') : 'Wooden pieces on a wooden board, made for this app. Works offline.') },
     { k: 'soundMove', type: 'bool', label: 'Move sound', dep: 'sound' },
     { k: 'soundCapture', type: 'bool', label: 'Capture sound', dep: 'sound' },
     { k: 'soundCheck', type: 'bool', label: 'Check sound', dep: 'sound' },

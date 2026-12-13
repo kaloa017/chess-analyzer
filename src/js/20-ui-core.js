@@ -186,15 +186,27 @@ function audioCtx() { AC = AC || new (window.AudioContext || window.webkitAudioC
 // decode once and keep the AudioBuffer: instant, overlapping playback when stepping quickly through moves
 function loadSound(name) {
   if (SND_BUF.has(name)) return SND_BUF.get(name);
-  const p = fetch(sndEmbedded()[name] || SND_CDN + name + '.mp3').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+  const url = sndEmbedded()[name] || (name.startsWith('wood/') ? null : SND_CDN + name + '.mp3');
+  const p = !url ? Promise.resolve(null) : fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(b => audioCtx().decodeAudioData(b)).catch(() => null);
   SND_BUF.set(name, p);
   return p;
 }
-function playBuffer(buf) {
+// rate/gain: small random variation so repeated sounds (stepping through moves) never sound mechanical
+function playBuffer(buf, o = {}) {
   const ac = audioCtx(), s = ac.createBufferSource(), g = ac.createGain();
-  s.buffer = buf; g.gain.value = SET.volume / 100;
+  s.buffer = buf; s.playbackRate.value = o.rate || 1; g.gain.value = SET.volume / 100 * (o.gain || 1);
   s.connect(g).connect(ac.destination); s.start();
+}
+/* Sound sets: 'wood' is this app's own (built in, offline, tools/sounds/synth.py); 'chesscom' is Chess.com's default
+   theme, either built in by `npm run sounds` (personal use) or loaded from Chess.com's CDN when online.
+   A wood sound may come in variants (move-self-1..3); one is picked at random each time. */
+const soundTheme = () => (SET.soundTheme === 'chesscom' ? 'chesscom' : 'wood');
+function soundKey(name) {
+  if (soundTheme() !== 'wood') return name;
+  const emb = sndEmbedded(), vars = [1, 2, 3, 4].map(k => `wood/${name}-${k}`).filter(k => emb[k]);
+  if (vars.length) return vars[Math.floor(Math.random() * vars.length)];
+  return emb['wood/' + name] ? 'wood/' + name : name;
 }
 // <audio> plays cross-origin files without CORS: used when fetch() of the CDN file is refused
 function playElement(name) { const a = new Audio(sndEmbedded()[name] || SND_CDN + name + '.mp3'); a.volume = SET.volume / 100; return a.play(); }
@@ -217,8 +229,9 @@ function playSound(kind) {
   if (!SET.sound) return;
   const grp = kind === 'opponent' || kind === 'castle' || kind === 'promote' ? 'move' : kind;
   if (grp === 'move' && !SET.soundMove || grp === 'capture' && !SET.soundCapture || grp === 'check' && !SET.soundCheck) return;
-  const name = SND_FILE[kind] || 'move-self';
-  try { audioCtx(); loadSound(name).then(buf => (buf ? playBuffer(buf) : playElement(name).catch(() => synthSound(kind)))); }
+  const name = soundKey(SND_FILE[kind] || 'move-self'), wood = name.startsWith('wood/');
+  const o = wood && /move-|capture/.test(name) ? { rate: 1 + (Math.random() - 0.5) * 0.06, gain: 1 + (Math.random() - 0.5) * 0.12 } : {};
+  try { audioCtx(); loadSound(name).then(buf => (buf ? playBuffer(buf, o) : wood ? synthSound(kind) : playElement(name).catch(() => synthSound(kind)))); }
   catch (e) { /* audio unavailable */ }
 }
 // Chess.com's priority: check > promotion > castle > capture > move. "Own" = the side at the bottom of the board.
@@ -227,7 +240,12 @@ function moveSound(san, color, ownSide) {
   playSound(/[+#]/.test(san) ? 'check' : san.includes('=') ? 'promote' : /^O-O/.test(san) ? 'castle' : san.includes('x') ? 'capture' : own ? 'move' : 'opponent');
 }
 // warm the cache so the first move is not silent while its file loads
-function preloadSounds() { if (SET.sound) for (const n of ['move-self', 'move-opponent', 'capture', 'move-check', 'castle', 'promote', 'game-end']) loadSound(n); }
+function preloadSounds() {
+  if (!SET.sound) return;
+  const names = ['move-self', 'move-opponent', 'capture', 'move-check', 'castle', 'promote', 'game-end', 'notify', 'illegal'];
+  if (soundTheme() === 'wood') { const emb = sndEmbedded(); Object.keys(emb).filter(k => k.startsWith('wood/')).forEach(loadSound); }
+  else names.forEach(loadSound);
+}
 
 /* ---------- position model ---------- */
 const mainFen = i => (i === 0 ? (S.game.plies.length ? S.game.plies[0].fenBefore : S.game.startFen) : S.game.plies[i - 1].fenAfter);
@@ -596,12 +614,120 @@ function bindBoardInput() {
 }
 
 /* The correct (engine's best) move is always shown in green bold italics. bestMv: a move on its own; hiBest: marks the
-   move(s) inside a sentence (text is escaped here, so the result is safe HTML). */
-const bestMv = san => `<span class="bestmv">${esc(san)}</span>`;
-function hiBest(text, sans) {
-  const t = esc(text), list = (Array.isArray(sans) ? sans : [sans]).filter(Boolean).map(x => esc(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  if (!list.length) return t;
-  return t.replace(new RegExp('(^|[^A-Za-z0-9#+=\\-])(' + list.sort((a, b) => b.length - a.length).join('|') + ')(?![A-Za-z0-9]|-[Oo])', 'g'), (m, a, b) => `${a}<span class="bestmv">${b}</span>`);
+   move(s) inside a sentence (text is escaped here, so the result is safe HTML).
+
+   Move references: every move written in a text can be hovered (mouse), focused (keyboard) or tapped (touch) to see the
+   position it leads to (see the move preview below). hiBest(text, sans, ctx) links the moves it can identify for sure:
+     - "12. Nxe5" / "12… Nxe5" / "12...Nxe5": the game's own move with that number;
+     - any other move that is legal in one of ctx.fens (the position before the move being explained, then after it).
+   A bare pawn move ("d4") is only linked when it has a move number or is one of `sans` (the best move), because the
+   same letters are also used for squares ("the queen on d4"). Anything that cannot be resolved stays plain text. */
+const bestMv = (san, ref) => (ref ? mvRefHtml(san, ref, 'bestmv') : `<span class="bestmv">${esc(san)}</span>`);
+const SAN_RX = /(^|[^A-Za-z0-9#+=\-.…])(?:(\d{1,3})\s?(\.\.\.|…|\.)\s?)?(O-O-O|O-O|[KQRBN][a-h]?[1-8]?x?[a-h][1-8][+#]?|[a-h]x[a-h][1-8](?:=?[QRBN])?[+#]?|[a-h][1-8](?:=?[QRBN])?[+#]?)(?![A-Za-z0-9]|-[Oo])/g;
+// ref = { fen: position before the move, uci }
+function mvRefHtml(label, ref, cls = '') {
+  return `<span class="mvref${cls ? ' ' + cls : ''}" tabindex="0" role="button" data-fen="${esc(ref.fen)}" data-uci="${esc(ref.uci)}" aria-label="${esc(label)}: show the position">${esc(label)}</span>`;
+}
+// a move of the current game (0-based ply index) as a reference
+const plyRef = i => { const p = S.game && S.game.plies[i]; return p ? { fen: p.fenBefore, uci: p.uci || uciOf({ from: p.from, to: p.to, promo: p.promo || '' }) } : null; };
+const plyRefHtml = (i, label) => { const p = S.game.plies[i], r = plyRef(i); return r ? mvRefHtml(label || `${moveNum(p.full, p.color)} ${p.san}`, r) : esc(label || ''); };
+function resolveMove(num, dots, san, ctx, isBest) {
+  const plain = san.replace(/[+#]$/, '');
+  if (num && ctx.game) {
+    const col = dots === '.' ? 'w' : 'b';
+    const i = ctx.game.plies.findIndex(p => p.full === +num && p.color === col && p.san.replace(/[+#]$/, '') === plain);
+    if (i >= 0) { const p = ctx.game.plies[i]; return { fen: p.fenBefore, uci: p.uci || uciOf({ from: p.from, to: p.to, promo: p.promo || '' }) }; }
+  }
+  if (!num && /^[a-h][1-8]/.test(san) && !isBest) return null;     // a bare pawn move could be a square name
+  for (const fen of ctx.fens || []) {
+    if (!fen) continue;
+    try { const m = parseSan(parseFen(fen), plain); if (m) return { fen, uci: uciOf(m) }; } catch (e) { /* not legal here */ }
+  }
+  return null;
+}
+// context for the explanation of game move i: the position before it (alternatives), after it (replies), the game
+const moveCtx = i => { const p = S.game && S.game.plies[i]; return p ? { fens: [p.fenBefore, p.fenAfter], game: S.game } : { game: S.game }; };
+function hiBest(text, sans, ctx = null) {
+  const list = (Array.isArray(sans) ? sans : [sans]).filter(Boolean).map(x => x.replace(/[+#]$/, ''));
+  const src = String(text || ''); let out = '', last = 0;
+  SAN_RX.lastIndex = 0;
+  for (let m; (m = SAN_RX.exec(src));) {
+    const [all, pre, num, dots, san] = m, start = m.index + pre.length, isBest = list.includes(san.replace(/[+#]$/, ''));
+    const ref = ctx ? resolveMove(num, dots, san, ctx, isBest) : null;
+    if (!ref && !isBest) continue;
+    const label = src.slice(start, m.index + all.length);
+    out += esc(src.slice(last, start)) + (ref ? mvRefHtml(label, ref, isBest ? 'bestmv' : '') : `<span class="bestmv">${esc(label)}</span>`);
+    last = m.index + all.length;
+  }
+  return out + esc(src.slice(last));
+}
+
+/* Move preview: a small board showing the position after a referenced move (the move highlighted), next to the
+   reference. Mouse: shown while hovering (and while the pointer is on the preview itself); keyboard: on focus;
+   touch: a tap shows it, a tap elsewhere hides it. Esc always hides it (WCAG 1.4.13: dismissible, hoverable, persistent). */
+const MVPOP = { el: null, ref: null, hideT: 0 };
+function mvPopEl() {
+  if (MVPOP.el) return MVPOP.el;
+  const d = document.createElement('div');
+  d.id = 'mvpop'; d.setAttribute('role', 'tooltip'); d.hidden = true;
+  d.innerHTML = '<canvas width="400" height="400"></canvas><div class="mvcap"></div>';
+  d.addEventListener('pointerenter', () => clearTimeout(MVPOP.hideT));
+  d.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideMovePreview(120); });
+  document.body.appendChild(d);
+  return (MVPOP.el = d);
+}
+function showMovePreview(ref) {
+  const fen = ref.dataset.fen, uci = ref.dataset.uci;
+  if (!fen || !uci) return;
+  let p, m; try { p = parseFen(fen); m = parseUci(p, uci); } catch (e) { return; }
+  if (!m) return;
+  clearTimeout(MVPOP.hideT);
+  const d = mvPopEl(), san = moveToSan(p, m), mover = p.turn, full = p.full;
+  makeMove(p, m);
+  const flip = S.view === 'puzzles' ? !!PZ.flip : S.view === 'play' ? !!PL.flip : !!S.flip;
+  drawBoardCanvas(d.querySelector('canvas'), toFen(p), { hl: [m.from, m.to], hlColor: '#f7c631', flip });
+  d.querySelector('.mvcap').textContent = `After ${moveNum(full, mover)} ${san}`;
+  ref.setAttribute('aria-describedby', 'mvpop');
+  if (MVPOP.ref && MVPOP.ref !== ref) MVPOP.ref.classList.remove('on');
+  MVPOP.ref = ref; ref.classList.add('on');
+  d.hidden = false;
+  placeMovePreview();
+  d.classList.remove('in'); void d.offsetWidth; d.classList.add('in');
+}
+// next to the reference, kept inside the window (above it when there is no room below); false when it is off screen
+function placeMovePreview() {
+  const d = MVPOP.el, ref = MVPOP.ref; if (!d || !ref || d.hidden) return true;
+  const r = ref.getBoundingClientRect(), W = innerWidth, H = innerHeight, pw = d.offsetWidth, ph = d.offsetHeight;
+  if (!ref.isConnected || r.bottom < 0 || r.top > H || (!r.width && !r.height)) return false;
+  let x = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), W - pw - 8), y = r.bottom + 8;
+  if (y + ph > H - 8) y = Math.max(8, r.top - ph - 8);
+  d.style.left = x + 'px'; d.style.top = y + 'px';
+  return true;
+}
+function hideMovePreview(delay = 0) {
+  clearTimeout(MVPOP.hideT);
+  const go = () => { if (MVPOP.el) MVPOP.el.hidden = true; if (MVPOP.ref) { MVPOP.ref.classList.remove('on'); MVPOP.ref.removeAttribute('aria-describedby'); } MVPOP.ref = null; };
+  if (delay) MVPOP.hideT = setTimeout(go, delay); else go();
+}
+function initMovePreviews() {
+  const refOf = e => e.target.closest && e.target.closest('.mvref');
+  document.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const r = refOf(e); if (r) showMovePreview(r); });
+  document.addEventListener('pointerout', e => { if (e.pointerType !== 'mouse') return; const r = refOf(e); if (r && !r.contains(e.relatedTarget)) hideMovePreview(150); });
+  document.addEventListener('focusin', e => { const r = refOf(e); if (r && r.matches(':focus-visible')) showMovePreview(r); });
+  document.addEventListener('focusout', e => { if (refOf(e)) hideMovePreview(100); });
+  // a tap (or click) on a reference toggles its preview and does nothing else (not the coach bubble behind it)
+  document.addEventListener('click', e => {
+    const r = refOf(e);
+    if (r) { e.preventDefault(); e.stopPropagation(); if (MVPOP.ref === r && !MVPOP.el.hidden) hideMovePreview(); else showMovePreview(r); return; }
+    if (MVPOP.ref && !(e.target.closest && e.target.closest('#mvpop'))) hideMovePreview();
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && MVPOP.ref) { hideMovePreview(); e.stopPropagation(); }
+    else if ((e.key === 'Enter' || e.key === ' ') && refOf(e)) { e.preventDefault(); const r = refOf(e); if (MVPOP.ref === r) hideMovePreview(); else showMovePreview(r); }
+  }, true);
+  // scrolling moves the preview with its reference; it closes once the reference leaves the screen or the page
+  addEventListener('scroll', () => { if (MVPOP.ref && !placeMovePreview()) hideMovePreview(); }, true);
+  addEventListener('resize', () => { if (MVPOP.ref && !placeMovePreview()) hideMovePreview(); });
 }
 const fmtDate = ms => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
@@ -625,6 +751,13 @@ function drawBoardCanvas(cv, fen, o = {}) {
     }
   }
   const plan = mo && mo.plan, moving = new Set(plan ? plan.moves.map(m => m.to).concat(plan.appear.map(a => a.sq)) : []);
+  const drag = o.drag && pos.b[o.drag.from] ? o.drag : null;
+  if (drag) {   // frame on the square under the pointer
+    const cx = Math.floor(drag.x / q), cy = Math.floor(drag.y / q);
+    if (cx >= 0 && cx < 8 && cy >= 0 && cy < 8) { ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = Math.max(2, q * 0.06); ctx.strokeRect(cx * q + ctx.lineWidth / 2, cy * q + ctx.lineWidth / 2, q - ctx.lineWidth, q - ctx.lineWidth); ctx.restore(); }
+    moving.add(drag.from);
+    const [gx, gy] = xy(drag.from); drawPieceAt(ctx, img(pos.b[drag.from]), gx, gy, q, { a: 0.3 });
+  }
   // standing pieces (the king in check shakes; a mated king is tilted)
   for (let s = 0; s < 64; s++) {
     const p = pos.b[s]; if (!p || moving.has(s)) continue;
@@ -652,4 +785,6 @@ function drawBoardCanvas(cv, fen, o = {}) {
       drawPieceAt(ctx, img(shown), x2, y2, q, { dx: (x1 - x2) * p.k, dy: (y1 - y2) * p.k - p.lift * q * 0.34, sx, sy, sh: p.sh });
     });
   }
+  // the dragged piece, lifted under the pointer (drawn last, above everything)
+  if (drag) drawPieceAt(ctx, img(pos.b[drag.from]), drag.x - q / 2, drag.y - q * 0.5, q, { sx: 1.12, sy: 1.12, sh: 0.9 });
 }

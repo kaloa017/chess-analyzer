@@ -178,7 +178,8 @@ function moveDetail(idx, withThreats) {
   const timeChip = pl.t != null ? `<span class="chip" title="Time spent on this move · clock left ${fmtClock(pl.clk)}">⏱ ${fmtMoveTime(pl.t)}</span>` : '';
   const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(evShownBefore(mv)))} → ${esc(fmtEval(evShownAfter(mv)))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
   const lines = ex.lines && ex.lines.length ? `<div class="clines">${ex.lines.map(l => `<div class="cline"><b>${esc(l.label)}</b> ${esc(l.san)} <span class="chip">${esc(l.ev)}</span></div>`).join('')}</div>` : '';
-  return { color: m.color, sym: m.sym, html: `<div class="ctitle" style="color:${m.color}">${moveNum(pl.full, pl.color)} ${esc(pl.san)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan)}</p>`).join('')}${lines}${btn}${withThreats ? threatHtml() : ''}` };
+  const ctx = moveCtx(idx - 1);
+  return { color: m.color, sym: m.sym, html: `<div class="ctitle" style="color:${m.color}">${plyRefHtml(idx - 1)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan, ctx)}</p>`).join('')}${lines}${btn}${withThreats ? threatHtml() : ''}` };
 }
 function bindDetail(host) {
   host.querySelectorAll('[data-act=best]').forEach(b => b.onclick = e => { e.stopPropagation(); playBestAt(+b.dataset.i); });
@@ -242,7 +243,7 @@ function renderVarCoach(c) {
       const r = m.evalr.rec, k = CLS[r.cls], better = r.bestSan && r.bestUci !== m.uci;
       c.innerHTML = `<div class="big" style="background:${k.color}">${k.sym}</div><div class="cbody"><div class="ctitle" style="color:${k.color}">Your move: ${moveNum(m.full, m.color)} ${esc(m.san)} — ${k.label}</div>
         <div class="csub"><span class="chip">${esc(fmtEval(evShownBefore(r)))} → ${esc(fmtEval(evShownAfter(r)))}</span>${r.loss >= 0.005 ? `<span class="chip ${BAD.includes(r.cls) ? 'bad' : ''}">−${Math.round(r.loss * 100)}% winning chances</span>` : ''}</div>
-        ${m.evalr.explain.paras.map(t => `<p>${hiBest(t, r.bestSan)}</p>`).join('')}
+        ${m.evalr.explain.paras.map(t => `<p>${hiBest(t, r.bestSan, { fens: [m.fenBefore, m.fenAfter], game: S.game })}</p>`).join('')}
         <p class="mute">${better ? `Engine’s preferred move: ${bestMv(r.bestSan)}. ` : 'This is the engine’s top choice. '}${m.evalr.replySan ? `Expected reply: <b>${esc(m.evalr.replySan)}</b>.` : ''}</p>
         <div class="row tight">${undo}${back}</div></div>`;
     }
@@ -326,44 +327,102 @@ function renderScoreboard() {
 }
 
 /* ---------- panels ---------- */
+/* "The game in brief": three plain sentences built only from the analysis — how it ended (and who played more
+   accurately), the turning point (the move that changed the evaluation most, in words), and the standout moment.
+   Moves in it can be hovered / tapped to see the position. Returns HTML. */
+const winWords = (w, W, B) => (w >= 90 ? `winning for ${W}` : w >= 70 ? `clearly better for ${W}` : w >= 58 ? `slightly better for ${W}` : w > 42 ? 'about equal'
+  : w > 30 ? `slightly better for ${B}` : w > 10 ? `clearly better for ${B}` : `winning for ${B}`);
+function gameStory(r, game) {
+  const h = game.headers, W = esc(h.White || 'White'), B = esc(h.Black || 'Black'), nm = c => (c === 'w' ? W : B);
+  const n = game.plies.length, full = Math.ceil(n / 2), res = game.result, end = r.end || {};
+  const aw = r.accuracy && r.accuracy.w, ab = r.accuracy && r.accuracy.b, accOk = aw != null && ab != null;
+  const how = { checkmate: 'by checkmate', resignation: 'on resignation', time: 'on time', abandoned: 'by abandonment' }[end.reason] || '';
+  const drawHow = { threefold: 'by repetition', perpetual: 'by perpetual check', stalemate: 'by stalemate', insufficient: 'by insufficient material', fifty: 'by the fifty-move rule', agreement: 'by agreement', 'timeout-insufficient': 'on time with insufficient material' }[end.reason] || '';
+  const out = [];
+  // 1. outcome
+  const more = accOk && Math.abs(aw - ab) >= 1 ? (aw > ab ? 'w' : 'b') : null, accTxt = accOk ? ` (${aw.toFixed(1)} to ${ab.toFixed(1)} accuracy)` : '';
+  if (res === '1-0' || res === '0-1') {
+    const win = res === '1-0' ? 'w' : 'b';
+    out.push(`${nm(win)} won ${how} after ${full} moves${more ? (more === win ? `, playing the more accurate game${accTxt}` : `, despite the lower accuracy${accTxt}`) : accOk ? ', with both sides equally accurate' : ''}.`);
+  } else if (res === '1/2-1/2') out.push(`The game was drawn ${drawHow || ''} after ${full} moves${more ? `; ${nm(more)} played the more accurate game${accTxt}` : ''}.`.replace(/ +/g, ' '));
+  else out.push(`The game stopped without a result after ${full} moves${more ? `; so far ${nm(more)} has played more accurately${accTxt}` : ''}.`);
+  // 2. turning point: the inaccurate move that cost the most where it mattered — a move that throws away a win, an
+  //    advantage or equality counts fully; a slip by a side that stays clearly better counts a third (it is not a turn)
+  const ww = r.winsWhite || [], mv = (k, c) => (c === 'w' ? ww[k] : 100 - ww[k]);
+  let tp = -1, best = 0, slip = false;
+  r.moves.forEach((m, k) => {
+    if (!m || !BAD.includes(m.cls) || ww[k] == null || ww[k + 1] == null) return;
+    const c = game.plies[k].color, b = mv(k, c), a = mv(k + 1, c), d = b - a;
+    if (d <= 0) return;
+    const stillAhead = a >= 70, sc = stillAhead ? d / 3 : d;
+    if (sc > best) { best = sc; tp = k; slip = stillAhead; }
+  });
+  if (tp >= 0 && best >= 10) {
+    const m = r.moves[tp], pl = game.plies[tp], c = pl.color;
+    const better = m.bestSan && m.bestUci ? `; ${bestMv(m.bestSan, { fen: pl.fenBefore, uci: m.bestUci })} was better` : '';
+    const art = /^[aeiou]/i.test(CLS[m.cls].label) ? 'an' : 'a';
+    out.push(slip
+      ? `${nm(c)}'s biggest slip was ${plyRefHtml(tp)}, ${art} ${CLS[m.cls].label.toLowerCase()}${better}, but the position stayed ${winWords(ww[tp + 1], W, B)}.`
+      : `The turning point was ${plyRefHtml(tp)}, ${art} ${CLS[m.cls].label.toLowerCase()} by ${nm(c)}: it took the game from ${winWords(ww[tp], W, B)} to ${winWords(ww[tp + 1], W, B)}${better}.`);
+  } else {
+    const worst = Math.max(0, ...r.moves.map(m => (m && BAD.includes(m.cls) ? m.loss : 0)));
+    out.push(worst > 0 ? `There was no single turning point: no move cost more than ${Math.max(1, Math.round(worst * 100))}% of the winning chances.` : 'Neither side made an inaccuracy, so the evaluation never swung.');
+  }
+  // 3. standout: a brilliant or great move, else the side whose accuracy dropped most between phases, else the error count
+  const pick = k => r.moves.findIndex(m => m && m.cls === k);
+  const br = pick('brilliant'), gr = br < 0 ? pick('great') : -1;
+  if (br >= 0) { const m = r.moves[br], pl = game.plies[br]; out.push(`The highlight was ${plyRefHtml(br)}, a brilliant ${m.kind ? esc(m.kind.toLowerCase()) : 'move'} by ${nm(pl.color)}.`); }
+  else if (gr >= 0) { const pl = game.plies[gr]; out.push(`The best find was ${plyRefHtml(gr)}: ${nm(pl.color)} spotted the only move that kept the position.`); }
+  else {
+    let drop = null;
+    if (r.phaseAcc) for (const c of ['w', 'b']) {
+      const pa = r.phaseAcc[c], ph = ['opening', 'middlegame', 'endgame'].filter(k => pa[k] != null);
+      for (let a = 0; a < ph.length; a++) for (let b = a + 1; b < ph.length; b++) { const d = pa[ph[a]] - pa[ph[b]]; if (d >= 12 && (!drop || d > drop.d)) drop = { c, d, from: ph[a], to: ph[b], va: pa[ph[a]], vb: pa[ph[b]] }; }
+    }
+    const errs = c => ['blunder', 'mistake', 'miss'].reduce((t, k) => t + (r.counts[c][k] || 0), 0);
+    if (drop) out.push(`${nm(drop.c)}'s accuracy fell from ${drop.va.toFixed(0)} in the ${drop.from} to ${drop.vb.toFixed(0)} in the ${drop.to}.`);
+    else if (errs('w') + errs('b')) out.push(`Serious errors: ${W} ${errs('w')}, ${B} ${errs('b')} (blunders, mistakes and misses).`);
+    else out.push('Both sides kept a steady level from start to finish.');
+  }
+  return out.join(' ');
+}
 function renderReview() {
-  const r = S.res, h = S.game.headers;
+  const r = S.res, h = S.game.headers, g = S.game;
   if (!r) { $('panel').innerHTML = `<div class="empty">${S.running ? 'Starting analysis…' : 'No analysis yet.'}</div>`; return; }
   const part = r.partial;
   const warn = r.reliable ? '' : `<div class="warnbox">This review used the basic built-in engine${ENGINE_STATUS.stockfish && ENGINE_STATUS.stockfish !== true ? ` because Stockfish could not start (${esc(ENGINE_STATUS.stockfish)})` : ''}. Labels are rough and rating estimates are hidden.</div>`;
-  const progress = part ? `<div class="warnbox info">Analysing… ${r.analysed}/${r.total} moves have preliminary labels. Accuracy and ratings appear when the analysis finishes.</div>` : '';
-  const summary = side => {
-    const idx = r.moves.map((m, i) => i).filter(i => S.game.plies[i].color === side), c = r.counts[side];
-    const bad = ['blunder', 'mistake', 'miss', 'inaccuracy'].filter(k => c[k]).map(k => `${c[k]} ${CLS[k].label.toLowerCase()}${c[k] > 1 ? (k === 'miss' ? 'es' : 's') : ''}`);
-    const worst = idx.filter(i => BAD.includes(r.moves[i].cls)).sort((a, b) => r.moves[b].loss - r.moves[a].loss)[0];
-    const good = [c.brilliant ? `${c.brilliant} brilliant` : '', c.great ? `${c.great} great` : ''].filter(Boolean).join(' and ');
-    let t = bad.length ? `${bad.join(', ')}.` : 'No inaccuracies or mistakes.';
-    if (worst != null && r.moves[worst].loss >= 0.1) { const p = S.game.plies[worst]; t += ` Biggest swing: ${moveNum(p.full, p.color)} ${p.san} (−${Math.round(r.moves[worst].loss * 100)}%).`; }
-    if (good) t += ` Also played ${good} move${(c.brilliant || 0) + (c.great || 0) > 1 ? 's' : ''}.`;
-    return `<p style="margin:0 0 4px"><b style="color:var(--text);font-weight:600">${sideName(side)}:</b> ${esc(t)}</p>`;
-  };
+  const progress = part ? `<div class="warnbox info">Analysing… ${r.analysed}/${r.total} moves have preliminary labels. Accuracy, ratings and the summary appear when the analysis finishes.</div>` : '';
+  const W = esc(h.White || 'White'), B = esc(h.Black || 'Black');
   const pa = (side, ph) => { const v = r.phaseAcc && r.phaseAcc[side][ph]; return v == null ? '–' : v.toFixed(1); };
-  const grTxt = side => { const g = !part && r.reliable && r.gameRating ? r.gameRating[side] : null; return g ? `${g.rating}` : '–'; };
+  const grTxt = side => { const gg = !part && r.reliable && r.gameRating ? r.gameRating[side] : null; return gg ? `${gg.rating}` : '–'; };
   const real = side => h[(side === 'w' ? 'White' : 'Black') + 'Elo'] || '–';
   const acpl = side => (r.elo && r.elo[side] ? r.elo[side].acpl.toFixed(0) : '–');
-  const km = (r.keyMoments || []).map(n => { const m = r.moves[n - 1], p = S.game.plies[n - 1]; return `<button class="kmom" data-i="${n}">${icon(m.cls)}<span><b>${moveNum(p.full, p.color)} ${esc(p.san)}</b> <span class="mute">${CLS[m.cls].label}${BAD.includes(m.cls) ? ` · −${Math.round(m.loss * 100)}%` : ''}${m.bestSan && BAD.includes(m.cls) ? ` · better ${esc(m.bestSan)}` : ''}</span></span></button>`; }).join('');
-  const end = r.endText ? `<p class="note"><b style="color:var(--text)">Result:</b> ${esc(S.game.result)} — ${esc(r.endText)}</p>` : '';
-  const rows = CLS_ORDER.map(k => `<tr><td class="n">${r.counts.w[k] || 0}</td><td style="text-align:center">${icon(k)}${CLS[k].label}</td><td class="n">${r.counts.b[k] || 0}</td></tr>`).join('');
-  const T = (label, f, title = '') => `<tr${title ? ` title="${esc(title)}"` : ''}><td>${label}</td><td class="n">${f('w')}</td><td class="n">${f('b')}</td></tr>`;
-  $('panel').innerHTML = `<div class="pad">${warn}${progress}
-    <table class="cnt mtab"><tr><td></td><td class="n mute">White</td><td class="n mute">Black</td></tr>
-      ${T('Accuracy', s => (part || r.accuracy[s] == null ? '–' : r.accuracy[s].toFixed(1)))}
-      ${T('Game rating', grTxt, 'Estimated performance in this game (see Method)')}
-      ${T('Rating (PGN)', real)}
-      ${T('Avg. centipawn loss', acpl)}
-      ${part ? '' : T('Opening accuracy', s => pa(s, 'opening')) + T('Middlegame accuracy', s => pa(s, 'middlegame')) + T('Endgame accuracy', s => pa(s, 'endgame'))}
-    </table>
-    ${rsec('summary', 'Summary', `<div class="note" style="margin:0">${summary('w')}${summary('b')}</div>`)}
-    ${!part && SET.insights ? rsec('insights', 'Insights', insightsHtml()) : ''}
+  const T = (label, f, hint = '') => `<tr><th scope="row">${label}${hint ? `<span class="rhint">${hint}</span>` : ''}</th><td class="n">${f('w')}</td><td class="n">${f('b')}</td></tr>`;
+  const head = `<thead><tr><td></td><th scope="col" class="n" title="${W}"><span class="sw w"></span>${W}</th><th scope="col" class="n" title="${B}"><span class="sw b"></span>${B}</th></tr></thead>`;
+  const km = (r.keyMoments || []).map(n => { const m = r.moves[n - 1], p = g.plies[n - 1]; return `<button class="kmom" data-i="${n}">${icon(m.cls)}<span><b>${moveNum(p.full, p.color)} ${esc(p.san)}</b> <span class="mute">${CLS[m.cls].label}${BAD.includes(m.cls) ? ` · −${Math.round(m.loss * 100)}%` : ''}${m.bestSan && BAD.includes(m.cls) ? ` · better ${esc(m.bestSan)}` : ''}</span></span></button>`; }).join('');
+  const rows = CLS_ORDER.map(k => `<tr><td class="n">${r.counts.w[k] || 0}</td><th scope="row" class="qcls">${icon(k)}${CLS[k].label}</th><td class="n">${r.counts.b[k] || 0}</td></tr>`).join('');
+  const resultTxt = g.result && g.result !== '*' ? `${esc(g.result)}${r.endText ? ` · ${esc(r.endText)}` : ''}` : 'Not finished';
+  const info = [['Result', resultTxt], ['Moves', String(Math.ceil(g.plies.length / 2))], r.opening ? ['Opening', `${esc(r.opening.eco)} ${esc(r.opening.name)}`] : null,
+    h.TimeControl && h.TimeControl !== '-' ? ['Time control', esc(tcLabel(h.TimeControl))] : null, [h.Event, h.Date].some(x => x && !/\?\?/.test(x)) ? ['Event', esc([h.Event, h.Date].filter(x => x && !/\?\?/.test(x)).join(' · '))] : null].filter(Boolean);
+  $('panel').innerHTML = `<div class="pad report">${warn}${progress}
+    ${part ? '' : `<section class="brief" aria-labelledby="briefH"><h3 id="briefH">The game in brief</h3><p>${gameStory(r, g)}</p></section>`}
+    ${rsec('players', 'Players', `<table class="cnt mtab rtab">${head}<tbody>
+      ${T('Accuracy', s => (part || r.accuracy[s] == null ? '–' : r.accuracy[s].toFixed(1)), '0–100, higher is better')}
+      ${T('Game rating', grTxt, 'estimated level of play in this game')}
+      ${T('Rating', real, 'from the game file')}
+      ${T('Average loss', acpl, 'centipawns per move, lower is better')}</tbody></table>`)}
+    ${part ? '' : rsec('phases', 'Accuracy by phase', `<table class="cnt mtab rtab">${head}<tbody>${T('Opening', s => pa(s, 'opening'))}${T('Middlegame', s => pa(s, 'middlegame'))}${T('Endgame', s => pa(s, 'endgame'))}</tbody></table>`)}
+    ${rsec('quality', 'Move quality', `<table class="cnt rtab">${`<thead><tr><th scope="col" class="n" title="${W}">${W}</th><td></td><th scope="col" class="n" title="${B}">${B}</th></tr></thead>`}<tbody>${rows}</tbody></table>`)}
     ${km ? rsec('moments', 'Key moments', `<div class="kms">${km}</div>`) : ''}
-    ${rsec('quality', 'Move quality', `<table class="cnt"><tr><td class="n mute">${sideName('w')}</td><td></td><td class="n mute">${sideName('b')}</td></tr>${rows}</table>`)}
-    ${r.opening ? `<p class="note">Opening: <b style="color:var(--text)">${esc(r.opening.eco)} ${esc(r.opening.name)}</b></p>` : ''}${end}
-    <p class="note">${esc(r.engine)} · depth ${r.depth}${r.quickDepth && r.quickDepth < r.depth ? ` (quick pass at ${r.quickDepth})` : ''}${r.verified ? `; ${r.verified} critical positions re-checked at depth ${r.deepDepth}` : ''}${r.ratingAware ? '; rating-aware labels' : ''}${r.budgetHit ? '; time budget reached, some positions kept the quick evaluation' : ''}${r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : ''}${S.fromSaved ? ' · loaded from saved reviews' : ''} · accuracy model: ${esc((ACCURACY_MODELS[r.accModel] || ACCURACY_MODELS.caps2).name)}.</p></div>`;
+    ${!part && SET.insights ? rsec('insights', 'Insights', insightsHtml()) : ''}
+    ${rsec('game', 'Game', `<table class="cnt rtab info"><tbody>${info.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>`)}
+    ${rsec('analysis', 'Analysis details', `<table class="cnt rtab info"><tbody>
+      <tr><th scope="row">Engine</th><td>${esc(r.engine)}</td></tr>
+      <tr><th scope="row">Depth</th><td>${r.depth}${r.quickDepth && r.quickDepth < r.depth ? ` (quick pass at ${r.quickDepth})` : ''}${r.verified ? `; ${r.verified} critical positions re-checked at ${r.deepDepth}` : ''}</td></tr>
+      <tr><th scope="row">Accuracy model</th><td>${esc((ACCURACY_MODELS[r.accModel] || ACCURACY_MODELS.caps2).name)}</td></tr>
+      <tr><th scope="row">Labels</th><td>${r.ratingAware ? 'rating-aware' : 'standard'}${r.budgetHit ? '; time limit reached, some positions kept the quick evaluation' : ''}</td></tr>
+      ${r.ms ? `<tr><th scope="row">Time taken</th><td>${(r.ms / 1000).toFixed(1)} s${S.fromSaved ? ' (loaded from saved reviews)' : ''}</td></tr>` : ''}</tbody></table>`)}
+  </div>`;
   $('panel').querySelectorAll('.kmom').forEach(e => e.onclick = () => { goto(+e.dataset.i); phoneSheet(false); });
   $('panel').querySelectorAll('details.rsec').forEach(d => d.ontoggle = () => { if (d.open === setHas('reportClosed', d.dataset.sec)) setToggle('reportClosed', d.dataset.sec); });
 }
@@ -377,7 +436,7 @@ function insightsHtml() {
   const block = side => {
     let list = []; try { list = gameInsights(S.game, S.res, side); } catch (e) { console.warn('insights failed', e); }
     if (!list.length) return '';
-    return `${sides.length > 1 ? `<div class="sm mute" style="margin:4px 0 2px">${sideName(side)}</div>` : ''}<div class="insights">${list.slice(0, 7).map(x => `<div class="insight"><i class="${x.tone}">${sym[x.tone]}</i><span><b>${esc(x.b)}</b> ${esc(x.text)}</span></div>`).join('')}</div>`;
+    return `${sides.length > 1 ? `<div class="sm mute" style="margin:4px 0 2px">${sideName(side)}</div>` : ''}<div class="insights">${list.slice(0, 7).map(x => `<div class="insight"><i class="${x.tone}">${sym[x.tone]}</i><span><b>${esc(x.b)}</b> ${hiBest(x.text, [], { game: S.game })}</span></div>`).join('')}</div>`;
   };
   return sides.map(block).join('') || '<div class="sm mute">Nothing stands out in this game.</div>';
 }
@@ -420,10 +479,10 @@ function renderPhoneReview() {
     const pl = S.game.plies[S.idx - 1], mv = S.res && S.res.moves[S.idx - 1];
     if (mv) {
       const ex = ensureExplanation(S.res, S.game, S.idx - 1) || { paras: [] };
-      ic = icon(mv.cls); head = `<span style="color:${CLS[mv.cls].color}">${esc(pl.san)} ${PHRASE[mv.cls] || ''}</span>`;
+      ic = icon(mv.cls); head = `<span style="color:${CLS[mv.cls].color}">${plyRefHtml(S.idx - 1, pl.san)} ${PHRASE[mv.cls] || ''}</span>`;
       // the heading already says "Nf6 is a mistake": drop that opening from the first paragraph
       const lead = new RegExp('^' + pl.san.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+(is|was)\\b[^:.]*[:.]\\s*', 'i');
-      body = ex.paras.map((t, k) => { let x = k ? t : t.replace(lead, ''); x = x.charAt(0).toUpperCase() + x.slice(1); return x ? `<p>${hiBest(x, mv.bestSan)}</p>` : ''; }).join('');
+      body = ex.paras.map((t, k) => { let x = k ? t : t.replace(lead, ''); x = x.charAt(0).toUpperCase() + x.slice(1); return x ? `<p>${hiBest(x, mv.bestSan, moveCtx(S.idx - 1))}</p>` : ''; }).join('');
       const ea = evShownAfter(mv);
       ev = `<span class="pcev ${ea && (ea.mate != null ? ea.mate < 0 : ea.cp < 0) ? 'b' : 'w'}">${esc(fmtEval(ea))}</span>`;
     } else { head = esc(pl.san); body = S.running ? 'Not analysed yet.' : ''; }
@@ -454,9 +513,10 @@ function renderPhoneReview() {
 function renderStrip() {
   const el = $('mstrip'); if (!el) return;
   if (!S.game || !S.game.plies.length) { el.innerHTML = ''; el.dataset.key = ''; return; }
-  const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length : 0].join('|');
-  if (el.dataset.key !== key) {
-    el.dataset.key = key;
+  // the classifications are part of the key: a re-labelled review (new analysis version) must redraw the chips
+  const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.map(m => (m ? m.cls : '-')).join(',') : ''].join('|');
+  if (el.dataset.key !== key || el._game !== S.game) {
+    el.dataset.key = key; el._game = S.game;
     el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}">${pl.color === 'w' || j === 0 ? `<span class="no">${moveNum(pl.full, pl.color)}</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${CLS[m.cls].color}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
     el.onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.i); };
   }

@@ -53,7 +53,8 @@ function renderPuzzles() {
       </div></div>`;
     const cv = $('puzBoard');
     PZ.marks = makeMarks({ el: cv, squareAt: pzSquareAt, flip: () => !!PZ.flip, key: () => (PZ.pos ? toFen(PZ.pos) : ''), redraw: () => pzDraw() });
-    cv.addEventListener('pointerdown', pzDown); cv.addEventListener('pointerup', pzUp);
+    cv.addEventListener('pointerdown', pzDown); cv.addEventListener('pointerup', pzUp); cv.addEventListener('pointermove', pzMove);
+    cv.addEventListener('pointercancel', () => { PZ.drag = null; PZ.down = null; pzDraw(); });
     PZ.built = true;
     PZ.flip = false;
     setupViewSheet('puzzles', 'Options & record', '⚙  Options & record', [$('puzCtl').parentElement, $('puzStats').parentElement], $('puzCard').parentElement);
@@ -221,6 +222,13 @@ function pzLoad(p) {
   pzClearTimers();
   Object.assign(PZ, { note: null, lastDelta: null, cur: p, pos: parseFen(p.fen), idx: 0, sel: null, targets: [], flash: null, hint: null, state: 'play', wrong: 0, failed: false, usedHint: false, locked: false, flip: p.color === 'b', t0: Date.now() });
   PZ.lastMove = p.prev && p.prev.length >= 4 ? { from: sqFrom(p.prev.slice(0, 2)), to: sqFrom(p.prev.slice(2, 4)) } : null;
+  // like Chess.com: show the position a moment, then the opponent plays the move that set the puzzle up
+  const before = PZ.lastMove && pieceMotion() ? unmoveFen(p.fen, p.prev) : null;
+  PZ.introFen = before; PZ.preview = null; PZ.drag = null;
+  if (before) {
+    PZ.locked = true;
+    pzTimer(() => { PZ.introFen = null; PZ.locked = false; const m = parseUci(parseFen(before), p.prev); playSound(m && m.cap ? 'capture' : 'opponent'); pzDraw(); renderPzCard(); }, 380);
+  }
   renderPzCard(); renderPzStats(); pzDraw();
   pzTimer(pzTopUp, 600);
 }
@@ -229,18 +237,27 @@ function pzDown(e) {
   if (PZ.state !== 'play' || PZ.locked) return;
   e.preventDefault();
   const sq = pzSquareAt(e); if (sq == null) return;
-  PZ.down = sq;
+  PZ.down = sq; PZ.downAt = canvasDragPoint($('puzBoard'), e);
   const own = PZ.pos.b[sq] && colorOf(PZ.pos.b[sq]) === PZ.pos.turn;
   if (PZ.sel != null && PZ.targets.some(m => m.to === sq)) { pzAttempt(PZ.sel, sq); PZ.down = null; return; }
   if (own) { PZ.sel = sq; PZ.targets = legalMoves(PZ.pos).filter(m => m.from === sq); }
   else { PZ.sel = null; PZ.targets = []; }
   pzDraw();
 }
+function pzMove(e) {
+  if (PZ.down == null || PZ.sel !== PZ.down || PZ.locked) return;
+  const cv = $('puzBoard'), pt = canvasDragPoint(cv, e);
+  if (!PZ.drag) { const s0 = PZ.downAt; if (!s0 || Math.hypot(pt.x - s0.x, pt.y - s0.y) < cv.width * 0.012) return; try { cv.setPointerCapture(e.pointerId); } catch (_) {} }
+  PZ.drag = { from: PZ.down, x: pt.x, y: pt.y };
+  if (!PZ.dragRaf) PZ.dragRaf = requestAnimationFrame(() => { PZ.dragRaf = 0; pzDraw(); });
+}
 function pzUp(e) {
   if (e.button !== 0) return;
-  if (PZ.state !== 'play' || PZ.locked || PZ.down == null) return;
+  const dragged = !!PZ.drag; PZ.drag = null;
+  if (PZ.state !== 'play' || PZ.locked || PZ.down == null) { if (dragged) pzDraw(); return; }
   const sq = pzSquareAt(e), from = PZ.down; PZ.down = null;
-  if (sq != null && sq !== from && PZ.sel === from && PZ.targets.some(m => m.to === sq)) pzAttempt(from, sq);
+  if (sq != null && sq !== from && PZ.sel === from && PZ.targets.some(m => m.to === sq)) { if (dragged) canvasNoSlide($('puzBoard')); pzAttempt(from, sq); }
+  else if (dragged) pzDraw();   // dropped elsewhere: the piece goes back
 }
 function pzSquareAt(e) {
   const cv = $('puzBoard'), r = cv.getBoundingClientRect();
@@ -288,10 +305,12 @@ async function pzAttempt(from, to) {
 function pzWrong(m) {
   PZ.wrong++;
   PZ.flash = { from: m.from, to: m.to }; PZ.sel = null; PZ.targets = [];
+  // the wrong move is played on the board, marked red, and taken back
+  const after = parseFen(toFen(PZ.pos)); makeMove(after, m); PZ.preview = toFen(after); PZ.locked = true;
   playSound('bad');
   pzFail();
   renderPzCard(); pzDraw();
-  pzTimer(() => { PZ.flash = null; pzDraw(); }, 650);
+  pzTimer(() => { PZ.flash = null; PZ.preview = null; PZ.locked = false; pzDraw(); renderPzCard(); }, Math.max(650, (pieceMotion() ? SET.animMs : 0) + 520));
 }
 function pzDelta(solved, factor = 1) {
   const st = pzStats(), d = Math.round(puzzleRatingDelta(st.rating, PZ.cur.diff, solved) * factor);
@@ -357,8 +376,9 @@ function pzAnalyse() {
 /* ---------- drawing ---------- */
 function pzDraw() {
   const cv = $('puzBoard'); if (!cv) return;
-  const fen = PZ.pos ? toFen(PZ.pos) : START_FEN, hl = PZ.lastMove ? [PZ.lastMove.from, PZ.lastMove.to] : [];
-  drawBoardCanvas(cv, fen, { hl, hlColor: '#f7c631', flip: PZ.flip, marks: PZ.marks, animate: true, redraw: pzDraw });
+  // introFen: the position before the opponent's last move (it is then played in); preview: a wrong move, shown briefly
+  const fen = PZ.introFen || PZ.preview || (PZ.pos ? toFen(PZ.pos) : START_FEN), hl = PZ.introFen ? [] : PZ.lastMove ? [PZ.lastMove.from, PZ.lastMove.to] : [];
+  drawBoardCanvas(cv, fen, { hl, hlColor: '#f7c631', flip: PZ.flip, marks: PZ.marks, animate: true, redraw: pzDraw, drag: PZ.drag });
   const ctx = cv.getContext('2d'), q = cv.width / 8;
   const xy = s => [(PZ.flip ? 7 - (s & 7) : s & 7) * q, (PZ.flip ? s >> 3 : 7 - (s >> 3)) * q];
   const tint = (s, c) => { const [x, y] = xy(s); ctx.fillStyle = c; ctx.fillRect(x, y, q, q); };
