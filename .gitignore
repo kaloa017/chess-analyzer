@@ -10,3 +10,6 @@ src/assets/sounds/*
 Thumbs.db
 *.log
 engine/
+
+# Claude Code personal settings
+.claude/settings.local.json
