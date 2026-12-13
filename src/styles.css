@@ -6,7 +6,7 @@
    ============================================================================================================ */
 :root{
   --bg:#121315;--panel:#18191c;--panel2:#1e1f23;--raise:#25262b;--line:#2a2c31;--line2:#383a41;
-  --text:#e7e5e0;--text2:#bdbbb5;--mute:#8a8c92;--faint:#5c5e65;
+  --text:#e7e5e0;--text2:#bdbbb5;--mute:#8b8d93;--faint:#85878e;
   --accent:#d4a24c;--accent2:#e8bd6a;--accent-ink:#1b1406;--accent-bg:rgba(212,162,76,.13);
   --good:#86b54f;--bad:#d9594c;--warn:#d9a33d;--info:#6d9fd1;
   --grid:rgba(255,255,255,.055);--input:#141518;--hover:#24262b;
@@ -18,9 +18,9 @@
 }
 html[data-theme=light]{
   --bg:#f3f2ef;--panel:#fbfaf8;--panel2:#f0efeb;--raise:#e8e6e1;--line:#dedcd6;--line2:#cbc8c0;
-  --text:#1f2023;--text2:#3e3f44;--mute:#6c6e74;--faint:#9a9ba0;
-  --accent:#a8741b;--accent2:#8c5f12;--accent-ink:#fff;--accent-bg:rgba(168,116,27,.12);
-  --good:#4f8a26;--bad:#c03a2e;--warn:#a87410;--info:#2f6aa6;
+  --text:#1f2023;--text2:#3e3f44;--mute:#64666c;--faint:#6b6c71;
+  --accent:#9f6b12;--accent2:#8c5f12;--accent-ink:#fff;--accent-bg:rgba(168,116,27,.12);
+  --good:#397410;--bad:#ba382d;--warn:#885e0d;--info:#2f69a4;
   --grid:rgba(0,0,0,.06);--input:#fff;--hover:#ebe9e4;
   --eval-white:#fdfcfa;--eval-black:#3a3b40;--eval-line:#77756f;
 }
@@ -352,7 +352,7 @@ body.retrying #lines,body.retrying #evalgraph{opacity:.35;pointer-events:none}
 #btnBack svg{width:14px;height:14px;fill:currentColor}
 #btnBack:disabled{opacity:.35;cursor:default}
 .bestmv{color:#6fcf3f;font-weight:800;font-style:italic}
-html[data-theme=light] .bestmv{color:#3d8b13}
+html[data-theme=light] .bestmv{color:#287600}
 /* ---- puzzles ---- */
 .puzlay{display:grid;grid-template-columns:minmax(280px,var(--pzw,620px)) minmax(300px,1fr);gap:20px;align-items:start}
 .puzleft canvas{display:block;width:100%;aspect-ratio:1;touch-action:none;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.35);cursor:pointer}
@@ -640,7 +640,7 @@ html[data-w=phone] #evaltxt{font-size:8px;letter-spacing:-.06em;white-space:nowr
 /* ---- phones: Chess.com app look (dark theme): warm brown-greys, white text, green call-to-action ---- */
 html[data-w=phone]:not([data-theme=light]){
   --bg:#312e2b;--panel:#262522;--panel2:#2b2926;--raise:#3c3a37;--line:#3c3a37;--line2:#4b4845;
-  --text:#ffffff;--text2:#dedcd9;--mute:#989795;--faint:#6f6d6a;
+  --text:#ffffff;--text2:#dedcd9;--mute:#a5a4a2;--faint:#989693;
 }
 html[data-w=phone] .pcoach,html[data-w=phone] .pact{display:flex}
 .pcoach,.pact{display:none}
@@ -655,16 +655,16 @@ html[data-w=phone] .pcoach,html[data-w=phone] .pact{display:flex}
 .pcoach .pcev.w{background:#fff;color:#312e2b;box-shadow:inset 0 0 0 1px #d6d3cf}.pcoach .pcev.b{background:#403d39;color:#fff}
 .pcoach .pcbd{font-size:13px;line-height:1.4;color:#4b4847;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pcoach .pcbd p{margin:0}.pcoach .pcbd p+p{margin-top:5px}
-.pcoach .pcbd .mute{color:#8b8987}
-.pcoach .pcbd .bestmv{color:#5d9732}
+.pcoach .pcbd .mute{color:#767472}
+.pcoach .pcbd .bestmv{color:#4a841f}
 .pcoach.open .pcbd{display:block;-webkit-line-clamp:unset}
 .pact{order:5;gap:6px;margin:6px 0 2px}
 .pbtn{flex:1;min-width:0;height:50px;border:0;border-radius:6px;background:#45423e;color:#fff;font-size:16px;font-weight:800;box-shadow:0 4px 0 #2f2c29;letter-spacing:.01em}
 .pbtn.icon{flex:0 0 52px;font-size:22px;line-height:1}
 .pbtn.wide{flex:2}
-.pbtn.green{background:#81b64c;box-shadow:0 4px 0 #5d8c34;font-size:18px}
+.pbtn.green{background:#567f2f;box-shadow:0 4px 0 #3d5c20;font-size:18px}
 .pbtn:active{transform:translateY(2px);box-shadow:0 2px 0 #2f2c29}
-.pbtn.green:active{box-shadow:0 2px 0 #5d8c34}
+.pbtn.green:active{box-shadow:0 2px 0 #3d5c20}
 html[data-w=phone]{
   .boardcol .toolbar .controls{display:none}
   .boardcol .toolbar{order:6}.boardcol .evalgraph{order:7}
@@ -672,7 +672,7 @@ html[data-w=phone]{
   .player .pn{font-weight:700}
   #nav button.on{color:var(--text)}
   #nav button.on .ni{color:#81b64c;filter:none}
-  .btn:not(.ghost){background:#81b64c;border-color:#81b64c;color:#fff;font-weight:800;box-shadow:0 3px 0 #5d8c34}
+  .btn:not(.ghost){background:#567f2f;border-color:#567f2f;color:#fff;font-weight:800;box-shadow:0 3px 0 #3d5c20}
 }
 
 /* planning marks (right-click a square) */
@@ -957,3 +957,21 @@ body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{an
 .rtab thead th{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* canvas boards: a finger drags the piece instead of scrolling the page */
 #puzBoard,#plBoard{touch-action:none}
+/* the current move row is highlighted: its secondary text needs the stronger grey to keep 4.5:1 */
+.mr.cur .cl,.mr.cur .no{color:var(--text2)}
+/* the Accuracy lab list scrolls in its keyboard-reachable panel, not on its own */
+#calGames .glist{overflow:visible}
+/* puzzle level chips on the light theme: the same hues, dark enough to read */
+html[data-theme=light] .diffchip.d1,html[data-theme=light] .diffchip.d2{color:#4c6f38}html[data-theme=light] .diffchip.d3,html[data-theme=light] .diffchip.d4{color:#5d6d2e}html[data-theme=light] .diffchip.d5,html[data-theme=light] .diffchip.d6{color:#7b6226}html[data-theme=light] .diffchip.d7,html[data-theme=light] .diffchip.d8{color:#955625}html[data-theme=light] .diffchip.d9,html[data-theme=light] .diffchip.d10{color:#ae4239}
+/* keyboard move entry: out of sight until focused, then shown over the bottom of the board */
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.boardwrap,.cvframe{position:relative}
+.kbmove{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--raise);border:1px solid var(--line2);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.45);width:max-content;max-width:calc(100% - 16px)}
+.kbmove:not(:focus-within){position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;box-shadow:none}
+.kbmove label{font-weight:600;font-size:13px;color:var(--text);white-space:nowrap}
+.kbmove input{width:120px;font:inherit;font-size:15px;padding:5px 8px;border-radius:5px;border:1px solid var(--line2);background:var(--panel);color:var(--text)}
+.kbmove input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.kbmove .kbhint{font-size:11px;color:var(--mute);white-space:nowrap}
+/* visible keyboard focus on everything that can take it (WCAG 2.4.7) */
+a:focus-visible,summary:focus-visible,[tabindex]:focus-visible,[role=button]:focus-visible,[role=tab]:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.privacy p{margin:6px 0}.privacy ul{margin:4px 0 8px;padding-left:20px}.privacy li{margin:3px 0}

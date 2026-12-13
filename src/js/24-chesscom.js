@@ -36,9 +36,9 @@ function renderCcPage() {
   const facts = [p.name && esc(p.name), p.followers != null && `${p.followers} followers`, p.joined && `Joined ${ccDate(p.joined)}`, p.league && `${esc(p.league)} league`, p.status && p.status !== 'basic' && esc(p.status)].filter(Boolean);
   const card = c => {
     const s = st && st[c];
-    if (!s) return `<div class="rcard"><div class="rc-h" style="color:${CC_COLORS[c]}">${c[0].toUpperCase() + c.slice(1)}</div><div class="rc-v na" title="Chess.com has no ${c} statistics for this player">No data</div><div class="sm mute">No rated ${c} games</div></div>`;
+    if (!s) return `<div class="rcard"><div class="rc-h" style="color:${inkFor(CC_COLORS[c])}">${c[0].toUpperCase() + c.slice(1)}</div><div class="rc-v na" title="Chess.com has no ${c} statistics for this player">No data</div><div class="sm mute">No rated ${c} games</div></div>`;
     const tot = (s.win || 0) + (s.loss || 0) + (s.draw || 0);
-    return `<div class="rcard"><div class="rc-h" style="color:${CC_COLORS[c]}">${c[0].toUpperCase() + c.slice(1)}</div><div class="rc-v">${s.current != null ? s.current : '–'}</div>
+    return `<div class="rcard"><div class="rc-h" style="color:${inkFor(CC_COLORS[c])}">${c[0].toUpperCase() + c.slice(1)}</div><div class="rc-v">${s.current != null ? s.current : '–'}</div>
       <div class="sm">Best <b>${s.best != null ? s.best : '–'}</b>${s.bestDate ? ` <span class="mute">(${ccDate(s.bestDate)})</span>` : ''}</div>
       <div class="sm">${tot} games · <span class="res-w">${s.win ?? '–'}W</span> <span class="res-l">${s.loss ?? '–'}L</span> <span class="res-d">${s.draw ?? '–'}D</span>${tot ? ` · ${Math.round((100 * (s.win || 0)) / tot)}% wins` : ''}</div></div>`;
   };
@@ -47,14 +47,14 @@ function renderCcPage() {
   // puzzle ratings: Chess.com publishes only the highest and lowest; this app's own puzzle rating is shown on your profile
   const pzSt = isMe ? pzStats() : null, pzH = isMe ? pzHistory() : [];
   const ccPz = CCV.pz && CCV.pz.user === p.username.toLowerCase() && CCV.pz.pts.length ? CCV.pz.pts[CCV.pz.pts.length - 1] : null;
-  const pzCard = (st && st.tactics != null) || ccPz || (isMe && pzH.length) ? `<div class="rcard" id="ccPzCard"><div class="rc-h" style="color:${CC_COLORS.puzzles}">Puzzles</div>
+  const pzCard = (st && st.tactics != null) || ccPz || (isMe && pzH.length) ? `<div class="rcard" id="ccPzCard"><div class="rc-h" style="color:${inkFor(CC_COLORS.puzzles)}">Puzzles</div>
       <div class="rc-v">${ccPz ? ccPz.y : st && st.tactics != null ? st.tactics : pzSt.rating}</div>
       <div class="sm">${ccPz ? `Chess.com · ${esc(ccDate(ccPz.t / 1000))}` : st && st.tactics != null ? 'Chess.com highest' : `This app · ${pzSt.solved} solved`}</div>
       ${isMe && pzH.length ? `<div class="sm">This app <b>${pzSt.rating}</b> · ${pzSt.solved} solved</div>` : ''}
       ${st && st.tactics != null ? `<div class="sm">Chess.com best <b>${st.tactics}</b>${st.tacticsDate ? ` <span class="mute">(${ccDate(st.tacticsDate)})</span>` : ''}${st.tacticsLow != null ? ` · lowest ${st.tacticsLow}` : ''}</div>` : ''}</div>` : '';
   body.innerHTML = `${back}<div class="pcard">${p.avatar ? `<img src="${esc(p.avatar)}" alt="" class="avatar" referrerpolicy="no-referrer" onerror="this.remove()">` : '<div class="avatar ph">♟</div>'}
     <div><div class="pname">${p.title ? `<span class="ptitle">${esc(p.title)}</span>` : ''}${esc(p.username)}${p.country ? ' ' + flagHtml(p.country) : ''}${p.verified ? ' <span title="Verified">✔</span>' : ''}${p.streamer ? ' <span class="chip">streamer</span>' : ''}</div>
-    <div class="ccmini" aria-label="Ratings">${CC_CLASSES.filter(c => st && st[c] && st[c].current != null).map(c => `<span><i style="color:${CC_COLORS[c]}">${c[0].toUpperCase() + c.slice(1)}</i> <b>${st[c].current}</b></span>`).join('')}${ccPz || (st && st.tactics != null) ? `<span><i style="color:${CC_COLORS.puzzles}">Puzzles</i> <b>${ccPz ? ccPz.y : st.tactics}</b></span>` : ''}${st && CC_CLASSES.some(c => st[c] && st[c].current != null) ? '' : '<span class="mute">No rated games</span>'}</div>
+    <div class="ccmini" aria-label="Ratings">${CC_CLASSES.filter(c => st && st[c] && st[c].current != null).map(c => `<span><i style="color:${inkFor(CC_COLORS[c])}">${c[0].toUpperCase() + c.slice(1)}</i> <b>${st[c].current}</b></span>`).join('')}${ccPz || (st && st.tactics != null) ? `<span><i style="color:${inkFor(CC_COLORS.puzzles)}">Puzzles</i> <b>${ccPz ? ccPz.y : st.tactics}</b></span>` : ''}${st && CC_CLASSES.some(c => st[c] && st[c].current != null) ? '' : '<span class="mute">No rated games</span>'}</div>
     <button type="button" class="link sm ccdetbtn" id="ccDetBtn" aria-expanded="${!!CCV.detOpen}" aria-controls="ccDetail">Profile details ${CCV.detOpen ? '▴' : '▾'}</button>
     <div class="pfacts" id="ccDetail"><div class="sm mute">${facts.join(' · ')}</div>${p.lastOnline ? `<div class="sm" title="Shown in your computer's time zone (${esc(Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time')})"><b>Last online</b> ${esc(fmtStampLocal(p.lastOnline * 1000))} <span class="mute">· ${esc(agoText(p.lastOnline * 1000))} · ${esc(tzLabel())}</span></div>` : ''}${extra.length ? `<div class="sm">${extra.join(' · ')}</div>` : ''}
     <div class="row tight">${p.url ? `<a class="btn ghost xs" href="${esc(p.url)}" target="_blank" rel="noreferrer">Open on Chess.com ↗</a>` : ''}${isMe ? '<span class="chip">your profile</span>' : `<button class="btn ghost xs" id="ccSetMe" title="Use this as your Chess.com username in the app">This is me</button>`}<button class="btn ghost xs" id="ccRefresh" title="Fetch fresh data from Chess.com">↻ Refresh</button></div></div></div></div>
@@ -85,8 +85,6 @@ function renderCcStats() {
   if (!CCV.archives && !CCV.loading) { host.innerHTML = ''; return; }
   const gs = ccFilterNow(), rec = ccRecord(gs, CCV.user);
   if (!gs.length) { host.innerHTML = `<div class="empty sm">${CCV.loading ? 'Loading games…' : 'No games in this period for the selected time controls.'}</div>`; return; }
-  const pct = v => (v == null ? '–' : v.toFixed(1) + '%');
-  const seg = (id, cur, opts) => `<span class="seg" id="${id}">${opts.map(([v, l, t]) => `<button data-v="${v}" class="${v === cur ? 'on' : ''}" title="${esc(t || '')}">${l}</button>`).join('')}</span>`;
   const accN = gs.filter(g => { const o = ccOutcome(g, CCV.user); return (g.accuracies && g.accuracies[o.side] != null) || CCV.results[g.url]; }).length;
   const tab = CCV.tab || 'games', tabs = [['games', `Games <span class="mute">${gs.length}</span>`], ['stats', 'Ratings & stats'], ['fun', 'Fun statistics'], ['opp', 'Opponents']];
   const tabBar = `<div class="tabs inline cctabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-cct="${k}" class="${k === tab ? 'on' : ''}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>`;
@@ -151,7 +149,6 @@ function drawCcCharts(gs) {
     const pts = CCV.pz.pts.filter(p => p.t >= from);
     if (pts.length) ratingSeries.push({ name: 'Puzzles', color: CC_COLORS.puzzles, dashed: true, thin: true, points: dailySeries(pts, 'last') });
   }
-  const resTxt = p => `${p.res === 'win' ? 'won' : p.res === 'loss' ? 'lost' : 'drew'} vs ${p.opp}${p.oppR ? ' (' + p.oppR + ')' : ''}`;
   timeChart($('chRating'), { series: ratingSeries, daily: true, h: 250, empty: 'No rated games in this selection.', yFmt: v => Math.round(v), legend: ratingSeries.length > 1,
     tip: (p, s) => [`${s.name}: ${p.y}`] });
   const accPts = (getter) => recs.map(x => ({ t: x.g.end_time * 1000, y: getter(x), opp: x.o.opp, res: x.o.res })).filter(p => p.y != null);

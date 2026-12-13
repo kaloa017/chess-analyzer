@@ -86,7 +86,7 @@ function renderCollection() {
   if (C.tab === 'openings') return renderOpenings(host);
   const base = colFiltered(true), cnt = {};
   base.forEach(r => { cnt[r.cls] = (cnt[r.cls] || 0) + 1; });
-  const gamesIn = new Set(base.map(r => r.gid)).size, mineN = myNameSet(SET).size;
+  const gamesIn = new Set(base.map(r => r.gid)).size;
   const cards = COL_ORDER.map(k => `<button class="ccard${C.cls === k ? ' on' : ''}" data-cls="${k}" style="--c:${CLS[k].color}" aria-pressed="${C.cls === k}">${icon(k)}<b>${cnt[k] || 0}</b><span>${CLS[k].label}</span></button>`).join('');
   const f = C.f, sel = (id, opts, v) => `<select id="${id}">${opts.map(([val, lab]) => `<option value="${val}"${val === v ? ' selected' : ''}>${lab}</option>`).join('')}</select>`;
   const acctBar = colAcctBar(), acct = C.f.account.trim();

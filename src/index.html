@@ -35,7 +35,7 @@
     <div class="player" id="pBot"></div>
     <div id="mstrip" class="mstrip" aria-label="Moves"></div>
     <div id="pact" class="pact"></div>
-    <div id="evalgraph" class="evalgraph" aria-label="Evaluation graph; click to jump to a move"></div>
+    <div id="evalgraph" class="evalgraph" role="img" aria-label="Evaluation graph of the game; click a point to jump to that move"></div>
     <div class="toolbar">
       <div class="controls" role="group" aria-label="Move navigation">
         <button id="bFirst" title="Start (Home)" aria-label="First move"><svg viewBox="0 0 16 16"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button><button id="bPrev" title="Previous (←)" aria-label="Previous move"><svg viewBox="0 0 16 16"><path d="M11 3v10L4 8z"/></svg></button><button id="bPlay" title="Autoplay (space)" aria-label="Autoplay"><svg viewBox="0 0 16 16"><path d="M5 3v10l7-5z"/></svg></button><button id="bNext" title="Next (→)" aria-label="Next move"><svg viewBox="0 0 16 16"><path d="M5 3v10l7-5z"/></svg></button><button id="bLast" title="End (End)" aria-label="Last move"><svg viewBox="0 0 16 16"><path d="M11 3h2v10h-2zM3 3v10l7-5z"/></svg></button><button id="bFlip" title="Flip board (F)" aria-label="Flip board"><svg viewBox="0 0 16 16"><path d="M5 2l3 3H6v6H4V5H2zM11 14l-3-3h2V5h2v6h2z"/></svg></button>
@@ -99,7 +99,7 @@
 <dialog id="dlg" aria-labelledby="dlgTitle">
   <div class="hd"><span id="dlgTitle">Import a game</span><span class="sp"></span><button class="btn ghost sm" id="dlgClose">Close</button></div>
   <div class="bd">
-    <textarea id="pgnText" placeholder="Paste one or more games in PGN format…" aria-label="PGN text"></textarea>
+    <textarea id="pgnText" placeholder="Paste one or more games in PGN format, or a Lichess game link…" aria-label="PGN text"></textarea>
     <div class="row"><button class="btn" id="pgnGo">Review game</button><label class="btn ghost filebtn">Open .pgn file…<input type="file" id="pgnFile" accept=".pgn,.txt,application/x-chess-pgn" hidden></label><span id="pgnMsg" class="note" style="margin:0"></span></div>
     <div id="pgnChoose"></div>
     <p class="note">Tip: the <b>Chess.com</b> page lists any player’s archive, and the <b>Library</b> reopens games you analysed before.</p>

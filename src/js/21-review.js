@@ -17,6 +17,12 @@ function goto(i, o = {}) {
     if (!RENDER.defer || performance.now() - (goto.snd || 0) > 90) { goto.snd = performance.now(); moveSound(p.san, p.color); }   // no sound pile-up while a key repeats
     if (n === S.game.plies.length && /^(1-0|0-1|1\/2-1\/2)$/.test(S.game.result || '')) setTimeout(() => playSound('end'), 180);
   }
+  // screen readers hear the move that is now shown (and its label), at most every 250 ms while a key repeats
+  if (n && performance.now() - (goto.say || 0) > 250) {
+    goto.say = performance.now();
+    const p = S.game.plies[n - 1], m = S.res && S.res.moves[n - 1];
+    announce(`${moveNum(p.full, p.color)} ${p.san}${m ? ', ' + CLS[m.cls].label.toLowerCase() : ''}.`);
+  } else if (!n) announce('Start position.');
   renderAll(anim);
 }
 function step(d) {
@@ -179,7 +185,7 @@ function moveDetail(idx, withThreats) {
   const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(evShownBefore(mv)))} → ${esc(fmtEval(evShownAfter(mv)))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
   const lines = ex.lines && ex.lines.length ? `<div class="clines">${ex.lines.map(l => `<div class="cline"><b>${esc(l.label)}</b> ${esc(l.san)} <span class="chip">${esc(l.ev)}</span></div>`).join('')}</div>` : '';
   const ctx = moveCtx(idx - 1);
-  return { color: m.color, sym: m.sym, html: `<div class="ctitle" style="color:${m.color}">${plyRefHtml(idx - 1)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan, ctx)}</p>`).join('')}${lines}${btn}${withThreats ? threatHtml() : ''}` };
+  return { color: m.color, sym: m.sym, html: `<div class="ctitle" style="color:${inkFor(m.color)}">${plyRefHtml(idx - 1)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan, ctx)}</p>`).join('')}${lines}${btn}${withThreats ? threatHtml() : ''}` };
 }
 function bindDetail(host) {
   host.querySelectorAll('[data-act=best]').forEach(b => b.onclick = e => { e.stopPropagation(); playBestAt(+b.dataset.i); });
@@ -241,7 +247,7 @@ function renderVarCoach(c) {
     else if (m.err) c.innerHTML = `<div class="cbody"><div class="ctitle">Your move: ${esc(m.san)}</div><p>${esc(m.err)}</p><div class="row tight">${undo}${back}</div></div>`;
     else {
       const r = m.evalr.rec, k = CLS[r.cls], better = r.bestSan && r.bestUci !== m.uci;
-      c.innerHTML = `<div class="big" style="background:${k.color}">${k.sym}</div><div class="cbody"><div class="ctitle" style="color:${k.color}">Your move: ${moveNum(m.full, m.color)} ${esc(m.san)} — ${k.label}</div>
+      c.innerHTML = `<div class="big" style="background:${k.color}">${k.sym}</div><div class="cbody"><div class="ctitle" style="color:${inkFor(k.color)}">Your move: ${moveNum(m.full, m.color)} ${esc(m.san)} — ${k.label}</div>
         <div class="csub"><span class="chip">${esc(fmtEval(evShownBefore(r)))} → ${esc(fmtEval(evShownAfter(r)))}</span>${r.loss >= 0.005 ? `<span class="chip ${BAD.includes(r.cls) ? 'bad' : ''}">−${Math.round(r.loss * 100)}% winning chances</span>` : ''}</div>
         ${m.evalr.explain.paras.map(t => `<p>${hiBest(t, r.bestSan, { fens: [m.fenBefore, m.fenAfter], game: S.game })}</p>`).join('')}
         <p class="mute">${better ? `Engine’s preferred move: ${bestMv(r.bestSan)}. ` : 'This is the engine’s top choice. '}${m.evalr.replySan ? `Expected reply: <b>${esc(m.evalr.replySan)}</b>.` : ''}</p>
@@ -303,7 +309,7 @@ function renderGameHead() {
 function renderScoreboard() {
   const el = $('scoreboard'); if (!el) return;
   if (!S.game || !S.game.plies.length) { el.innerHTML = ''; return; }
-  const r = S.res, h = S.game.headers, done = r && !r.partial;
+  const r = S.res, done = r && !r.partial;
   const gr = side => { const g = done && r.reliable && r.gameRating ? r.gameRating[side] : null; return g ? `<span class="gr" title="Game Rating: ${g.basis === 'relative' ? 'performance relative to the player’s rating' : 'the rating that typically plays with this accuracy'} (${g.tc || 'rapid'} data). See Method.">${g.rating}</span>` : '<span class="gr">–</span>'; };
   const row = side => {
     const c = r ? r.counts[side] : {}, a = done ? r.accuracy[side] : null;
@@ -479,7 +485,7 @@ function renderPhoneReview() {
     const pl = S.game.plies[S.idx - 1], mv = S.res && S.res.moves[S.idx - 1];
     if (mv) {
       const ex = ensureExplanation(S.res, S.game, S.idx - 1) || { paras: [] };
-      ic = icon(mv.cls); head = `<span style="color:${CLS[mv.cls].color}">${plyRefHtml(S.idx - 1, pl.san)} ${PHRASE[mv.cls] || ''}</span>`;
+      ic = icon(mv.cls); head = `<span style="color:${inkFor(CLS[mv.cls].color, '#ffffff')}">${plyRefHtml(S.idx - 1, pl.san)} ${PHRASE[mv.cls] || ''}</span>`;
       // the heading already says "Nf6 is a mistake": drop that opening from the first paragraph
       const lead = new RegExp('^' + pl.san.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+(is|was)\\b[^:.]*[:.]\\s*', 'i');
       body = ex.paras.map((t, k) => { let x = k ? t : t.replace(lead, ''); x = x.charAt(0).toUpperCase() + x.slice(1); return x ? `<p>${hiBest(x, mv.bestSan, moveCtx(S.idx - 1))}</p>` : ''; }).join('');
@@ -517,7 +523,7 @@ function renderStrip() {
   const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.map(m => (m ? m.cls : '-')).join(',') : ''].join('|');
   if (el.dataset.key !== key || el._game !== S.game) {
     el.dataset.key = key; el._game = S.game;
-    el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}">${pl.color === 'w' || j === 0 ? `<span class="no">${moveNum(pl.full, pl.color)}</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${CLS[m.cls].color}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
+    el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}">${pl.color === 'w' || j === 0 ? `<span class="no">${moveNum(pl.full, pl.color)}</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${inkFor(CLS[m.cls].color)}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
     el.onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.i); };
   }
   const old = el.querySelector('.cur'); if (old) old.classList.remove('cur');
@@ -543,9 +549,9 @@ function moveRow(j) {
   const pl = S.game.plies[j], m = S.res ? S.res.moves[j] : null, k = m ? CLS[m.cls] : null, notable = m && (GLYPH[m.cls] || m.cls === 'book');
   const ic = m ? icon(m.cls) : '<span class="ico pend" title="Not analysed yet"></span>', val = listValue(j);
   const tm = SET.moveTimes && pl.t != null ? `<span class="tm" title="Time spent · clock left ${fmtClock(pl.clk)}">${fmtMoveTime(pl.t)}</span>` : '';
-  const lab = SET.listLabels && k ? `<span class="cl"${GLYPH[m.cls] ? ` style="color:${k.color}"` : ''}>${k.label}</span>` : '<span class="cl"></span>';
+  const lab = SET.listLabels && k ? `<span class="cl"${GLYPH[m.cls] ? ` style="color:${inkFor(k.color)}"` : ''}>${k.label}</span>` : '<span class="cl"></span>';
   const exp = SET.inlineDetails ? `<span class="chev" aria-hidden="true">▸</span>` : '';
-  return `<button class="mr${S.idx === j + 1 && !inVar() ? ' cur' : ''}${pl.color === 'b' ? ' bl' : ''}" data-i="${j + 1}" aria-expanded="false"><span class="no">${pl.color === 'w' || j === 0 ? moveNum(pl.full, pl.color) : ''}</span>${ic}<span class="san"${notable && GLYPH[m.cls] ? ` style="color:${k.color}"` : ''}>${esc(pl.san)}${m && GLYPH[m.cls] ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${lab}<span class="val ${val.c}">${esc(val.t)}</span>${tm}${exp}</button>`;
+  return `<button class="mr${S.idx === j + 1 && !inVar() ? ' cur' : ''}${pl.color === 'b' ? ' bl' : ''}" data-i="${j + 1}" aria-expanded="false"><span class="no">${pl.color === 'w' || j === 0 ? moveNum(pl.full, pl.color) : ''}</span>${ic}<span class="san"${notable && GLYPH[m.cls] ? ` style="color:${inkFor(k.color)}"` : ''}>${esc(pl.san)}${m && GLYPH[m.cls] ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${lab}<span class="val ${val.c}">${esc(val.t)}</span>${tm}${exp}</button>`;
 }
 // which row's details are open: 'current' follows the shown move; 'click' keeps the clicked move open while stepping
 const openRow = () => (!SET.inlineDetails || inVar() ? null : S.openRow != null ? S.idx || null : null);
@@ -609,7 +615,7 @@ function renderMovesGrid() {
     const e0 = ev[j + 1] ? `<span class="ev">${esc(fmtEval(ev[j + 1]))}</span>` : '';
     const tm = SET.moveTimes && pl[j].t != null ? `<span class="tm" title="Time spent on this move · clock left ${fmtClock(pl[j].clk)}">${fmtMoveTime(pl[j].t)}</span>` : '';
     const e = tm || e0 ? `<span class="rtt">${tm}${e0}</span>` : '';
-    return `<button class="mv ${S.idx === j + 1 && !inVar() ? 'cur' : ''}" data-i="${j + 1}" title="${m ? CLS[m.cls].label : ''}">${ic}<span class="san"${notable ? ` style="color:${CLS[m.cls].color}"` : ''}>${esc(pl[j].san)}${notable ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${e}</button>`;
+    return `<button class="mv ${S.idx === j + 1 && !inVar() ? 'cur' : ''}" data-i="${j + 1}" title="${m ? CLS[m.cls].label : ''}">${ic}<span class="san"${notable ? ` style="color:${inkFor(CLS[m.cls].color)}"` : ''}>${esc(pl[j].san)}${notable ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${e}</button>`;
   };
   const startBlack = pl.length && pl[0].color === 'b';
   for (let i = 0; i < pl.length; ) {

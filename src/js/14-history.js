@@ -7,7 +7,6 @@
      can show what the point summarises.
    X values are the UTC timestamp of the local calendar date, so a day is the same number in every time zone. */
 
-const DAY_MS = 864e5;
 // local calendar day of an epoch-ms timestamp -> { key: 'YYYY-MM-DD', x: Date.UTC(y, m, d) }
 function localDay(ms) {
   const d = new Date(ms), y = d.getFullYear(), m = d.getMonth(), dd = d.getDate();

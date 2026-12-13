@@ -464,7 +464,6 @@ function buildExplanation(c) {
   const bestEvWhite = me === 'w' ? best.score : flipScore(best.score);
   const reply = playedUcis[1] ? parseUci(after, playedUcis[1]) : null;
   const replySan = reply ? moveToSan(after, reply) : '';
-  const posReply = reply ? (() => { const q = clonePos(after); makeMove(q, reply); return q; })() : null;
 
   const addLines = () => {
     if (bestLine.text) lines.push({ label: c.isTop ? 'Engine line' : 'Best line', san: bestLine.text, ev: fmtEval(bestEvWhite) });

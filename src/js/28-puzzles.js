@@ -42,7 +42,7 @@ async function pzImportSeed() {
 
 /* ---------- page skeleton + controls ---------- */
 function renderPuzzles() {
-  const host = $('puzBody'), st = pzStats();
+  const host = $('puzBody');
   if (!PZ.built) {
     host.innerHTML = `<div class="puzlay">
       <div class="puzleft"><div class="puzwho" id="puzTop"></div><div class="cvframe"><div class="rk" id="puzBoardRk"></div><canvas id="puzBoard" width="800" height="800" aria-label="Puzzle board"></canvas><div class="fl" id="puzBoardFl"></div></div><div class="puzwho" id="puzBot"></div></div>
@@ -52,6 +52,7 @@ function renderPuzzles() {
         <div class="panel"><div class="panelhd">Your puzzle record</div><div class="body" id="puzStats"></div></div>
       </div></div>`;
     const cv = $('puzBoard');
+    attachMoveInput(cv.parentElement, { label: 'Type your move', fen: () => toFen(PZ.pos), enabled: () => PZ.state === 'play' && !PZ.locked && !!PZ.pos, onMove: m => pzAttempt(m.from, m.to) });
     PZ.marks = makeMarks({ el: cv, squareAt: pzSquareAt, flip: () => !!PZ.flip, key: () => (PZ.pos ? toFen(PZ.pos) : ''), redraw: () => pzDraw() });
     cv.addEventListener('pointerdown', pzDown); cv.addEventListener('pointerup', pzUp); cv.addEventListener('pointermove', pzMove);
     cv.addEventListener('pointercancel', () => { PZ.drag = null; PZ.down = null; pzDraw(); });
@@ -270,6 +271,7 @@ function pzApply(m, own) {
   makeMove(PZ.pos, m);
   PZ.lastMove = { from: m.from, to: m.to }; PZ.sel = null; PZ.targets = []; PZ.hint = null;
   moveSound(san, color, own);
+  if (!own) announce(`Your opponent played ${san}.`);
   return san;
 }
 async function pzAttempt(from, to) {
@@ -403,7 +405,7 @@ function pzDraw() {
 /* ---------- the side card ---------- */
 function renderPzCard() {
   const el = $('puzCard'); if (!el) return;
-  const p = PZ.cur, st = pzStats();
+  const p = PZ.cur;
   if (PZ.state === 'busy' && PZ.busy) {
     el.innerHTML = `<div class="row"><span class="spin"></span><b>Preparing a puzzle…</b></div><p class="sm mute">${esc(PZ.busy.msg)}</p><div class="prog"><i style="width:100%;animation:pzmove 1.6s linear infinite"></i></div>
       <p class="note">Every position is checked by Stockfish so that there is exactly one good answer. Everything found on the way is kept for later.</p><div class="row"><button class="btn ghost sm" id="pzCancel">Cancel</button></div>`;

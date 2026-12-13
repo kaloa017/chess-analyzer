@@ -243,7 +243,7 @@ async function renderDataSettings() {
   const ok = await Store.available();
   if (!host.isConnected) return;           // the page was re-rendered while we waited: that render starts its own
   if (!ok) { host.innerHTML = '<div class="warnbox">Local storage (IndexedDB) is not available in this browser, so reviews and the collection cannot be saved. Private windows often disable it.</div>'; return; }
-  const u = await Store.usage().catch(() => null);
+  const u = await Store.usage().catch(() => null), kept = await Store.persisted();
   if (!host.isConnected) return;
   if (!u) { host.textContent = 'Could not read storage usage.'; return; }
   const mb = b => (b == null ? '–' : (b / 1048576).toFixed(b > 1048576 * 10 ? 0 : 1) + ' MB'), c = u.counts;
@@ -252,8 +252,22 @@ async function renderDataSettings() {
     <tr><td>Moves in collection</td><td class="n">${c.moves ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="collection">Delete collection</button></td></tr>
     <tr><td>Cached engine evaluations</td><td class="n">${c.evals ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="evals">Clear</button></td></tr>
     <tr><td>Cached Chess.com responses</td><td class="n">${c.http ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="http">Clear</button></td></tr></table>
+    <p>${kept === true ? '<b>Protected:</b> the browser keeps this data even when space runs low.' : kept === false ? `<b>Not protected:</b> the browser may delete this data when space runs low${/iPhone|iPad|Macintosh/.test(navigator.userAgent) && !window.desktop ? ' (Safari also does after 7 days without a visit, unless the app was added to the home screen)' : ''}. <button class="link" id="setPersist">Ask to keep it</button> · export a copy now and then.` : ''}</p>
     <p>Storage used: <b>${mb(u.usage)}</b>${u.quota ? ` of ${mb(u.quota)} available` : ''}. Since 3.2 the app keeps up to ${LIMITS.reviews.toLocaleString()} saved reviews and ${LIMITS.evals.toLocaleString()} cached engine evaluations (was 400 and 40,000), so storage grows further with big batches; the oldest entries are removed beyond that. Your games and move collection are never trimmed.</p>
-    <div class="row"><button class="btn ghost sm" id="setExport">Export games &amp; collection</button><label class="btn ghost sm">Import…<input type="file" id="setImport" accept=".json,application/json" hidden></label></div>`;
+    <div class="row"><button class="btn ghost sm" id="setExport">Export games &amp; collection</button><label class="btn ghost sm">Import…<input type="file" id="setImport" accept=".json,application/json" hidden></label></div>
+    <h3 class="sect" id="privacyH">Privacy</h3>
+    <div class="privacy" aria-labelledby="privacyH">
+      <p><b>No account, no analytics, no tracking, no ads.</b> Everything you do here stays on this ${window.desktop ? 'computer' : 'device, in this browser'}: settings, games, reviews, puzzles, statistics and caches. The developer never receives any of it, and there is no server.</p>
+      <p>The app only goes online for things you use:</p>
+      <ul>
+        <li><b>Chess.com page:</b> asks Chess.com's public API for the profile and games you open (Chess.com sees your IP address, as with any website).</li>
+        <li><b>Update check</b>${SET.autoUpdate ? ' (on)' : ' (off)'}: asks GitHub for the newest version number when the app starts, and downloads an update only after you say yes. You can switch it off under About &amp; updates.</li>
+        <li><b>Chess.com sound set</b> (only if you choose it): loads the sound files from Chess.com.</li>
+        ${window.desktop ? '<li><b>Desktop engine:</b> downloads Stockfish from its official GitHub release only when you click Download.</li>' : ''}
+      </ul>
+      <p class="sm mute">Saving your own reviews and settings on your own device is part of what you ask the app to do, so it needs no cookie banner. Nothing is stored for any other purpose.</p>
+      <div class="row"><button class="btn ghost sm danger" id="setEraseAll">Delete all data on this ${window.desktop ? 'computer' : 'device'}…</button></div>
+    </div>`;
   const what = { reviews: 'all saved reviews (games will be re-analysed when opened)', collection: 'all saved games, reviews and your whole move collection', evals: 'the engine evaluation cache', http: 'cached Chess.com data' };
   host.querySelectorAll('[data-clr]').forEach(b => b.onclick = async () => {
     const k = b.dataset.clr;
@@ -268,6 +282,12 @@ async function renderDataSettings() {
   });
   host.querySelector('[data-go]').onclick = () => { showView('collection'); C.tab = 'games'; renderCollection(); };
   host.querySelector('#setExport').onclick = exportData;
+  if (host.querySelector('#setPersist')) host.querySelector('#setPersist').onclick = async () => { const ok = await Store.persist(); toast(ok ? 'The browser will keep your data.' : 'The browser did not agree. Exporting a copy now and then is the safe option.', ok ? 'ok' : 'err', 5000); renderDataSettings(); };
+  host.querySelector('#setEraseAll').onclick = async () => {
+    if (!confirm('Delete ALL data of this app on this device?\n\nSettings, saved games and reviews, your collection, puzzles and their statistics, Play statistics and all caches will be removed. This cannot be undone. (Export first if you want a copy.)')) return;
+    try { cancelAnalysis(); puzzlePause(); await Store.eraseEverything(); toast('All data deleted. Restarting…', 'ok'); setTimeout(() => location.reload(), 700); }
+    catch (e) { toast('Could not delete everything: ' + e.message, 'err'); }
+  };
   host.querySelector('#setImport').onchange = async e => { if (e.target.files[0]) { await importData(e.target.files[0]); renderDataSettings(); } };
 }
 

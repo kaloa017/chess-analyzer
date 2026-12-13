@@ -101,7 +101,25 @@ function openImport() {
 }
 // the import dialog holds the multi-game chooser and the error messages: open it (without clearing them) when they matter
 const showImportDlg = () => { if (!$('dlg').open) $('dlg').showModal(); };
+/* A Lichess game link (lichess.org/<id>, with the player suffix, /white or /black, and #<ply>) opens that game: its PGN
+   comes from Lichess's public export API, straight from this device (Lichess allows such requests from any page). */
+const LICHESS_RX = /^\s*(?:https?:\/\/)?(?:www\.)?lichess\.org\/(?:embed\/(?:game\/)?)?([A-Za-z0-9]{8})(?:[A-Za-z0-9]{4})?(?:\/(white|black))?\/?(?:#(\d+))?\s*$/;
+async function importLichess(text) {
+  const m = LICHESS_RX.exec(text); if (!m) return false;
+  toast('Loading the game from Lichess…', '', 2500);
+  try {
+    const r = await fetch(`https://lichess.org/game/export/${m[1]}?clocks=true&evals=false&literate=false`, { headers: { Accept: 'application/x-chess-pgn' }, credentials: 'omit' });
+    if (r.status === 404) throw new Error('Lichess has no game with that link');
+    if (!r.ok) throw new Error(`Lichess answered with an error (HTTP ${r.status})`);
+    const pgn = (await r.text()).trim();
+    if (!parsePgn(pgn).plies.length) throw new Error('the game has no moves yet');
+    if ($('dlg').open) $('dlg').close();
+    await openGame(pgn, { flip: m[2] ? m[2] === 'black' : undefined, ply: m[3] ? +m[3] : undefined });
+  } catch (e) { toast('Could not load the Lichess game: ' + (e.message === 'Failed to fetch' ? 'Lichess could not be reached (offline or blocked)' : e.message) + '.', 'err', 7000); }
+  return true;
+}
 function importText(text) {
+  if (LICHESS_RX.test(text || '')) { importLichess(text); return; }
   const games = splitPgn(text || '');
   const msg = $('pgnMsg'), host = $('pgnChoose');
   host.innerHTML = '';
@@ -226,11 +244,17 @@ async function runAnalysis(game, pgn, gid, eng, cfg, key) {
     res.ms = res.ms || Date.now() - t0;
     S.res = res; S.fromSaved = false;
     setStatus(`Analysed in ${((Date.now() - t0) / 1000).toFixed(1)} s · ${res.engine} · depth ${res.depth}` + (game.error ? ` · ${game.error}` : ''));
-    try { await Store.saveAnalysis(pgn, game, res, key); }
+    try { await Store.saveAnalysis(pgn, game, res, key); if (!runAnalysis.persistAsked) { runAnalysis.persistAsked = true; Store.persist(); } }
     catch (e) { toast('The review could not be saved: ' + e.message, 'err'); }
     if (res.counts && res.counts.brilliant && S.idx === 0) toast(`This game contains ${res.counts.brilliant} brilliant move${res.counts.brilliant > 1 ? 's' : ''}!`, 'ok');
   } catch (e) {
     if (e.name === 'AbortError') { if (RUN === run) { setStatus('Analysis cancelled.'); S.res = S.res && S.res.partial ? S.res : null; if (S.res) S.notice = { text: `Analysis cancelled after ${S.res.analysed}/${S.res.total} positions.`, action: 'Resume analysis', run: () => reanalyse() }; } }
+    else if (eng._dead && !(runAnalysis.retried || (runAnalysis.retried = new Set())).has(gid)) {
+      // the engine crashed or hung (watchdog): start a new one and continue once; finished positions come from the cache
+      runAnalysis.retried.add(gid);
+      setStatus('The engine stopped responding; restarting it and continuing…');
+      setTimeout(() => { if (S.gid === gid && !S.running) reanalyse(); }, 300);
+    }
     else { console.error(e); setStatus('Error: ' + e.message); toast('Analysis failed: ' + e.message, 'err', 8000); }
   } finally {
     if (RUN === run) { RUN = null; S.running = null; renderRunBar(); renderNotice(); if (S.gid === gid) renderAll(false); }
@@ -322,7 +346,8 @@ async function analyseManyPgns(texts) {
   const depth = (CCV.bopt && +CCV.bopt.depth) || 12, cfg = { ...analysisCfg(), depth, deep: false, budgetSec: 0 };
   const list = texts.map(t => ({ t, plies: pgnPlyCount(t) })).filter(x => x.plies > 0);
   const st = { pliesTotal: list.reduce((a, x) => a + x.plies, 0), pliesDone: 0, planSpp: batchSecPerPly(depth, lsJson(BATCH_SPEED_KEY, {})), elapsed: 0, curPlies: 0, curFrac: 0 };
-  const sig = { stop: false }, t0 = Date.now(), run = JOB.run = { sig };
+  const sig = { stop: false }, t0 = Date.now();
+  JOB.run = { sig };
   let panel = $('jobPanel');
   if (!panel) { panel = document.createElement('div'); panel.id = 'jobPanel'; panel.className = 'jobpanel'; document.body.appendChild(panel); }
   const show = (msg, frac, eta) => { panel.innerHTML = `<div class="row tight"><b>Analysing imported games</b><span class="sp" style="flex:1"></span><button class="btn ghost xs" id="jobStop">Stop</button></div><div class="prog"><i style="width:${Math.round(frac * 100)}%"></i></div><div class="sm mute">${esc(msg)}${eta != null ? ` · ≈ ${fmtEta(eta)} left` : ''}</div>`; $('jobStop').onclick = () => { sig.stop = true; if (ENGINE && ENGINE.cancel) ENGINE.cancel(sig); }; };

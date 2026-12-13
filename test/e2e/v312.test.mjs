@@ -108,3 +108,24 @@ test('puzzles: the opponent move is played in, pieces can be dragged, a wrong mo
     assert.deepEqual(p.errors, []);
   } finally { await browser.close(); }
 });
+
+test('Lichess: a pasted game link opens the game (white/black side and move number from the link); errors are explained', { timeout: 200000 }, async () => {
+  const { browser, context } = await launch();
+  await context.addInitScript(s => localStorage.setItem('ca.settings', s), JSON.stringify({ depth: 8, deep: false, autoAnalyse: false }));
+  await context.route('https://lichess.org/game/export/**', route => {
+    const id = route.request().url().split('/export/')[1].split('?')[0];
+    if (id === 'missing1') return route.fulfill({ status: 404, body: 'not found' });
+    return route.fulfill({ status: 200, contentType: 'application/x-chess-pgn', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: `[Event "Rated blitz game"]\n[Site "https://lichess.org/${id}"]\n[White "alice"]\n[Black "bob"]\n[Result "1-0"]\n\n1. e4 { [%clk 0:03:00] } e5 { [%clk 0:03:00] } 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0\n` });
+  });
+  try {
+    const p = await openApp(context);
+    await p.evaluate(() => importText('https://lichess.org/AbCd1234wxyz/black#3'));
+    await p.waitForFunction(() => S.game && S.game.headers.White === 'alice');
+    assert.deepEqual(await p.evaluate(() => [S.flip, S.idx, S.game.plies.length]), [true, 3, 7]);
+    await p.evaluate(() => importText('lichess.org/missing1'));
+    await p.waitForFunction(() => /no game with that link/.test(document.getElementById('toast').textContent));
+    assert.equal(await p.evaluate(() => S.game.headers.White), 'alice', 'the open game is kept');
+    assert.deepEqual(p.errors.filter(e => !/404/.test(e)), []);
+  } finally { await browser.close(); }
+});

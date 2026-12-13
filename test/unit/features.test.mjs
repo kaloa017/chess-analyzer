@@ -72,6 +72,17 @@ test('Chess.com client: validation, caching, 429 back-off, 404 and invalid usern
   await assert.rejects(cc.profile('a b'), /valid Chess.com username/);
 });
 
+test('Chess.com client: a finished month cached while it was still running is fetched once more, then kept', async () => {
+  const url = 'https://api.chess.com/pub/player/kasper/games/2024/11';
+  const g = t => ({ end_time: t, time_class: 'blitz', rules: 'chess', white: { username: 'a', rating: 1, result: 'win' }, black: { username: 'b', rating: 1, result: 'checkmated' }, url: 'u' + t, pgn: '' });
+  const log = [], mem = new Map([[url, { url, data: { games: [g(1)] }, t: Date.UTC(2024, 10, 29) }]]);   // cached on 29 Nov
+  const cache = { getHttp: async u => mem.get(u), putHttp: async (u, data) => { mem.set(u, { url: u, data, t: Date.now() }); } };
+  const cc = L.makeCcClient({ fetch: fakeFetch({ [url]: { games: [g(1), g(2)] } }, log), cache, sleep: async () => {} });
+  assert.equal((await cc.month(url)).length, 2, 'the games of 30 November appear');
+  assert.equal((await cc.month(url)).length, 2);
+  assert.equal(log.length, 1, 'fetched once; the copy from after the month ended is kept for good');
+});
+
 test('Chess.com statistics: rating history, records, periods, opponents', () => {
   const T = d => Date.UTC(2024, 0, d) / 1000;
   const gs = [game(T(1), 'me', 800, 'x', 810, 'win', 'resigned'), game(T(2), 'y', 900, 'me', 808, 'win', 'checkmated'),

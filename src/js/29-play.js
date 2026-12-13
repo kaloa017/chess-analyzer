@@ -111,6 +111,7 @@ function renderPlay() {
     const cv = $('plBoard');
     cv.addEventListener('contextmenu', e => { if (PL.edit) { e.preventDefault(); const s = plSquareAt(e); if (s != null) { PL.edit.b[s] = ''; plDraw(); } } });
     // planning arrows (not in the board editor, where right-click removes a piece)
+    attachMoveInput(cv.parentElement, { label: 'Type your move', fen: () => toFen(PL.pos), enabled: () => !PL.edit && plMyTurn(), onMove: m => plTry(m.from, m.to) });
     PL.marks = makeMarks({ el: cv, squareAt: e => (PL.edit ? null : plSquareAt(e)), flip: () => !!PL.flip, key: () => (PL.edit ? 'edit' : PL.pos ? toFen(PL.pos) : ''), redraw: () => plDraw() });
     cv.addEventListener('pointerdown', plDown); cv.addEventListener('pointerup', plUp); cv.addEventListener('pointermove', plMove);
     cv.addEventListener('pointercancel', () => { PL.drag = null; PL.down = null; plDraw(); });
@@ -251,6 +252,7 @@ function plPlay(m, by) {
   const h = { uci, san, color, by, fenBefore, fenAfter: toFen(PL.pos), from: m.from, to: m.to, rec: null, pending: true };
   PL.hist.push(h); PL.sel = null; PL.targets = []; PL.hint = null;
   moveSound(san, color, by === 'me');
+  if (by !== 'me') announce(`${PL.mode === 'bot' ? 'The bot' : color === 'w' ? 'White' : 'Black'} played ${san}.`);
   plCheckOver();
   if (by === 'me' || PL.showBotCls || PL.mode === 'free') plClassify(h); else h.pending = false;
   plRenderAll();
@@ -356,7 +358,7 @@ function plCard() {
   else if (last.pending) html += `<div class="row"><span class="spin"></span><b>${esc(last.san)}</b><span class="mute sm">checking with Stockfish…</span></div>`;
   else if (last.rec) {
     const k = CLS[last.rec.cls], ex = last.explain || { paras: [] };
-    html += `<div class="plverdict"><span class="big" style="background:${k.color}">${k.sym}</span><div><div class="ctitle" style="color:${k.color}">${last.by === 'bot' ? 'Bot: ' : ''}${esc(last.san)} — ${k.label}</div>
+    html += `<div class="plverdict"><span class="big" style="background:${k.color}">${k.sym}</span><div><div class="ctitle" style="color:${inkFor(k.color)}">${last.by === 'bot' ? 'Bot: ' : ''}${esc(last.san)} — ${k.label}</div>
       <div class="csub"><span class="chip">${esc(fmtEval(last.rec.evBefore))} → ${esc(fmtEval(last.rec.evAfter))}</span>${BAD.includes(last.rec.cls) ? `<span class="chip bad">−${Math.round(last.rec.loss * 100)}%</span>` : ''}${last.rec.cls !== 'book' && last.rec.bestSan && last.rec.bestUci !== last.uci ? `<span class="chip">best ${esc(last.rec.bestSan)}</span>` : ''}</div>
       ${ex.paras.slice(0, 2).map(t => `<p class="sm">${hiBest(t, last.rec.bestSan, { fens: [last.fenBefore, last.fenAfter] })}</p>`).join('')}</div></div>`;
   } else if (last.err) html += `<p class="sm mute">${esc(last.san)}: could not be checked (${esc(last.err)}).</p>`;
@@ -371,7 +373,7 @@ function plMovesList() {
   el.innerHTML = `<div class="mlistc">${PL.hist.map((h, i) => {
     const k = h.rec ? CLS[h.rec.cls] : null;
     const ic = h.rec ? icon(h.rec.cls) : h.pending ? '<span class="ico pend" title="Checking…"></span>' : '<span class="ico pend"></span>';
-    return `<div class="mr${i === PL.hist.length - 1 ? ' cur' : ''}"><span class="no">${h.color === 'w' || i === 0 ? moveNum(parseFen(h.fenBefore).full, h.color) : ''}</span>${ic}<span class="san"${k && PL_GLYPH[h.rec.cls] && BAD.concat(['brilliant', 'great']).includes(h.rec.cls) ? ` style="color:${k.color}"` : ''}>${esc(h.san)}</span><span class="cl">${k ? k.label : ''}${h.by === 'bot' ? ' · bot' : ''}</span><span class="val">${h.rec && BAD.includes(h.rec.cls) ? '−' + Math.round(h.rec.loss * 100) + '%' : ''}</span><span></span><span></span></div>`;
+    return `<div class="mr${i === PL.hist.length - 1 ? ' cur' : ''}"><span class="no">${h.color === 'w' || i === 0 ? moveNum(parseFen(h.fenBefore).full, h.color) : ''}</span>${ic}<span class="san"${k && PL_GLYPH[h.rec.cls] && BAD.concat(['brilliant', 'great']).includes(h.rec.cls) ? ` style="color:${inkFor(k.color)}"` : ''}>${esc(h.san)}</span><span class="cl">${k ? k.label : ''}${h.by === 'bot' ? ' · bot' : ''}</span><span class="val">${h.rec && BAD.includes(h.rec.cls) ? '−' + Math.round(h.rec.loss * 100) + '%' : ''}</span><span></span><span></span></div>`;
   }).join('')}</div>`;
   el.scrollTop = el.scrollHeight;
 }

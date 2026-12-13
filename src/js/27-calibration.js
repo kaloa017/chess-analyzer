@@ -77,7 +77,7 @@ async function renderCalibration() {
         <p class="note" style="margin-top:0">Ratings and time control are read from the PGN tags. Faster: on the Chess.com page, load your games and use <i>Add reviewed games to Accuracy lab</i>.</p></div></div>
       <div class="panel"><div class="panelhd">Your references<span class="sp"></span>${pending.length ? `<button class="btn sm" id="calRun" ${CAL.busy ? 'disabled' : ''}>Analyse ${pending.length} pending</button>` : ''}</div><div class="body" id="calMine" style="max-height:260px;overflow:auto"></div></div>
     </div>
-    <div class="panel flush"><div class="panelhd">Per game <span class="mute">(${esc(ACCURACY_MODELS[CAL.model] ? ACCURACY_MODELS[CAL.model].name : '')})</span></div><div class="body" id="calGames" style="max-height:420px;overflow:auto"></div></div>`;
+    <div class="panel flush"><div class="panelhd">Per game <span class="mute">(${esc(ACCURACY_MODELS[CAL.model] ? ACCURACY_MODELS[CAL.model].name : '')})</span></div><div class="body" id="calGames" tabindex="0" role="region" aria-label="Per-game results" style="max-height:420px;overflow:auto"></div></div>`;
   host.querySelectorAll('#calSet [data-v]').forEach(b => b.onclick = () => { CAL.set = b.dataset.v; CAL.cv = null; renderCalibration(); });
   host.querySelectorAll('[data-plot]').forEach(b => b.onclick = () => { CAL.model = b.dataset.plot; renderCalibration(); });
   host.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { SET.accuracyModel = b.dataset.use; saveSettings(SET); if (S.res && S.game) S.res = rescoreAccuracy(S.game, S.res, SET.accuracyModel); C.hist = null; toast(`Accuracy model: ${ACCURACY_MODELS[SET.accuracyModel].name}.`, 'ok'); renderCalibration(); });

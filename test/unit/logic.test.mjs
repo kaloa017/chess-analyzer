@@ -126,3 +126,15 @@ test('positional features: outposts and pawn weaknesses', () => {
     L.parseUci(L.parseFen('r1bq1rk1/pp3ppp/3p4/8/4P3/2N5/PPP2PPP/R2QKB1R w KQ - 0 1'), 'c3d5'));
   assert.ok(cl.some(c => c.kind === 'outpost'), JSON.stringify(cl));
 });
+
+test('PGN in the wild: e.p. marks, en dashes, figurines, null moves and Chess960 are handled', () => {
+  const sans = t => L.parsePgn(t).plies.map(p => p.san).join(' ');
+  assert.equal(sans('[SetUp "1"]\n[FEN "8/P7/8/3pP3/8/8/8/k6K w - d6 0 1"]\n\n1. exd6 e.p. Kb2 2. a8=Q *'), 'exd6 Kb2 a8=Q');
+  const dash = L.parsePgn('[Result "1–0"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1–0');
+  assert.equal(dash.error, null); assert.equal(dash.result, '1-0'); assert.equal(dash.headers.Result, '1-0');
+  assert.equal(sans('1. e4 e5 2. ♘f3 ♞c6 3. ♗b5 *'), 'e4 e5 Nf3 Nc6 Bb5');
+  assert.equal(sans('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. 0–0 *'), 'e4 e5 Nf3 Nc6 Bc4 Bc5 O-O', 'castling with an en dash');
+  const nul = L.parsePgn('1. e4 -- 2. d4 *');
+  assert.equal(nul.plies.length, 1); assert.match(nul.error, /null move/);
+  assert.match(L.parsePgn('[Variant "Chess960"]\n[SetUp "1"]\n[FEN "bqnb1rkr/pp3ppp/3ppn2/2p5/5P2/P2P4/NPP1P1PP/BQ1BNRKR w HFhf - 2 9"]\n\n9. g3 *').error, /Chess960/);
+});

@@ -11,7 +11,30 @@
    Everything here is skipped when the user turns on Reduce motion (Settings) or the system asks for reduced motion
    (WCAG 2.3.3); colours and states still change, only the movement goes. */
 
-const CHECK_RED = '#eb6150';                 // the same red as a plain right-click square mark (MARK_COLORS.sq[''])
+const CHECK_RED = '#eb6150';
+
+/* Text contrast (WCAG 1.4.3): classification and rating colours are used as text on several surfaces (dark and light
+   themes, the phone coach's white bubble). inkFor(colour, background) returns the colour itself when it already
+   reaches 4.5:1 against the background, otherwise the nearest darker (light surfaces) or lighter (dark surfaces) shade
+   that does, so every label keeps its hue. The background defaults to the current theme's panel colour. */
+const INK_CACHE = new Map();
+const hexRgb = h => { h = String(h).trim().replace('#', ''); if (h.length === 3) h = h.replace(/./g, c => c + c); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+const relLum = rgb => { const c = rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const contrastRatio = (a, b) => { const x = relLum(hexRgb(a)), y = relLum(hexRgb(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const surfaceBg = () => { try { return getComputedStyle(document.documentElement).getPropertyValue('--panel').trim() || '#18191c'; } catch (e) { return '#18191c'; } };
+function inkFor(hex, bg = surfaceBg(), min = 4.5) {
+  if (!/^#?[0-9a-f]{3,6}$/i.test(String(hex).trim()) || !/^#?[0-9a-f]{3,6}$/i.test(String(bg).trim())) return hex;
+  const key = hex + '|' + bg + '|' + min;
+  if (INK_CACHE.has(key)) return INK_CACHE.get(key);
+  const rgb = hexRgb(hex), toward = relLum(hexRgb(bg)) > 0.4 ? 0 : 255;
+  let out = hex;
+  for (let k = 0; k <= 20 && contrastRatio(out, bg) < min; k++) {
+    const t = k / 20;
+    out = '#' + rgb.map(v => Math.round(v + (toward - v) * t).toString(16).padStart(2, '0')).join('');
+  }
+  INK_CACHE.set(key, out);
+  return out;
+}                 // the same red as a plain right-click square mark (MARK_COLORS.sq[''])
 const motionOK = () => !(SET.reduceMotion || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches));
 const pieceMotion = () => SET.animate && SET.animMs > 0 && motionOK();
 
@@ -213,4 +236,47 @@ function enterView(el) {
   if (!el || !motionOK()) return;
   el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
   clearTimeout(el._enterT); el._enterT = setTimeout(() => el.classList.remove('enter'), 900);
+}
+
+/* ---------- keyboard move entry (WCAG 2.1.1) ----------
+   Every board gets a "Type a move" field. It is out of sight until it receives keyboard focus (Tab), then it appears
+   over the bottom of the board. Accepts SAN (Nf3, exd5, O-O, e8=Q; lower-case piece letters and 0-0 are tolerated) or
+   coordinates (g1f3, e7e8q). The result is announced in a live region; announce() is also used for moves played by the
+   opponent / the bot / the engine, so screen-reader users hear what happened on the board. */
+function announce(text) {
+  let el = document.getElementById('srLive');
+  if (!el) { el = document.createElement('div'); el.id = 'srLive'; el.className = 'sr-only'; el.setAttribute('aria-live', 'polite'); el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = ''; setTimeout(() => { el.textContent = text; }, 30);
+}
+function parseTypedMove(pos, text) {
+  const t = String(text || '').trim().replace(/\s+/g, '');
+  if (!t) return null;
+  if (/^[a-h][1-8][a-h][1-8][qrbn]?$/i.test(t)) return parseUci(pos, t.toLowerCase());
+  let m = parseSan(pos, t);
+  if (!m && /^[kqrbn]/.test(t)) m = parseSan(pos, t[0].toUpperCase() + t.slice(1));   // "nf3"
+  return m;
+}
+/* host: the element to put the field in; o = { fen() -> current position, onMove(move), enabled() -> bool, label } */
+function attachMoveInput(host, o) {
+  if (!host || host.querySelector(':scope > .kbmove')) return;
+  const id = 'kb' + Math.random().toString(36).slice(2, 8);
+  const box = document.createElement('div');
+  box.className = 'kbmove';
+  box.innerHTML = `<label for="${id}">${esc(o.label || 'Type a move')}</label><input id="${id}" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. Nf3, e4, O-O" aria-describedby="${id}h"><span id="${id}h" class="kbhint">Enter to play · Esc to leave</span>`;
+  host.appendChild(box);
+  const inp = box.querySelector('input');
+  inp.addEventListener('keydown', e => {
+    e.stopPropagation();   // typing letters must not trigger the page shortcuts (F flips the board, A shows arrows…)
+    if (e.key === 'Escape') { inp.value = ''; inp.blur(); return; }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (o.enabled && !o.enabled()) { announce('You cannot move on this board right now.'); return; }
+    let pos; try { pos = parseFen(o.fen()); } catch (err) { return; }
+    const m = parseTypedMove(pos, inp.value);
+    if (!m) { announce(`${inp.value.trim() || 'That'} is not a legal move here.`); inp.select(); return; }
+    const san = moveToSan(pos, m);
+    inp.value = '';
+    announce(`You played ${san}.`);
+    o.onMove(m);
+  });
 }

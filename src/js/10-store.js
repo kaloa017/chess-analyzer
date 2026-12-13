@@ -232,6 +232,31 @@ const Store = {
     if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.estimate) est = await navigator.storage.estimate().catch(() => null);
     return { counts, usage: est ? est.usage : null, quota: est ? est.quota : null };
   },
+  /* Delete everything this app keeps in this browser / app profile: the whole IndexedDB database and every
+     localStorage key of the app (all start with "ca."). The open connection is closed first so the deletion is not
+     blocked. Resolves when done; the page should be reloaded afterwards. */
+  async eraseEverything() {
+    try { const db = await _dbp; if (db) db.close(); } catch (e) { /* not open */ }
+    _dbp = null;
+    await new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') return resolve();
+      const rq = indexedDB.deleteDatabase(DB_NAME);
+      rq.onsuccess = () => resolve(); rq.onerror = () => reject(rq.error || new Error('could not delete the database'));
+      rq.onblocked = () => resolve();   // another tab still has it open: it is deleted as soon as that tab closes
+    });
+    try { Object.keys(localStorage).filter(k => k.startsWith('ca.')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* storage disabled */ }
+  },
+  /* Ask the browser to keep this app's data even when space runs low (otherwise it may delete it without asking; Safari
+     also deletes data of sites not used for 7 days unless the app was added to the home screen). Asked once, after the
+     first thing worth keeping was saved. Resolves true/false, or null where the browser has no such option. */
+  async persist() {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.storage || !navigator.storage.persist) return null;
+      if (await navigator.storage.persisted()) return true;
+      return await navigator.storage.persist();
+    } catch (e) { return null; }
+  },
+  async persisted() { try { return navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch (e) { return null; } },
   async exportAll() {
     const [games, moves] = await Promise.all([this.allGames(), this.moves()]);
     return { app: 'chess-analyzer', version: 1, exported: new Date().toISOString(), settings: loadSettings(), games, moves };

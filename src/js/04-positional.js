@@ -140,7 +140,7 @@ function positionalClauses(pos, m) {
   const after = clonePos(pos); makeMove(after, m);
   const add = (w, text, kind, plan) => out.push({ w, text, kind, plan: plan || null });
   const phase = phaseOf(pos);
-  const myPawnAttB = pawnAttackSet(pos, me), oppAttB = pawnAttackSet(pos, opp), oppAttA = pawnAttackSet(after, opp);
+  const oppAttB = pawnAttackSet(pos, opp);
   const safeTo = seeGain(after, m.to) === 0;
 
   // outposts

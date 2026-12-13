@@ -20,10 +20,11 @@ function makeCcClient(o = {}) {
   const fetchFn = o.fetch || ((...a) => fetch(...a)), cache = o.cache || null, sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   let chain = Promise.resolve();
   const serial = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
-  async function getJson(url, ttl, { force = false } = {}) {
+  // validAfter: a permanent (ttl Infinity) copy only counts if it was fetched after this time
+  async function getJson(url, ttl, { force = false, validAfter = 0 } = {}) {
     if (cache && !force) {
       const hit = await cache.getHttp(url).catch(() => null);
-      if (hit && (ttl === Infinity || Date.now() - hit.t < ttl)) return hit.data;
+      if (hit && (ttl === Infinity ? !(hit.t < validAfter) : Date.now() - hit.t < ttl)) return hit.data;
     }
     return serial(async () => {
       for (let attempt = 0; ; attempt++) {
@@ -56,11 +57,13 @@ function makeCcClient(o = {}) {
       if (!d || !Array.isArray(d.archives)) throw new CcError('Unexpected archive list from Chess.com.', 200);
       return d.archives.filter(a => typeof a === 'string' && /\/games\/\d{4}\/\d{2}$/.test(a)).sort();
     },
-    // finished months never change, so they are cached permanently
+    // finished months never change, so they are cached permanently — but only a copy fetched after the month ended:
+    // one cached while the month was still running lacks its last games and is fetched again once
     month: async (url, opt) => {
       const m = /\/(\d{4})\/(\d{2})$/.exec(url), now = new Date();
       const done = m && (+m[1] < now.getUTCFullYear() || (+m[1] === now.getUTCFullYear() && +m[2] < now.getUTCMonth() + 1));
-      const d = await getJson(url, done ? Infinity : CC_TTL.month, opt);
+      const end = m ? Date.UTC(+m[1], +m[2], 1) : 0;   // month index m[2] (1-based) = the first day of the next month
+      const d = await getJson(url, done ? Infinity : CC_TTL.month, { ...(opt || {}), validAfter: done ? end : 0 });
       if (!d || !Array.isArray(d.games)) throw new CcError('Unexpected game archive from Chess.com.', 200);
       return d.games.filter(validGame);
     },

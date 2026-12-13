@@ -20,7 +20,7 @@ function renderQuickStart(host) {
   host.innerHTML = `<div class="qs" data-u="${esc(SET.ccUser || '')}">
     <div id="qsEng"></div>
     <div class="qs-sec"><div class="qs-h">Analyse a game</div>
-      <textarea id="qsPgn" rows="3" placeholder="Paste a PGN here (or press Ctrl+V anywhere on this page)" aria-label="PGN"></textarea>
+      <textarea id="qsPgn" rows="3" placeholder="Paste a PGN or a Lichess game link (or press Ctrl+V anywhere on this page)" aria-label="PGN"></textarea>
       <div class="row tight"><button class="btn sm" id="qsGo">Analyse</button><button class="btn ghost sm" id="qsMore" title="Open a .pgn file or several games">Open file…</button></div></div>
     <div class="qs-sec"><div class="qs-h">Your latest Chess.com games<span class="sp"></span>${SET.ccUser ? `<button class="link sm" id="qsAll">All games ›</button>` : ''}</div><div id="qsCc"></div></div>
     <div class="qs-sec"><div class="qs-h">Recently analysed<span class="sp"></span><button class="link sm" id="qsLibAll">Library ›</button></div><div id="qsLib"><div class="sm mute">Loading…</div></div></div>
@@ -56,6 +56,7 @@ async function qsRenderEngineOffer() {
 }
 // a PGN (one game opens directly, several go to the chooser in the import dialog)
 function quickOpenText(t) {
+  if (LICHESS_RX.test(t)) { importLichess(t); return true; }
   const games = splitPgn(t);
   if (games.length === 1) { const g = parsePgn(games[0]); if (g.plies.length) { openGame(games[0]); return true; } }
   if (games.length > 1) { openImport(); $('pgnText').value = t; importText(t); return true; }
@@ -122,7 +123,7 @@ document.addEventListener('paste', e => {
   if (S.view !== 'review' || (document.querySelector('dialog[open]'))) return;
   const t = e.target; if (t && t.closest && t.closest('input,textarea,select,[contenteditable]')) return;
   const text = (e.clipboardData || window.clipboardData).getData('text') || '';
-  if (!/\d+\.\s*\S/.test(text)) return;
+  if (!/\d+\.\s*\S/.test(text) && !LICHESS_RX.test(text)) return;
   e.preventDefault();
   quickOpenText(text.trim());
 });

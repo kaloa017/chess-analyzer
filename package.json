@@ -1,6 +1,6 @@
 {
   "name": "chess-analyzer",
-  "version": "3.13.0",
+  "version": "3.14.0",
   "private": false,
   "description": "Offline single-file chess game review (Stockfish 19 Lite WASM) with a calibrated CAPS2-style accuracy model.",
   "type": "module",
@@ -15,12 +15,16 @@
     "desktop": "node build.mjs && electron .",
     "exe": "node build.mjs && electron-builder --win portable --x64",
     "puzzles": "node tools/make-puzzles.mjs --minutes 40 --per-level 70",
-    "calibrate:collect": "node tools/calibrate/collect.mjs"
+    "calibrate:collect": "node tools/calibrate/collect.mjs",
+    "lint": "node tools/lint.mjs"
   },
   "devDependencies": {
-    "playwright-core": "^1.65.1",
+    "axe-core": "^4.14.1",
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "playwright-core": "^1.65.1"
   },
   "main": "desktop/main.cjs",
   "build": {

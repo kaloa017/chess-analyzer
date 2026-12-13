@@ -75,6 +75,9 @@ function fenError(fen) {
   if (f[2] && !/^(-|[KQkq]{1,4})$/.test(f[2])) return 'bad castling field';
   return null;
 }
+// en and em dashes, minus signs and ½ (from word processors and web pages) as plain PGN results / castling
+const normDashes = s => String(s).replace(/[\u2010-\u2015\u2212]/g, '-').replace(/½-½/g, '1/2-1/2');
+const FIGURINE = { '♔': 'K', '♕': 'Q', '♖': 'R', '♗': 'B', '♘': 'N', '♙': '', '♚': 'K', '♛': 'Q', '♜': 'R', '♝': 'B', '♞': 'N', '♟': '' };
 function stripMovetext(s) {
   let out = '', depth = 0;
   for (let i = 0; i < s.length; i++) {
@@ -97,9 +100,13 @@ function parsePgn(text) {
       for (const m of ln.matchAll(/\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]/g)) headers[m[1]] = m[2].replace(/\\"/g, '"');
     } else body.push(ln);
   }
-  const tokens = stripMovetext(body.join('\n'))
-    .replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ')
+  if (headers.Result) headers.Result = normDashes(headers.Result);
+  const tokens = normDashes(stripMovetext(body.join('\n')))
+    .replace(/[♔♕♖♗♘♙♚♛♜♝♞♟]/g, c => FIGURINE[c])       // figurine notation (♘f3) as letters
+    .replace(/\$\d+/g, ' ').replace(/\d+(\.\.\.|…|\.)/g, ' ').replace(/(^|\s)e\.p\.(?=\s|$)/g, ' ')
     .split(/\s+/).filter(Boolean);
+  if (/960|fischer/i.test(headers.Variant || '') || (headers.FEN && /^[A-Ha-h]+$/.test((headers.FEN.trim().split(/\s+/)[2]) || '')))
+    return { headers, plies: [], startFen: START_FEN, result: headers.Result || '*', error: 'Chess960 (Fischer random) games are not supported yet' };
   const startFen = headers.FEN ? headers.FEN.trim() : START_FEN;
   const bad = headers.FEN ? fenError(startFen) : null;
   if (bad) return { headers, plies: [], startFen: START_FEN, result: headers.Result || '*', error: `Invalid FEN tag (${bad}).` };
@@ -110,6 +117,7 @@ function parsePgn(text) {
   for (const tok of tokens) {
     if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) { result = tok; break; }
     const legal = legalMoves(pos);
+    if (/^(--|Z0|null)$/i.test(tok)) { error = `A null move ("${tok}", a pass used in analysis) cannot be reviewed; the game stops at ply ${plies.length + 1}`; break; }
     const m = parseSan(pos, tok);
     if (!m) { error = `Could not read move "${tok}" at ply ${plies.length + 1}`; break; }
     const fenBefore = toFen(pos);

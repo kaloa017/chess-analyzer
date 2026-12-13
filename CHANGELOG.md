@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.14.0
+**Accessibility (WCAG 2.2 AA) and privacy**
+- **Keyboard play:** every board (Review, Puzzles, Play) has a **Type a move** field. Press Tab until it appears over the board, type `Nf3`, `e4`, `O-O`, `e8=Q` or `g1f3`, and press Enter. Before, the boards could only be used with a mouse or finger.
+- **Moves are announced** to screen readers: your typed moves, the puzzle opponent's replies, the bot's moves, and each move while stepping through a review, with its classification.
+- **Readable colours everywhere:** faint text, hints and move numbers are a little brighter; the green buttons on phones are a slightly deeper green, so their white text is readable; and coloured move labels (e.g. "Excellent" on the white coach bubble, "Inaccuracy" in the light theme) are automatically darkened or lightened just enough to read, keeping their colour. Both themes now pass an automated WCAG 2.2 AA check on every page, on desktop and phone.
+- Every element that can take keyboard focus shows a clear outline. The evaluation graph is described to screen readers, and the Accuracy lab's game list can be scrolled by keyboard.
+- **Privacy:** Settings → Data & storage now explains in plain words that everything stays on your device (no account, analytics or tracking) and lists every time the app goes online. New **Delete all data on this device** button.
+- **Lichess games:** paste a Lichess game link (e.g. `https://lichess.org/abcd1234`) into the import box, the quick start, or anywhere on the Review page with Ctrl+V. The game opens straight away; `/black` in the link shows Black's side, and `#24` opens at that move.
+- **Your data is safer:** after your first saved review, the app asks the browser to keep its data even when space runs low (browsers may otherwise delete it without asking). Settings → Data & storage shows whether it is protected.
+- **Analysis recovers by itself** if the engine crashes or hangs in the middle of a game: it restarts the engine and continues where it was (finished positions come from the cache).
+- Fixed: Chess.com games played at the very end of a month could stay missing for good, if you had opened your profile earlier that month. A month cached while still running is now fetched once more after it ends.
+- PGNs from more sources are read: `e.p.` after en passant captures, results and castling written with en dashes (`1–0`, `0–0`, typical after copying from Word or websites), and figurine notation (`♘f3`). Chess960 games and null moves (`--`) now say clearly why they cannot be reviewed.
+- Code health: a lint check runs in CI before every build; two calculations that were done for every explained move and never used are gone.
+- New documents: `docs/ACCESSIBILITY.md` (what was checked, what was fixed, known gaps) and `docs/EU-COMPLIANCE.md` (EAA, Norwegian ICT rules, GDPR/ePrivacy; not legal advice).
+
 ## 3.13.0
 **Sounds, report summary, move previews, puzzle motion**
 - **New built-in sound set, "Wood":** wooden pieces on a wooden board, made for this app (`tools/sounds/synth.py`, physically modelled). Your moves get a warm "tock", the opponent's moves are slightly deeper, captures are a sharper double clack, castling is two knocks, check adds a short wooden accent, and promotion adds a rising shimmer. Game start/end use soft marimba notes. Each move sound has three variants with slight pitch variation, so stepping quickly through a game never sounds mechanical. Works offline; adds about 140 KB.

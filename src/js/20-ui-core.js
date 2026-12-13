@@ -577,6 +577,7 @@ function canMoveFrom(s) {
 }
 function bindBoardInput() {
   const b = $('board');
+  attachMoveInput(b.closest('.boardwrap') || b.parentElement, { label: 'Type a move', fen: () => curFen(), enabled: () => !!S.game && !(S.retry && S.retry.locked), onMove: m => onBoardMove(uciOf(m)) });
   UI.marks = makeMarks({ el: b, squareAt: e => squareAt(e.clientX, e.clientY), flip: () => !!S.flip, key: () => (S.game ? curFen() : ''), redraw: () => renderBoard() });
   b.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !S.game || !$('promo').hidden) return;
