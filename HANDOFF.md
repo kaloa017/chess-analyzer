@@ -5,7 +5,7 @@ Owner: **Kasper** (GitHub `kaloa017`). He writes short messages, often in Norweg
 ## 1. Where the code is
 
 - **On Kasper's PC:** `C:\Users\Kasper L\chess-analyzer` (a git clone of the repo below; Windows 11, PowerShell, Brave).
-  - It was last confirmed up to date on 11 Dec 2026 (3.10.2); releases up to 3.15.1 have been pushed since. Before anything else, run:
+  - On 13 Dec 2026 the folder was missing; Claude Code cloned it fresh at 3.17.0 and released 3.18.0 from it. Node 26 (winget `OpenJS.NodeJS.LTS`) is installed there; lint, unit and browser tests pass on it. Before anything else, run:
     ```
     cd "C:\Users\Kasper L\chess-analyzer"
     git status        # if anything is modified, ask Kasper before touching it
@@ -53,7 +53,7 @@ src/js/0*-1*.js        pure logic, no DOM (unit-tested in Node via test/helpers/
   06-openings  07-engine (UciEngine)  08-analysis (classifyPly, evaluateUserMove, ANALYSIS_VERSION)
   09-accuracy (CAPS2 fit)  10-store (IndexedDB)  11-chesscom (API client)  12-pdf  13-share
   14-history  15-puzzles (generator, SRS)  16-funstats  17-batch  18-insights
-src/js/19-motion.js    motion (piece/check/canvas animation), inkFor() text contrast, attachMoveInput() keyboard moves, announce()
+src/js/19-motion.js    motion (piece/check/canvas animation), inkFor()/curInk() text contrast, attachMoveInput() keyboard moves, announce()
 src/js/2*-3*.js        UI: 20-ui-core (boards, makeMarks right-click arrows, sounds, move previews .mvref)  21-review  22-retry  23-collection (Library)
                        24-chesscom (profiles, tabs)  25-settings  26-charts  27-calibration  28-puzzles  29-play (bot)
                        30-app (startup, updater)  31-quickstart (empty Review page: your games, recent reviews, paste PGN)
@@ -79,6 +79,8 @@ Node 22 is recommended (CI uses it; older Node on Windows doesn't expand the tes
 ```
 npm ci
 npm run build        # -> chess-analyzer.html (open it directly in a browser)
+npm run serve        # http://localhost:4173/ like GitHub Pages: the build as index.html + web/ (PWA); does not build
+node tools/shots.mjs shots phone,small dark   # screenshots of every page per size/theme into shots/ (a visual check)
 npm run lint         # lints the combined script (also runs in CI)
 npm test             # unit tests (fast)
 npm run test:e2e     # browser tests; needs Brave/Chrome/Chromium/Edge, or set BROWSER_PATH
@@ -86,7 +88,9 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 69 unit, 56 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone). The full e2e run can take several minutes; run the files one at a time if your tool has a time limit.
+All unit and e2e tests must pass before pushing (currently 74 unit, 69 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
+
+While the e2e tests run, don't rebuild **and don't edit `src/`, `CHANGELOG.md` or `package.json`**: most tests read `chess-analyzer.html`, but v317's Android test builds its own copy from the sources in the middle of the run (`serveSite()`), so a half-finished edit there makes the page fail to start (a 30 s timeout in `openApp`).
 
 ## 5. Releasing (automatic)
 
@@ -107,12 +111,13 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 - Win-% is capped at ±10 pawns (`MATE_CP = 1000`). Classification in decisive positions uses the raw centipawn loss (`rawCpLoss` / `decisiveScores`, added in 3.7.1).
 - "Best" is only the engine's move or an equally scored one.
 - Brilliant rules are in `brilliantKind` (05-explain.js). They are never brilliant when escaping check, with ≤3 legal moves, or for material that is lost anyway.
+- `pvSacrifice` (05-explain.js) reads sacrifices from the engine line (first 10 plies). Since 3.18.0 two kinds of opponent captures no longer count: (1) taking back on the square where the mover had just captured something of about the same value (an even trade), even when an earlier sacrifice still leaves the mover behind; (2) capturing a piece the mover put there with a *later* move that was not a recapture: that later move is the sacrifice, not the move being judged. Before, the Opera game's 12. O-O-O (line … Bxf6 gxf6) and 10. Nxb5 (line Nxb5 Na6 O-O-O Rb8 Nd6+ Qxd6 …) were sometimes "brilliant". Which line Stockfish returns varies from run to run in the browser (search order and timing), so v312's report test failed about 1 run in 4 before this; 12 of 12 runs passed after. Unit test: `logic.test.mjs` "sacrifices in an engine line". A change here changes labels: bump `ANALYSIS_VERSION`. It does not change the accuracy calibration data (`calibration/cache` holds features; its `cls` fields are this app's old labels, not Chess.com's).
 - Phone layout is selected by `html[data-w=phone]`, styled like the Chess.com app. **Kasper's rule: no page scrolling on phones.** Every view is locked to the screen (`body:has(#view-…)` + a fixed view height); Review, Puzzles and Play fit one screen with their extra panels in slide-up sheets (`phoneSheet`, `setupViewSheet`); list pages scroll inside their own area. Board sizes on phones come from `fitLayout()` (it measures the rows around the board). Check new phone UI at 390×844, 375×667 and 320×568 with `test/e2e/v311.test.mjs`. Use the safe-area variables `--sat/--sar/--sab/--sal`. Don't use `scrollIntoView` (it jumps the page); use `scrollWithin()`.
 - Canvas rings use `TAU` + `fill('evenodd')`. Earlier attempts drew broken rings.
 - Desktop engine: not bundled (it doubled the exe). `installEngine()` in `desktop/native-engine.cjs` downloads the official Stockfish Windows build (universal, then older per-CPU names) from the GitHub release into `<userData>/engine` when the user clicks Download (Settings → Engine, or the offer on the empty Review page). `createHost` spawns it; the page reaches it through `window.desktop.engine` (IPC). `createEngine` prefers it unless the user picked an engine (`SET.engineChosen`) and falls back to Lite. Reviews on it use `SET.depth + NATIVE_EXTRA_DEPTH` (4). Test without Electron via `CA_ENGINE`/`CA_ENGINE_ARGS` (see test/e2e/v38.test.mjs). The exe keeps only the en-US Chromium locale (maximum compression was measured: no gain). Electron itself is ~74 MB compressed; only a switch to Tauri would shrink the exe further.
 - Planning marks (right-click arrows/squares) live in `makeMarks()` in 20-ui-core.js and are attached to the review, puzzle and play boards. A plain right-click square uses the same red as a king in check (`CHECK_RED`).
 - `renderBoard()` only replaces squares whose signature (`data-sig`) changed, so a running move animation survives re-renders. Canvas boards animate through `drawBoardCanvas(cv, fen, { animate, redraw, drag })` (state per canvas in `CV_MOTION`).
-- **WCAG 2.2 AA is a requirement (Kasper asked for it on desktop and phone).** Text colours must reach 4.5:1: use `inkFor(colour, background)` for any coloured text; keep the theme greys (`--mute`, `--faint`) as they are now; the phone call-to-action green is #567f2f. Every board has a keyboard "Type a move" field; announce moves with `announce()`. Run `test/e2e/a11y.test.mjs` after UI changes.
+- **WCAG 2.2 AA is a requirement (Kasper asked for it on desktop and phone).** Text colours must reach 4.5:1: use `inkFor(colour, background)` for any coloured text, and `curInk(colour)` (or `curInkVar('--bad')`) for coloured text in a row that can be the highlighted current move (move list, move grid, phone move strip): the `--accent-bg` tint is the hardest background there, and curInk inks against it over both `--panel` and `--bg`. The inked colour is written into the HTML, so a list that keeps its HTML between renders must have `inkKey()` (theme, accent, phone or not) in its redraw key, or it keeps the old theme's shades after a theme change (fixed in 3.18.0; v318 tests both). Keep the theme greys (`--mute`, `--faint`) as they are now; the phone call-to-action green is #567f2f. Every board has a keyboard "Type a move" field; announce moves with `announce()`. Run `test/e2e/a11y.test.mjs` after UI changes.
 - Moves written in texts are linked with `hiBest(text, sans, ctx)` (ctx = `moveCtx(i)`); only moves legal in the context positions are linked, bare pawn moves only with a move number or when they are the best move (so square names stay text).
 - Sounds: the default "Wood" set is generated by `tools/sounds/synth.py` (numpy/scipy/ffmpeg) into `src/assets/sounds/wood/`; `build.mjs` embeds it as `wood/<name>`. Move sounds have variants `-1..-3`, picked at random with a little pitch jitter.
 - Chess.com puzzle history in the desktop app: a hidden window loads `chess.com/member/<user>/stats/puzzles` and reads the `GetPuzzlesStats` response it receives (`cc-puzzle-stats` in main.cjs); parsed by `parseTacticsChart`.
@@ -129,9 +134,15 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 - **Phone board sizing for Puzzles/Play** (`fitLayout`): adds up the layout's other children (offsetTop/offsetHeight, not getBoundingClientRect: the page entrance animation moves things) and gives the board the rest; a ResizeObserver on those parts re-fits. The Play card under the board has a fixed height on phones (`#plCard`), so the board never moves when the card's content changes. Check with v317 ("does not move or shrink").
 - **Planning marks:** `makeMarks` also does long-press (450 ms) → tap (arrow / same square = mark), cancelling the board's piece pick-up through `o.unselect` and a synthetic `pointercancel`; plain left click clears marks on release.
 - **Bot levels 1–5** are `human: true` (29-play.js): `humanPick` (07-engine.js, unit-tested) samples MultiPV lines by win-% lost (`temp`) plus `wild` capture/check-biased moves. Measured with `calibration/reference` positions; re-measure if you change them.
-- Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`.
+- **Theme before the first paint** (3.18.0): an inline script in `<head>` of `src/index.html` reads `ca.settings` and sets `data-theme`, `data-accent`, `data-text`, `data-density` and the light `theme-color` before the CSS applies, so light-theme users never see the dark page first (axe also caught the half-switched colours). If `applySettings()` gets new root attributes that change colours or sizes, add them there too. The same script sets the layout mode `data-w` (and `data-pz`) with **the same rule as `fitLayout()`** (phone ≤ 640, narrow ≤ 1100, else wide, after the `uiScale` zoom): the 4.5 MB page can paint before its scripts run, and a phone would otherwise get the desktop layout first. Change both together. Because `data-w` is already set, `fitLayout()` remembers the mode in `UI.mode` (the first call must still run the phone set-up), and a mode switch adds `html.wswitch` for two frames, which turns transitions off so colours change at once instead of fading between the desktop and phone palettes. Test: `v318.test.mjs`.
+- **Top bar on wider screens** (3.18.0): its buttons never shrink or wrap (`.topbar .btn{flex:none}`); `#status` shrinks first (`flex-shrink:40`). `fitLayout()` then checks whether `#nav` overflows and compacts the bar step by step with `html[data-tb=1|2|3]` (1: icon-only brand/Back/Windows app and "Import"; 2: tighter menu; 3: "Lab"). Checked with the Windows app button visible (served over http; it is hidden on file://).
+- **Phone Review layout** (3.18.0): `#left::after` is a flexible spacer before `.pact`, so the button bar sits above the bottom tabs on tall phones. It is a pseudo-element on purpose: `fitLayout()` adds up `#left.children` and must not count it. The coach bubble (`.pcoach`) has a fixed height (62 px; 76 px when the screen is ≥ 740 px tall, 46 px under 620 px); its heading is one line (`.pcht`, ellipsis) and the text is clamped to 1 or 2 lines.
+- Helpers added in 3.18.0: `nOf(n, word)` ("1 game", "3 games", 20-ui-core.js); `setLink(id, text)` + `openSettingsAt(id)` (25-settings.js) make "Settings → Library & accounts" hints into links (a document-level click handler on `[data-setgo]`); `scrollWithin(el, keep)` keeps an element `keep` × the box height away from its edges (the move lists use 0.3).
+- Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`. (Exception that predates this note: the optional "Chess.com" sound theme streams from Chess.com's CDN; see §7.)
 
 ## 7. What to add next / make better (and how)
+
+**Decision needed from Kasper first (found 13 Dec 2026): Chess.com artwork in a public GPL repo.** `src/assets/pieces.json` holds Chess.com's "Neo" piece images (fetched from assets-themes.chess.com; `build.mjs` embeds them), and they ship in the release HTML, the exe and the website. Those images are Chess.com's copyrighted artwork, not GPL. The optional "Chess.com" sound set also loads from Chess.com's CDN at run time (the only remaining runtime CDN). Safer: switch the default pieces to a freely licensed set (e.g. the cburnett set Lichess uses, GPLv2+, which fits this GPL-3.0 app), keep Neo only as a local opt-in that is not committed (like `npm run sounds`), and credit the new set in THIRD_PARTY_NOTICES.md. Changing the look is Kasper's call.
 
 Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* smoother. Ordered by value:
 
@@ -148,7 +159,7 @@ Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* sm
 3. **Faster batch analysis on the desktop.** Run several games in parallel (one native engine per game, `Threads` 1–2 each) instead of one game on all cores. Stockfish does not scale perfectly over threads, so batches should finish faster. Measure before claiming numbers.
 4. *(Done 11 Dec 2026.)* The engine download and the Chess.com puzzle graph were verified in real Electron on Kasper's PC (see HANDOFF-LOG.md). Still worth a look: running the released exe itself.
 5. **More country statistics:** the Fun statistics country table could also show a world map; low priority.
-6. **Wrong "Brilliant" reported by Kasper.** Still waiting for him to send the PGN and the move.
+6. **Wrong "Brilliant" reported by Kasper.** Still waiting for him to send the PGN and the move. *(3.18.0 fixed two causes: an even trade later in the engine line counted as a sacrifice, and a sacrifice made by a later move of the line credited to the move being judged. His case may be one of these; ask him to check the game again.)*
    - *How:* reproduce with the real engine like `test/helpers/engine.mjs`, find which `brilliantKind` branch fired, tighten it, and add the position as a regression test. Bump `ANALYSIS_VERSION`.
 7. **Calibrate move labels, not just accuracy.** The 3.7.1 thresholds for decisive positions (≤60 cp Excellent, ≤150 Good, ≤350 Inaccuracy, else Mistake) are assumptions. So are the Great/Miss magnitudes.
    - *How:* extend the reference collector (`tools/calibrate/collect.mjs`, plus the in-app collector) to save Chess.com's per-move labels, then measure label agreement per class and tune.
@@ -168,6 +179,7 @@ Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* sm
     - *(Done 3.14.0: keyboard play, move announcements, contrast, lint in CI, `navigator.storage.persist()`.)* Left: `// @ts-check` + `tsc --checkJs`; testing with NVDA/VoiceOver/TalkBack. *(Done: long-press planning marks for WCAG 2.5.7 in 3.17.0; position read-out in 3.15.2.)*
     - Listen to the Wood sounds with Kasper and tune `synth.py` if needed.
     - Phones: lazy-load the puzzle and opening data; profile the first load.
+    - *(Polish pass 3.18.0, see HANDOFF-LOG.md.)* Left from that review: phones could put the board coordinates inside the squares (like Chess.com) for a bigger board (a design change, ask first); the disabled tool buttons under an empty board could be hidden until a game is open; CI runs Node 22 while Kasper's PC has Node 26 (both pass).
 
 Fixed since the first handoff: `myNameSet` (names are split on commas only); the Chess.com puzzle data format (now known).
 

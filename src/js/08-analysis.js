@@ -5,7 +5,7 @@
    3. optional deep verification of the most critical positions at depth + 2
    Partial results are published while the passes run, every engine job can be cancelled, and evaluations are
    cached in memory (and persistently through an optional store) keyed by position + relevant repetition history. */
-const ANALYSIS_VERSION = 8;            // bump when classification/explanation logic changes (invalidates saved reviews)
+const ANALYSIS_VERSION = 9;            // bump when classification/explanation logic changes (invalidates saved reviews)
 const EVAL_CACHE = new Map();          // key -> result (deepest search kept)
 const EVAL_CACHE_MAX = 6000;
 const flipScore = s => ({ ...(s.mate != null ? { mate: -s.mate } : {}), ...(s.cp != null ? { cp: -s.cp } : {}) });

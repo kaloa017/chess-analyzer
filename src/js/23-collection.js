@@ -216,7 +216,7 @@ async function renderLibraryStats(host) {
     </div>
     <div class="funs" id="libFun"></div>
     ${useMine ? `<div class="panel"><div class="panelhd">Insights<span class="sp"></span><span class="mute sm">from ${who ? esc(who) + '’s' : 'your'} analysed games</span></div><div class="body" id="libIns"></div></div>` : ''}
-    ${useMine ? '' : '<div class="warnbox info">Set your player names in Settings → General to see your own accuracy and results instead of White and Black.</div>'}
+    ${useMine ? '' : `<div class="warnbox info">Set your player names in ${setLink()} to see your own accuracy and results instead of White and Black.</div>`}
     <div class="panel"><div class="panelhd">Accuracy over time<span class="sp"></span><span class="mute sm">daily average</span></div>
       <div class="body"><div id="libAcc" class="chartbox"></div></div></div>
     ${useMine ? '<div class="panel"><div class="panelhd">Results per month</div><div class="body"><div id="libRes" class="chartbox"></div></div></div>' : ''}`;
@@ -237,7 +237,7 @@ function libFun(rows, useMine, mySide) {
   const mine = colWho() || myNameSet(SET), mv = C.rows.filter(r => !useMine || mine.has(String(r.player).toLowerCase()));
   const n = (c) => mv.filter(r => r.cls === c).length, played = mv.filter(r => r.cls !== 'book' && r.cls !== 'forced').length;
   const card = (k, v, s) => `<div class="fun"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || ''}</div></div>`;
-  const out = [card(useMine ? 'My moves analysed' : 'Moves analysed', mv.length, `${C.games.size} games`), card('Brilliant + great', n('brilliant') + n('great'), `${n('brilliant')} brilliant`), card('Blunders', n('blunder'), played ? `${(100 * n('blunder') / played).toFixed(1)} per 100 moves` : '')];
+  const out = [card(useMine ? 'My moves analysed' : 'Moves analysed', mv.length, nOf(C.games.size, 'game')), card('Brilliant + great', n('brilliant') + n('great'), `${n('brilliant')} brilliant`), card('Blunders', n('blunder'), played ? `${(100 * n('blunder') / played).toFixed(1)} per 100 moves` : '')];
   const games = [...C.games.values()];
   const op = new Map(); for (const g of games) if (g.opening) op.set(g.opening, (op.get(g.opening) || 0) + 1);
   const top = [...op.entries()].sort((a, b) => b[1] - a[1])[0]; if (top) out.push(card('Most played opening', esc(top[0]), `${top[1]} game${top[1] > 1 ? 's' : ''}`));
@@ -248,12 +248,15 @@ function libFun(rows, useMine, mySide) {
 }
 function renderSavedGames(host) {
   const games = [...C.games.values()].sort((a, b) => (b.t != null && a.t != null ? b.t - a.t : (b.date || '').localeCompare(a.date || '')) || b.added - a.added);
-  host.innerHTML = `<div class="row"><span class="note" style="margin:0">${games.length} saved game${games.length === 1 ? '' : 's'}. Each game is stored once; re-analysing updates it.</span><span class="sp" style="flex:1"></span>
+  // with only a game or two the page looks empty: say what the Library grows into and how to fill it quickly
+  const few = games.length < 3 ? `<p class="note libhint">Every game you analyse is kept here. With more games, <b>Statistics</b>, <b>Openings</b> and <b>Catalogue</b> show your accuracy over time, the openings you play and where your moves tend to go wrong. To add many at once, open a profile on the <button type="button" class="link" id="gToCc">Chess.com page</button> and use “Analyse games”.</p>` : '';
+  host.innerHTML = `<div class="row"><span class="note" style="margin:0">${nOf(games.length, 'saved game')}. Each game is stored once; re-analysing updates it.</span><span class="sp" style="flex:1"></span>
     <button class="btn ghost sm" id="gExport">Export collection</button><label class="btn ghost sm filebtn">Import…<input type="file" id="gImport" accept=".json,application/json" hidden></label></div>
-    <table class="glist"><thead><tr><th>Date</th><th>White</th><th>Black</th><th>Result</th><th>Opening</th><th>Accuracy</th><th>Source</th><th></th></tr></thead><tbody>${games.map(g => `<tr>
+    <table class="glist savedg"><thead><tr><th>Date</th><th>White</th><th>Black</th><th>Result</th><th>Opening</th><th>Accuracy</th><th>Source</th><th></th></tr></thead><tbody>${games.map(g => `<tr>
       <td>${esc(g.date || '–')}</td><td>${esc(g.white)}${g.whiteElo ? ` <span class="mute">${g.whiteElo}</span>` : ''}</td><td>${esc(g.black)}${g.blackElo ? ` <span class="mute">${g.blackElo}</span>` : ''}</td>
       <td>${esc(g.result)}</td><td class="sm">${esc(g.opening || '')}</td><td class="sm">${g.acc && g.acc.w != null ? `${g.acc.w.toFixed(0)} / ${g.acc.b.toFixed(0)}` : '–'}</td><td class="sm">${esc(g.source)}</td>
-      <td class="nowrap"><button class="btn ghost xs" data-open="${esc(g.id)}">Open</button> <button class="btn ghost xs danger" data-del="${esc(g.id)}" title="Delete this game, its saved reviews and its moves">Delete</button></td></tr>`).join('')}</tbody></table>`;
+      <td class="nowrap"><button class="btn ghost xs" data-open="${esc(g.id)}">Open</button> <button class="btn ghost xs danger" data-del="${esc(g.id)}" title="Delete this game, its saved reviews and its moves">Delete</button></td></tr>`).join('')}</tbody></table>${few}`;
+  const toCc = $('gToCc'); if (toCc) toCc.onclick = () => showView('chesscom');
   host.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openSaved(b.dataset.open, {}));
   host.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     const g = C.games.get(b.dataset.del);
@@ -266,14 +269,14 @@ function renderSavedGames(host) {
 async function exportData() {
   const data = await Store.exportAll();
   download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `chess-analyzer-collection-${new Date().toISOString().slice(0, 10)}.json`);
-  toast(`Exported ${data.games.length} games and ${data.moves.length} moves.`);
+  toast(`Exported ${nOf(data.games.length, 'game')} and ${nOf(data.moves.length, 'move')}.`);
 }
 async function importData(file) {
   if (!file) return;
   try {
     if (file.size > 200e6) throw new Error('That file is too large.');
     const r = await Store.importAll(JSON.parse(await file.text()));
-    toast(`Imported ${r.games} games and ${r.moves} moves (existing entries were updated, not duplicated).`, 'ok');
+    toast(`Imported ${nOf(r.games, 'game')} and ${nOf(r.moves, 'move')} (existing entries were updated, not duplicated).`, 'ok');
     if (S.view === 'collection') loadCollection();
   } catch (e) { toast('Import failed: ' + (e instanceof SyntaxError ? 'the file is not valid JSON.' : e.message), 'err', 7000); }
 }
@@ -308,20 +311,28 @@ function renderOpenings(host) {
   for (const san of OT.path) { const k = node.kids.get(san); if (!k) { OT.path = OT.path.slice(0, nodes.length - 1); break; } node = k; nodes.push(k); }
   const fen = (() => { const p = parseFen(START_FEN); for (const san of OT.path) { const m = legalMoves(p).find(x => moveToSan(p, x) === san); if (!m) break; makeMove(p, m); } return toFen(p); })();
   const pct = v => (v == null ? '–' : Math.round(v * 100) + '%');
-  const bar = nd => { const t = nd.n || 1; return `<span class="wdl" title="${nd.win} won · ${nd.draw} drawn · ${nd.loss} lost"><i class="w" style="width:${100 * nd.win / t}%"></i><i class="d" style="width:${100 * nd.draw / t}%"></i><i class="l" style="width:${100 * nd.loss / t}%"></i></span>`; };
+  const bar = nd => { const t = nd.n || 1; return `<span class="wdl wdli" title="${nd.win} won · ${nd.draw} drawn · ${nd.loss} lost"><i class="w" style="width:${100 * nd.win / t}%"></i><i class="d" style="width:${100 * nd.draw / t}%"></i><i class="l" style="width:${100 * nd.loss / t}%"></i></span>`; };
   const myTurnNext = (OT.path.length % 2 === 0) === (OT.color === 'w');
   const kids = [...node.kids.values()].sort((a, b) => b.n - a.n);
   const name = bookName(fen);
   const crumbs = `<button class="link" data-ot="-1">Start</button>${OT.path.map((s, i) => ` <span class="mute">${i % 2 === 0 ? Math.floor(i / 2) + 1 + '.' : ''}</span><button class="link" data-ot="${i}">${esc(s)}</button>`).join('')}`;
   const weak = treeWeakSpots(OT.tree).slice(0, 8);
   const who = C.f.account.trim();
+  // the tree follows one player's games (an account, or your own names): with none, say how to pick one or that the
+  // library has no games of theirs in this colour yet, instead of an empty tree full of zeros
+  const people = colWho() || myNameSet(SET), sideName = OT.color === 'w' ? 'White' : 'Black';
+  const inLib = n => [...C.games.values()].some(g => [g.white, g.black].some(p => String(p || '').toLowerCase() === n.toLowerCase()));
+  const noTree = OT.tree.n ? '' : !people.size
+    ? `<div class="warnbox info">The opening tree follows one player’s games. Pick an account above, or set your player names in ${setLink()}.</div>`
+    : who && !inLib(who) ? colNoneFor(who)
+    : `<div class="warnbox info">No analysed games ${who ? `of <b>${esc(who)}</b>` : 'of yours'} as ${sideName} in the library yet.</div>`;
   host.innerHTML = `${colAcctBar()}<div class="otlay">
     <div class="otleft"><div class="seg" id="otCol"><button data-c="w" class="${OT.color === 'w' ? 'on' : ''}">As White</button><button data-c="b" class="${OT.color === 'b' ? 'on' : ''}">As Black</button></div>
       <canvas id="otBoard" width="480" height="480"></canvas>
-      <div class="sm" style="margin-top:6px">${name ? `<b>${esc(name)}</b>` : '<span class="mute">Out of the opening book</span>'}</div></div>
-    <div class="otright">
+      <div class="sm" style="margin-top:6px">${name ? `<b>${esc(name)}</b>` : `<span class="mute">${OT.path.length ? 'Out of the opening book' : 'Starting position'}</span>`}</div></div>
+    <div class="otright">${noTree || `
       <div class="otcrumbs">${crumbs}</div>
-      <div class="sm mute" style="margin:2px 0 8px">${node.n} game${node.n === 1 ? '' : 's'} ${who ? 'of ' + esc(who) + ' ' : ''}reached this position · score ${pct(treeScore(node))} ${node.n ? bar(node) : ''}</div>
+      <div class="sm mute" style="margin:2px 0 8px">${nOf(node.n, 'game')} ${who ? 'of ' + esc(who) + ' ' : ''}reached this position · score ${pct(treeScore(node))} ${node.n ? bar(node) : ''}</div>
       ${kids.length ? `<table class="glist ottab"><thead><tr><th>Move</th><th>Games</th><th>Result</th><th>Score</th><th title="${myTurnNext ? 'How your own move here was classified' : 'How your reply after this move went'}">${myTurnNext ? 'Your move' : 'Their move'}</th></tr></thead><tbody>${kids.map(k => {
         const er = treeErrRate(k), t = Object.values(k.my).reduce((a, b) => a + b, 0), sc = treeScore(k);
         return `<tr class="g" data-mv="${esc(k.san)}"><td><b>${esc(k.san)}</b></td><td class="n">${k.n}</td><td>${bar(k)}</td><td class="n ${sc != null && sc <= 0.35 && k.n >= 3 ? 'res-l' : sc >= 0.65 && k.n >= 3 ? 'res-w' : ''}">${pct(sc)}</td>
@@ -329,7 +340,7 @@ function renderOpenings(host) {
       }).join('')}</tbody></table>` : '<div class="empty sm">No game continues from here (within the first 12 moves).</div>'}
       ${node.games.length && OT.path.length ? `<div class="sm" style="margin-top:8px"><button class="btn ghost xs" id="otGame">Open a game from here</button></div>` : ''}
       <div class="sect">Weak spots</div>
-      ${weak.length ? `<div class="otweak">${weak.map((w, i) => `<button class="kmom" data-wk="${i}"><span><b>${esc(w.path.map((s, j) => (j % 2 === 0 ? Math.floor(j / 2) + 1 + '.' : '') + s).join(' '))}</b><br><span class="mute">${w.why === 'score' ? `you score ${pct(w.v)} in ${w.node.n} games after this` : `your move here goes wrong ${pct(1 - w.v)} of the time (${w.node.n} games)`}</span></span></button>`).join('')}</div>` : '<div class="sm mute">No clear weak spot yet (a position needs at least 3 games).</div>'}
+      ${weak.length ? `<div class="otweak">${weak.map((w, i) => `<button class="kmom" data-wk="${i}"><span><b>${esc(w.path.map((s, j) => (j % 2 === 0 ? Math.floor(j / 2) + 1 + '.' : '') + s).join(' '))}</b><br><span class="mute">${w.why === 'score' ? `you score ${pct(w.v)} in ${w.node.n} games after this` : `your move here goes wrong ${pct(1 - w.v)} of the time (${w.node.n} games)`}</span></span></button>`).join('')}</div>` : '<div class="sm mute">No clear weak spot yet (a position needs at least 3 games).</div>'}`}
     </div></div>`;
   bindAcctBar(host);
   drawBoardCanvas($('otBoard'), fen, { flip: OT.color === 'b' });

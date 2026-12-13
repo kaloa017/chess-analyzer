@@ -19,7 +19,7 @@ Result: **no violations**. Automated tools find only part of the possible proble
 
 | Criterion | Problem | Fix |
 |---|---|---|
-| 1.4.3 Contrast (minimum) | Faint text (move numbers, hints) 2.7:1; white text on green buttons 2.4:1; classification colours as text (e.g. light green on the white coach bubble 2.25:1, yellow on the light theme 1.5:1) | Grey levels raised to ≥4.5:1 on their backgrounds; button green #81b64c → #567f2f (4.7:1); `inkFor()` darkens/lightens a label colour only as far as needed for 4.5:1 on its surface, keeping the hue |
+| 1.4.3 Contrast (minimum) | Faint text (move numbers, hints) 2.7:1; white text on green buttons 2.4:1; classification colours as text (e.g. light green on the white coach bubble 2.25:1, yellow on the light theme 1.5:1) | Grey levels raised to ≥4.5:1 on their backgrounds; button green #81b64c → #567f2f (4.7:1); `inkFor()` darkens/lightens a label colour only as far as needed for 4.5:1 on its surface, keeping the hue; on the highlighted current move (tinted with `--accent-bg`) `curInk()` inks for the tinted row, and lists redraw on a theme or layout change (3.18.0) |
 | 2.1.1 Keyboard | Boards could not be used without a mouse (no moves in Review, Puzzles or Play) | A "Type a move" field on every board (Tab to it; SAN like `Nf3`, `O-O`, `e8=Q` or coordinates like `g1f3`) |
 | 4.1.3 Status messages | Moves made by the opponent / bot and moves stepped through were not announced | A polite live region announces them ("Your opponent played Nf6", "12. Nf3, best.") |
 | 2.4.7 Focus visible | Links, table rows, folding headings and other focusable elements had no focus indicator | A 2 px accent outline on everything that can take focus |

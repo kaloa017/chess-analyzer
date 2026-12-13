@@ -231,8 +231,10 @@ function showTab(t, auto = false) {
   if (changed) {
     const pn = $('panel'); if (pn) pn.scrollTop = 0;
     const sh = $('right'), tc = $('tabcard');
-    const hd = $('sheetHd'), hdH = hd ? hd.offsetHeight : 0;   // the sheet's sticky header covers the top of the sheet
-    if (sh && tc && isPhone() && sh.scrollHeight > sh.clientHeight) sh.scrollTop = Math.max(0, sh.scrollTop + tc.getBoundingClientRect().top - sh.getBoundingClientRect().top - hdH - 6);
+    // the sheet's sticky header covers the top of the sheet; the card's top border goes under the header's bottom
+    // border (the sheet's own 1 px top border makes up the difference), so the two read as one line
+    const hd = $('sheetHd'), hdH = hd ? hd.offsetHeight : 0;
+    if (sh && tc && isPhone() && sh.scrollHeight > sh.clientHeight) sh.scrollTop = Math.max(0, sh.scrollTop + tc.getBoundingClientRect().top - sh.getBoundingClientRect().top - hdH);
   }
   fitSoon();
 }
@@ -477,7 +479,13 @@ function graphSummary() {
 }
 function drawGraph() {
   const el = $('evalgraph'); if (!el) return;
-  if (!S.res || !S.game || !S.game.plies.length) { destroyChart(el); el.innerHTML = ''; return; }
+  if (!S.res || !S.game || !S.game.plies.length || !(S.res.winsWhite || []).length) {
+    // keep the box (the board does not change size when a game opens) but say what will be in it
+    const msg = S.game && S.game.plies.length ? 'The evaluation graph appears as the analysis runs.' : 'The evaluation graph of the game appears here.';
+    destroyChart(el); delete el.dataset.sig; el.setAttribute('aria-label', msg);
+    el.innerHTML = `<div class="egph">${msg}</div>`;
+    return;
+  }
   const w = S.res.winsWhite, n = S.game.plies.length;
   const marks = S.res.moves.map((m, i) => ({ i: i + 1, color: CLS[m.cls].color, cls: m.cls })).filter(m => ['brilliant', 'great', 'mistake', 'miss', 'blunder'].includes(m.cls));
   const sig = S.res.analysed + ':' + (S.res.partial ? 'p' : 'f') + ':' + S.res.evDepth.join(',') + ':' + marks.map(m => m.i + m.cls).join(',');
@@ -487,12 +495,14 @@ function drawGraph() {
 }
 /* Keep an element visible inside its own scrolling box only: never scroll the page (on a phone that would push the
    board off the screen while stepping through the moves). */
-function scrollWithin(el) {
+// keep: how far from the box's edges (a fraction of its height) the element should stay, so the move list scrolls along
+// while stepping instead of leaving the current move on the bottom edge
+function scrollWithin(el, keep = 0) {
   let box = el.parentElement;
   while (box && box !== document.body) { const o = getComputedStyle(box).overflowY; if ((o === 'auto' || o === 'scroll') && box.scrollHeight > box.clientHeight + 2) break; box = box.parentElement; }
   if (!box || box === document.body) return;
-  const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-  if (r.top < b.top) box.scrollTop -= b.top - r.top + 4; else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 4;
+  const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(), m = Math.max(4, Math.min(b.height * keep, (b.height - r.height) / 2));
+  if (r.top < b.top + m) box.scrollTop -= b.top + m - r.top; else if (r.bottom > b.bottom - m) box.scrollTop += r.bottom - (b.bottom - m);
 }
 /* ---------- phone review, styled after the Chess.com app ----------
    A coach bubble above the board says what the current move was ("Nf6 is a mistake") with the first line of the
@@ -524,7 +534,7 @@ function renderPhoneReview() {
   }
   const open = !!S.pcoachOpen;
   c.className = 'pcoach' + (open ? ' open' : '');
-  c.innerHTML = `<div class="pcic">${ic}</div><div class="pcbub"><div class="pchd">${head}${ev}</div><div class="pcbd">${body}</div></div>`;
+  c.innerHTML = `<div class="pcic">${ic}</div><div class="pcbub"><div class="pchd"><span class="pcht">${head}</span>${ev}</div><div class="pcbd">${body}</div></div>`;
   c.onclick = () => { S.pcoachOpen = !S.pcoachOpen; renderPhoneReview(); };
   // action bar
   const mv = S.idx && S.res ? S.res.moves[S.idx - 1] : null, bad = mv && BAD.includes(mv.cls) && !inVar() && !S.retry;
@@ -548,11 +558,12 @@ function renderPhoneReview() {
 function renderStrip() {
   const el = $('mstrip'); if (!el) return;
   if (!S.game || !S.game.plies.length) { el.innerHTML = ''; el.dataset.key = ''; return; }
-  // the classifications are part of the key: a re-labelled review (new analysis version) must redraw the chips
-  const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.map(m => (m ? m.cls : '-')).join(',') : ''].join('|');
+  // the classifications are part of the key: a re-labelled review (new analysis version) must redraw the chips;
+  // so is inkKey(): the chips' text colours are inked for the theme and layout mode
+  const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.map(m => (m ? m.cls : '-')).join(',') : '', inkKey()].join('|');
   if (el.dataset.key !== key || el._game !== S.game) {
     el.dataset.key = key; el._game = S.game;
-    el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}">${pl.color === 'w' || j === 0 ? `<span class="no">${moveNum(pl.full, pl.color)}</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${inkFor(CLS[m.cls].color)}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
+    el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}">${pl.color === 'w' || j === 0 ? `<span class="no">${moveNum(pl.full, pl.color)}</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${curInk(CLS[m.cls].color)}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
     el.onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.i); };
   }
   const old = el.querySelector('.cur'); if (old) old.classList.remove('cur');
@@ -578,9 +589,11 @@ function moveRow(j) {
   const pl = S.game.plies[j], m = S.res ? S.res.moves[j] : null, k = m ? CLS[m.cls] : null, notable = m && (GLYPH[m.cls] || m.cls === 'book');
   const ic = m ? icon(m.cls) : '<span class="ico pend" title="Not analysed yet"></span>', val = listValue(j);
   const tm = SET.moveTimes && pl.t != null ? `<span class="tm" title="Time spent · clock left ${fmtClock(pl.clk)}">${fmtMoveTime(pl.t)}</span>` : '';
-  const lab = SET.listLabels && k ? `<span class="cl"${GLYPH[m.cls] ? ` style="color:${inkFor(k.color)}"` : ''}>${k.label}</span>` : '<span class="cl"></span>';
+  // coloured text is inked for the current move's tinted row too (curInk), so it reads whichever row is highlighted
+  const lab = SET.listLabels && k ? `<span class="cl"${GLYPH[m.cls] ? ` style="color:${curInk(k.color)}"` : ''}>${k.label}</span>` : '<span class="cl"></span>';
   const exp = SET.inlineDetails ? `<span class="chev" aria-hidden="true">▸</span>` : '';
-  return `<button class="mr${S.idx === j + 1 && !inVar() ? ' cur' : ''}${pl.color === 'b' ? ' bl' : ''}" data-i="${j + 1}" aria-expanded="false"><span class="no">${pl.color === 'w' || j === 0 ? moveNum(pl.full, pl.color) : ''}</span>${ic}<span class="san"${notable && GLYPH[m.cls] ? ` style="color:${inkFor(k.color)}"` : ''}>${esc(pl.san)}${m && GLYPH[m.cls] ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${lab}<span class="val ${val.c}">${esc(val.t)}</span>${tm}${exp}</button>`;
+  const valInk = val.c === 'neg' ? curInkVar('--bad') : val.c === 'pos' ? curInkVar('--good') : '';
+  return `<button class="mr${S.idx === j + 1 && !inVar() ? ' cur' : ''}${pl.color === 'b' ? ' bl' : ''}" data-i="${j + 1}" aria-expanded="false"><span class="no">${pl.color === 'w' || j === 0 ? moveNum(pl.full, pl.color) : ''}</span>${ic}<span class="san"${notable && GLYPH[m.cls] ? ` style="color:${curInk(k.color)}"` : ''}>${esc(pl.san)}${m && GLYPH[m.cls] ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${lab}<span class="val ${val.c}"${valInk ? ` style="color:${valInk}"` : ''}>${esc(val.t)}</span>${tm}${exp}</button>`;
 }
 // which row's details are open: 'current' follows the shown move; 'click' keeps the clicked move open while stepping
 const openRow = () => (!SET.inlineDetails || inVar() ? null : S.openRow != null ? S.idx || null : null);
@@ -600,7 +613,7 @@ function placeDetail(box) {
 const detailSig = i => (i && S.res && S.res.moves[i - 1] ? S.res.moves[i - 1].cls + (S.res.partial ? 'p' : 'f') + (S.threats && S.threatRes && S.threatRes.fen === curFen() ? (S.threatRes.pending ? 't…' : 't') : '') : '-');
 function renderMoves() {
   if (SET.movesStyle !== 'list') return renderMovesGrid();
-  const key = ['L', S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes, SET.listValue, SET.listLabels, SET.inlineDetails, SET.insights].join('|');
+  const key = ['L', S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes, SET.listValue, SET.listLabels, SET.inlineDetails, SET.insights, inkKey()].join('|');
   let box = $('panel').firstElementChild;
   if (!(box && box.classList.contains('mlistc') && renderMoves.key === key)) {
     renderMoves.key = key;
@@ -622,16 +635,16 @@ function renderMoves() {
   }
   placeDetail(box);
   const cur = box.querySelector('.mr.cur');
-  if (cur) { const d = box.querySelector('.mdetail'); if (d && +d.dataset.i === S.idx) scrollWithin(d); scrollWithin(cur); }
+  if (cur) { const d = box.querySelector('.mdetail'); if (d && +d.dataset.i === S.idx) { scrollWithin(d); scrollWithin(cur); } else scrollWithin(cur, 0.3); }
 }
 function renderMovesGrid() {
   // Stepping through a game only moves the highlight: rebuild the whole list only when its content changed.
-  const key = ['G', S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes].join('|');
+  const key = ['G', S.gid, S.game.plies.length, S.res ? S.res.moves.filter(Boolean).length + ':' + (S.res.partial ? 1 : 0) + ':' + S.res.accModel + ':' + S.res.evals.length : '-', SET.moveTimes, inkKey()].join('|');
   const box = $('panel').firstElementChild;
   if (box && box.classList.contains('moves') && renderMoves.key === key) {
     const old = box.querySelector('.mv.cur'); if (old) old.classList.remove('cur');
     const now = inVar() ? null : box.querySelector(`.mv[data-i="${S.idx}"]`);
-    if (now) { now.classList.add('cur'); scrollWithin(now); }
+    if (now) { now.classList.add('cur'); scrollWithin(now, 0.3); }
     return;
   }
   renderMoves.key = key;
@@ -644,7 +657,7 @@ function renderMovesGrid() {
     const e0 = ev[j + 1] ? `<span class="ev">${esc(fmtEval(ev[j + 1]))}</span>` : '';
     const tm = SET.moveTimes && pl[j].t != null ? `<span class="tm" title="Time spent on this move · clock left ${fmtClock(pl[j].clk)}">${fmtMoveTime(pl[j].t)}</span>` : '';
     const e = tm || e0 ? `<span class="rtt">${tm}${e0}</span>` : '';
-    return `<button class="mv ${S.idx === j + 1 && !inVar() ? 'cur' : ''}" data-i="${j + 1}" title="${m ? CLS[m.cls].label : ''}">${ic}<span class="san"${notable ? ` style="color:${inkFor(CLS[m.cls].color)}"` : ''}>${esc(pl[j].san)}${notable ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${e}</button>`;
+    return `<button class="mv ${S.idx === j + 1 && !inVar() ? 'cur' : ''}" data-i="${j + 1}" title="${m ? CLS[m.cls].label : ''}">${ic}<span class="san"${notable ? ` style="color:${curInk(CLS[m.cls].color)}"` : ''}>${esc(pl[j].san)}${notable ? `<span class="glyph">${GLYPH[m.cls]}</span>` : ''}</span>${e}</button>`;
   };
   const startBlack = pl.length && pl[0].color === 'b';
   for (let i = 0; i < pl.length; ) {
@@ -654,7 +667,7 @@ function renderMovesGrid() {
   }
   $('panel').innerHTML = h + '</div>';
   $('panel').querySelectorAll('.mv[data-i]').forEach(e => e.onclick = () => { goto(+e.dataset.i); phoneSheet(false); });
-  const cur = $('panel').querySelector('.cur'); if (cur) scrollWithin(cur);
+  const cur = $('panel').querySelector('.cur'); if (cur) scrollWithin(cur, 0.3);
 }
 function renderHow() {
   const m = S.res && ACCURACY_MODELS[S.res.accModel] ? S.res.accModel : SET.accuracyModel;

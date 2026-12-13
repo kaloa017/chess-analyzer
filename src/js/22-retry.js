@@ -5,7 +5,7 @@ function retryCandidates() {
   const mine = myNameSet(SET), h = S.game.headers;
   const sides = ['w', 'b'].filter(c => mine.has(String(h[c === 'w' ? 'White' : 'Black'] || '').toLowerCase()));
   const list = S.res.moves.map((r, i) => i).filter(i => RETRY_CLS.includes(S.res.moves[i].cls) && S.res.moves[i].bestUci);
-  // only your own mistakes when one of the players is you (Settings → General → your usernames)
+  // only your own mistakes when one of the players is you (Settings → Library & accounts → My player names)
   return sides.length === 1 ? list.filter(i => S.game.plies[i].color === sides[0]) : list;
 }
 function startRetry(at = null) {

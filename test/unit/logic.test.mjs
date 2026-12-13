@@ -69,6 +69,30 @@ test('classification thresholds and brilliant rules', () => {
   assert.equal(C({ sac: 9, pvDiff: 2, winAfter: 70, winBest: 70, winSecond: 55, lostAnyway: 5 }).cls, 'brilliant', 'giving more than was lost anyway');
 });
 
+test('sacrifices in an engine line: only material the judged move gives up counts (no even trades, no later sacrifices)', () => {
+  // the Opera game before 12. O-O-O. In the engine line O-O-O Rd8 Rxd7 Rxd7 Rd1 Qb4 Bxf6 gxf6 Bxd7+ Kd8, White gives
+  // the exchange and later trades bishop for knight on f6: gxf6 only takes back, so it is not a 3-point sacrifice
+  // (3.17.0 counted it, and labelled 12. O-O-O brilliant instead of 16. Qb8+)
+  const opera = game('1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8#');
+  const before12 = opera.plies[21].fenAfter;
+  const line = ['e1c1', 'a8d8', 'd1d7', 'd8d7', 'h1d1', 'e7b4', 'g5f6', 'g7f6', 'b5d7', 'e8d8'];
+  assert.deepEqual({ ...L.pvSacrifice(before12, line) }, { sac: 0, diff: 3 });
+  // 16. Qb8+ Nxb8 17. Rd8#: the queen is taken and nothing is taken back, a real 9-point sacrifice
+  const before16 = opera.plies[29].fenAfter;
+  assert.equal(L.pvSacrifice(before16, ['b3b8', 'd7b8', 'd1d8']).sac, 9);
+  // a sacrifice early in the line still counts when an even trade follows it: Qxf7+ Qxf7 gives the queen for a pawn,
+  // then Bxd7+ Nxd7 is bishop for knight
+  assert.equal(L.pvSacrifice(before12, ['b3f7', 'e7f7', 'b5d7', 'f6d7']).sac, 9);
+  assert.equal(L.pvSacrifice(before12, ['g5f6', 'g7f6']).sac, 0, 'Bxf6 gxf6 alone is an even trade');
+  // a piece given up by a later quiet move belongs to that move: in 10. Nxb5 Na6 O-O-O Rb8 Nd6+ Qxd6 Bxf7+ Ke7 Bxf6+
+  // the knight is sacrificed on move 12 with Nd6+, so 10. Nxb5 itself sacrifices nothing (3.17.0 called it brilliant)
+  const before10 = opera.plies[17].fenAfter;
+  assert.deepEqual({ ...L.pvSacrifice(before10, ['c3b5', 'b8a6', 'e1c1', 'a8b8', 'b5d6', 'e7d6', 'c4f7', 'e8e7', 'g5f6']) }, { sac: 0, diff: 2 });
+  // ...while the line from 12. Nd6+ itself shows the knight sacrifice
+  const nd6 = L.parsePgn('1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 Na6 11. O-O-O Rb8');
+  assert.equal(L.pvSacrifice(nd6.plies.at(-1).fenAfter, ['b5d6', 'e7d6', 'c4f7', 'e8e7', 'g5f6']).sac, 3);
+});
+
 test('unavoidable loss: forks and checks', () => {
   // knight on c7 forks king e8 and rook a8, black to move: the rook is lost whatever black does
   assert.equal(L.unavoidableLoss(L.parseFen('r3k3/2N5/8/8/8/8/8/4K3 b - - 0 1')), 5);

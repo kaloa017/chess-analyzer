@@ -43,7 +43,20 @@ a{color:var(--accent2)}
 #nav button{white-space:nowrap;flex:none;background:none;border:0;padding:0 12px;color:var(--mute);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
 #nav button:hover{color:var(--text)}
 #nav button.on{color:var(--text);border-bottom-color:var(--accent)}
-#status{color:var(--mute);font-size:12px;max-width:360px;min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#status{color:var(--mute);font-size:12px;max-width:360px;min-width:0;flex:0 40 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+/* the buttons keep their size and one line; the status text gives way first, then the menu (which scrolls) */
+.topbar .btn,.mark{flex:none;white-space:nowrap}
+/* when the menu does not fit, fitLayout compacts the bar step by step (data-tb): 1 the brand, Back and Windows app
+   become icons and Import gets its short label; 2 the menu items move closer together; 3 "Accuracy lab" becomes "Lab" */
+html[data-tb]{
+  .topbar{gap:10px}
+  .mark span,#btnBack span,#btnExe .tbtxt,.imfull{display:none}
+  .imshort{display:inline}
+  #btnBack,#btnExe{padding-left:9px;padding-right:9px}
+}
+html:is([data-tb="2"],[data-tb="3"]) #nav button{padding:0 8px}
+html[data-tb="3"] #nav [data-view=calibration] .nl{display:none}
+html[data-tb="3"] #nav [data-view=calibration] .ns{display:inline}
 
 /* ---------- controls ---------- */
 .btn{display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:var(--accent-ink);border:1px solid transparent;border-radius:var(--r);padding:6px 12px;font-weight:600;line-height:1.2}
@@ -52,7 +65,7 @@ a{color:var(--accent2)}
 .btn.ghost{background:transparent;color:var(--text2);border-color:var(--line2)}
 .btn.ghost:hover:not(:disabled){background:var(--hover);color:var(--text)}
 .btn.sm{padding:4px 9px;font-size:12px}
-.btn.xs{padding:2px 7px;font-size:11.5px}
+.btn.xs{padding:2px 7px;font-size:11.5px;min-height:24px}   /* WCAG 2.5.8: at least 24 px tall */
 .btn.danger{color:var(--bad)}
 .btn[aria-pressed=true]{background:var(--accent-bg);border-color:var(--accent);color:var(--text)}
 button.link{background:none;border:0;padding:0;color:var(--text);font-weight:500;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
@@ -152,6 +165,9 @@ main.review{display:grid;grid-template-columns:auto var(--sidew,440px);gap:22px;
 .evalgraph{margin-left:26px;height:84px;border:1px solid var(--line);background:var(--eval-black)}
 .no-evalbar .evalgraph{margin-left:0}
 .evalgraph .chartwrap{height:100%!important}
+/* no analysis yet: the box keeps its size (the board does not move when a game opens) and says what will be in it */
+.evalgraph:has(.egph){background:var(--panel2);border-style:dashed}
+.egph{height:100%;display:flex;align-items:center;justify-content:center;padding:0 12px;text-align:center;color:var(--mute);font-size:12px}
 .toolbar{display:flex;align-items:center;gap:10px;margin-left:26px;flex-wrap:wrap}
 .no-evalbar .toolbar{margin-left:0}
 .controls{display:flex;border:1px solid var(--line2);border-radius:var(--r);overflow:hidden}
@@ -172,6 +188,7 @@ main.review{display:grid;grid-template-columns:auto var(--sidew,440px);gap:22px;
 .gamehead .gh2{color:var(--mute);font-size:12px;margin-top:2px;display:flex;flex-wrap:wrap;column-gap:10px}
 .gamehead .gh2 b{color:var(--text2);font-weight:500}
 .scoreboard{border-top:1px solid var(--line)}
+.scoreboard:empty{display:none}
 .scoreboard table{width:100%}
 .scoreboard th{font-weight:500;color:var(--mute);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:6px 4px 3px;text-align:right}
 .scoreboard th:first-child{text-align:left;padding-left:12px}
@@ -570,8 +587,6 @@ html[data-w=phone] body{padding-top:calc(50px + var(--sat));box-sizing:border-bo
 .otcrumbs{font-size:14px;line-height:1.7}
 .otcrumbs .link{font-weight:600}
 .ottab tr.g{cursor:pointer}
-.wdl{display:inline-flex;width:110px;height:8px;border-radius:2px;overflow:hidden;vertical-align:middle;background:var(--line)}
-.wdl i{display:block;height:100%}.wdl .w{background:#86b54f}.wdl .d{background:#9a988f}.wdl .l{background:#d9594c}
 .otweak{display:grid;gap:0}
 html:is([data-w=narrow],[data-w=phone]) .otlay{grid-template-columns:minmax(0,1fr)}
 .jobpanel{position:fixed;right:calc(16px + var(--sar));bottom:calc(16px + var(--sab));z-index:70;width:min(380px,calc(100vw - 32px));background:var(--raise);border:1px solid var(--line2);padding:10px 12px;box-shadow:0 10px 36px rgba(0,0,0,.4);border-radius:4px}
@@ -646,6 +661,8 @@ html[data-w=phone] #evaltxt{font-size:8px;letter-spacing:-.06em;white-space:nowr
 html[data-w=phone]:not([data-theme=light]){
   --bg:#312e2b;--panel:#262522;--panel2:#2b2926;--raise:#3c3a37;--line:#3c3a37;--line2:#4b4845;
   --text:#ffffff;--text2:#dedcd9;--mute:#a5a4a2;--faint:#989693;
+  /* red text (Delete, losses) on these lighter warm greys: #d9594c reached only 3.5:1; this is 5.5:1 on --bg, 4.6:1 on --raise */
+  --bad:#ff7f70;
 }
 html[data-w=phone] .pcoach,html[data-w=phone] .pact{display:flex}
 .pcoach,.pact{display:none}
@@ -717,8 +734,11 @@ tr.clickrow:hover td{background:var(--hover)}
 .ccsum-top{display:flex;gap:18px;margin-bottom:10px}
 .ccsum .k{font-size:.72em;text-transform:uppercase;letter-spacing:.04em;opacity:.65}
 .ccsum .v{font-size:1.35em;font-weight:700;font-variant-numeric:tabular-nums}
+/* won / drawn / lost bar: full width on the Chess.com page; .wdli is the small inline one in the Library's opening tree
+   (until 3.18.0 two separate .wdl rules overrode each other: the Chess.com bar was stuck at 110 px) */
 .wdl{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line)}
 .wdl i{display:block}.wdl .w{background:var(--good)}.wdl .d{background:#9a9a9a}.wdl .l{background:var(--bad)}
+.wdl.wdli{display:inline-flex;width:110px;border-radius:2px;vertical-align:middle}
 .wdlt{margin:5px 0 8px}
 .ccsides{width:100%;border-collapse:collapse}.ccsides td{padding:3px 0}.ccsides td:last-child{text-align:right}
 .form{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
@@ -729,7 +749,7 @@ tr.clickrow:hover td{background:var(--hover)}
 #ccTopOpp .qs-row:last-child{border-bottom:0}
 .revcell{text-align:right;white-space:nowrap}
 .revbtn{min-width:84px}
-#btnExe{text-decoration:none;margin-right:8px}
+#btnExe{text-decoration:none}
 html[data-w=phone] #btnExe{display:none}
 #btnExe[hidden]{display:none}
 /* phone: the profile games table keeps Date, Opponent, Result, Accuracy and Review (type/rating/moves hidden) */
@@ -740,6 +760,29 @@ html[data-w=phone] #ccGames .glist{width:100%;table-layout:auto}
 html[data-w=phone] #ccGames .glist td,html[data-w=phone] #ccGames .glist th{padding-left:6px;padding-right:6px}
 html[data-w=phone] #ccGames .revbtn{min-width:0;padding:6px 10px}
 html[data-w=phone] .ctys .cbar{display:none}
+/* phone: the Library's saved games as cards. White and Black on the left with the result and accuracies on the right,
+   the date, opening and buttons below. The header row stays in the page for screen readers (visually hidden). */
+html[data-w=phone] .page table.savedg{display:block;overflow:visible;font-size:13px}
+html[data-w=phone] .savedg thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+html[data-w=phone] .savedg tbody{display:block}
+html[data-w=phone] .savedg tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"w w r" "b b a" "d o x";column-gap:10px;row-gap:3px;padding:9px 2px;border-bottom:1px solid var(--line)}
+html[data-w=phone] .savedg td{display:block;padding:0;border:0;min-width:0}
+html[data-w=phone] .savedg td:nth-child(1){grid-area:d;align-self:center;color:var(--mute);font-size:12px;white-space:nowrap}
+html[data-w=phone] .savedg td:nth-child(2){grid-area:w}
+html[data-w=phone] .savedg td:nth-child(3){grid-area:b}
+html[data-w=phone] .savedg td:is(:nth-child(2),:nth-child(3)){font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-w=phone] .savedg td:is(:nth-child(2),:nth-child(3))::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px;border:1px solid var(--line2);background:#f2f0ea;vertical-align:0}
+html[data-w=phone] .savedg td:nth-child(3)::before{background:#26272b}
+html[data-w=phone] .savedg td:nth-child(4){grid-area:r;text-align:right;font-family:var(--font-num);font-weight:600}
+html[data-w=phone] .savedg td:nth-child(5){grid-area:o;align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
+html[data-w=phone] .savedg td:nth-child(6){grid-area:a;text-align:right;white-space:nowrap}
+html[data-w=phone] .savedg td:nth-child(7){display:none}
+html[data-w=phone] .savedg td:nth-child(8){grid-area:x;display:flex;gap:6px}
+.libhint{max-width:640px;line-height:1.5}
+/* short tab labels where the long ones would wrap */
+.tshort{display:none}
+html[data-w=phone] .tlong{display:none}
+html[data-w=phone] .tshort{display:inline}
 html[data-w=phone] .ctys :is(td,th){padding:5px 3px}
 .qs-offer{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--hover)}
 .engdl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
@@ -781,6 +824,18 @@ html[data-w=phone] #view-review.nogame #qsTop{flex:1;min-height:0;overflow:auto;
 html[data-w=phone] #view-review .player{height:26px;flex:none;box-sizing:border-box}
 html[data-w=phone] #view-review .mstrip{height:38px;flex:none;box-sizing:border-box}
 html[data-w=phone] #view-review .pact{height:50px;flex:none}
+/* tall phones: the space the board does not use goes above the buttons, so they sit just over the bottom tabs (thumb
+   reach, like the Chess.com app). A pseudo-element: fitLayout adds up #left's children and must not count it. */
+html[data-w=phone] #view-review:not(.nogame) #left::after{content:"";order:4;flex:1 1 0;margin-top:-6px}
+/* the coach bubble stays inside its fixed height: one-line heading (ellipsis), the text clamped below it; tap opens it */
+.pcoach .pcht{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcoach.open .pcht{white-space:normal}
+html[data-w=phone] .pcoach:not(.open) .pcbub{max-height:100%;box-sizing:border-box;overflow:hidden}
+html[data-w=phone] .pcoach:not(.open) .pcbd{-webkit-line-clamp:1}
+/* tall phones have height to spare (the board is as wide as the screen): two lines of the explanation */
+@media (min-height:740px){html[data-w=phone] .pcoach{height:76px}html[data-w=phone] .pcoach:not(.open) .pcbd{-webkit-line-clamp:2}}
+/* the rating and accuracy keep their width; a long name gets the ellipsis instead of running into them */
+html[data-w=phone] .player .rt,html[data-w=phone] .player .tag{flex:none}
 
 /* Manage training data (Puzzles, Play): destructive actions behind a closed disclosure */
 details.manage{margin:10px 0 0;font-size:12.5px}
@@ -929,6 +984,8 @@ details[open]>:not(summary){animation:unfold .24s cubic-bezier(.2,.75,.25,1) bot
 @keyframes unfold{from{opacity:0;transform:translateY(-6px)}}
 /* buttons give under the finger */
 .btn{transition:transform .12s cubic-bezier(.3,.7,.4,1),background-color .15s,border-color .15s,color .15s}
+/* the frame where the layout switches between phone and wider (fitLayout): colours and sizes change at once */
+html.wswitch *,html.wswitch *::before,html.wswitch *::after{transition:none!important}
 .btn:active:not(:disabled){transform:scale(.96)}
 /* phone sheets glide in on a softer curve */
 html[data-w=phone].sheet #right,html[data-w=phone] .vsheet.open{transition-timing-function:cubic-bezier(.22,1,.36,1);transition-duration:.32s}
@@ -963,7 +1020,7 @@ body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{an
 /* canvas boards: a finger drags the piece instead of scrolling the page */
 #puzBoard,#plBoard{touch-action:none}
 /* the current move row is highlighted: its secondary text needs the stronger grey to keep 4.5:1 */
-.mr.cur .cl,.mr.cur .no{color:var(--text2)}
+.mr.cur .cl,.mr.cur .no,.mr.cur .val.zero,.mr.cur .tm{color:var(--text2)}
 /* the Accuracy lab list scrolls in its keyboard-reachable panel, not on its own */
 #calGames .glist{overflow:visible}
 /* puzzle level chips on the light theme: the same hues, dark enough to read */

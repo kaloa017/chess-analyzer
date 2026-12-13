@@ -1,11 +1,12 @@
 {
   "name": "chess-analyzer",
-  "version": "3.17.0",
+  "version": "3.18.0",
   "private": false,
   "description": "Offline single-file chess game review (Stockfish 19 Lite WASM) with a calibrated CAPS2-style accuracy model.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "serve": "node tools/serve.mjs",
     "openings": "node tools/compile-openings.mjs",
     "test": "node --test test/unit/*.test.mjs",
     "test:e2e": "node build.mjs && node --test --test-concurrency=1 test/e2e/*.test.mjs",

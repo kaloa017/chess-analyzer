@@ -3,6 +3,7 @@ const TAU = Math.PI * 2;
    sounds, arrows and the evaluation bar. Review-specific logic lives in 21-review.js. */
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nOf = (n, word, many = word + 's') => `${n} ${n === 1 ? word : many}`;   // "1 game", "3 games"
 let SET = loadSettings();
 /* S.v = variation being explored from main-line position S.v.base:
    { base, at, label, moves: [{ uci, san, from, to, cap, flag, piece, color, fenBefore, fenAfter, user, evalr, pending, err }] } */
@@ -40,16 +41,29 @@ function fitLayout() {
   const root = document.documentElement, z = uiScale();
   if (z !== UI.z) { UI.z = z; root.style.zoom = z === 1 ? '' : String(z); }
   const W = root.clientWidth || innerWidth / z, H = innerHeight / z;
-  const mode = W <= 640 ? 'phone' : W <= 1100 ? 'narrow' : 'wide';
-  const modeChanged = root.dataset.w !== mode;
+  const mode = W <= 640 ? 'phone' : W <= 1100 ? 'narrow' : 'wide';   // the <head> script in index.html uses the same rule
+  // remembered here, not read back from data-w: the <head> script sets data-w before the first paint, and the first call
+  // must still move the phone parts into place
+  const modeChanged = UI.mode !== mode;
+  UI.mode = mode;
+  // a switch (phone ↔ wider, e.g. turning a tablet) swaps colours and sizes at once: no transitions in that frame, so
+  // buttons do not fade from one palette to the other (and nothing is caught half-way, e.g. by a contrast check)
+  if (modeChanged) { root.classList.add('wswitch'); requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('wswitch'))); }
   root.dataset.w = mode; root.dataset.pz = W <= 860 ? 'stack' : '';
   if (modeChanged) {
     placePhoneParts(mode === 'phone'); if (typeof placeQuickStart === 'function') placeQuickStart(); for (const k in VSHEETS) placeViewSheet(k);
-    // the phone coach bubble, move strip and action bar are only drawn in phone mode: draw them now
-    if (typeof renderPhoneReview === 'function') try { renderPhoneReview(); renderStrip(); renderEvalBar(); } catch (e) { /* drawn on the next render */ }
+    // the phone coach bubble, move strip and action bar are only drawn in phone mode: draw them now; the open tab too,
+    // as its coloured text is inked for the layout's own palette (phones have their own dark greys)
+    if (typeof renderPhoneReview === 'function') try { renderPhoneReview(); renderStrip(); renderEvalBar(); if (S.game && S.game.plies.length) renderPanel(); } catch (e) { /* drawn on the next render */ }
+    if (typeof plMovesList === 'function') try { plMovesList(); } catch (e) { /* Play not opened yet */ }
   }
   const set = (k, v) => root.style.setProperty(k, v + 'px');
   set('--vw', W); set('--vh', H);
+  // the top bar on wider screens: when the menu does not fit with the full labels, compact it one step at a time
+  // (data-tb 1: icons for the brand, Back and Windows app; 2: menu items closer together; 3: "Lab"; see styles.css)
+  const navEl = $('nav');
+  delete root.dataset.tb;
+  if (mode !== 'phone' && navEl) for (const t of ['1', '2', '3']) { if (navEl.scrollWidth <= navEl.clientWidth + 1) break; root.dataset.tb = t; }
   const top = document.querySelector('.topbar'), topH = top ? top.offsetHeight : 46, ev = SET.evalBar ? 26 : 0;
   const cap = +SET.boardMax > 0 ? +SET.boardMax : 1400, clamp = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
   // the board column's own chrome (player rows, graph, toolbar) is measured once it is on screen

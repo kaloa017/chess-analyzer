@@ -11,7 +11,7 @@
    Everything here is skipped when the user turns on Reduce motion (Settings) or the system asks for reduced motion
    (WCAG 2.3.3); colours and states still change, only the movement goes. */
 
-const CHECK_RED = '#eb6150';
+const CHECK_RED = '#eb6150';                 // the same red as a plain right-click square mark (MARK_COLORS.sq[''])
 
 /* Text contrast (WCAG 1.4.3): classification and rating colours are used as text on several surfaces (dark and light
    themes, the phone coach's white bubble). inkFor(colour, background) returns the colour itself when it already
@@ -34,7 +34,36 @@ function inkFor(hex, bg = surfaceBg(), min = 4.5) {
   }
   INK_CACHE.set(key, out);
   return out;
-}                 // the same red as a plain right-click square mark (MARK_COLORS.sq[''])
+}
+/* The current move's row (Review and Play move lists) and chip (phone move strip) are tinted with --accent-bg, a
+   translucent accent laid over the panel or the page. That blend is the hardest background their coloured text meets
+   (darker than the panel in light themes, lighter in dark ones), so curInk() inks against it, over both surfaces: the
+   colour then reads on every row, and stepping through the moves can move the highlight without redrawing anything
+   (3.18.0; before, a label like "Inaccuracy" on the current move could drop to 3.6:1). curInkVar('--bad') does the
+   same for a theme colour. Inked colours are written into the HTML, so lists that keep their HTML between renders put
+   inkKey() into their redraw key: a new theme, accent or layout mode (phones have their own dark palette) then draws
+   them again. */
+const CUR_INK = { key: '', bgs: [], vars: {} };
+const inkKey = () => { const r = document.documentElement; return `${r.dataset.theme}|${r.dataset.accent}|${r.dataset.w === 'phone'}`; };
+function tintOver(tint, base) {
+  const m = String(tint).match(/rgba?\(([^)]+)\)/);
+  if (!m || !/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(base).trim())) return base;
+  const [r, g, b, a = 1] = m[1].split(',').map(Number), B = hexRgb(base);
+  return '#' + [r, g, b].map((v, i) => Math.round(v * a + B[i] * (1 - a)).toString(16).padStart(2, '0')).join('');
+}
+function curBgs() {
+  const key = inkKey();
+  if (CUR_INK.key !== key) {
+    const cs = getComputedStyle(document.documentElement), v = k => cs.getPropertyValue(k).trim(), tint = v('--accent-bg'), panel = v('--panel') || '#18191c';
+    CUR_INK.key = key; CUR_INK.bgs = [tintOver(tint, panel), tintOver(tint, v('--bg') || panel)]; CUR_INK.vars = {};
+  }
+  return CUR_INK.bgs;
+}
+const curInk = hex => curBgs().reduce((c, bg) => inkFor(c, bg), hex);
+function curInkVar(name) {
+  curBgs();   // brings the cache up to date with the theme first
+  return CUR_INK.vars[name] || (CUR_INK.vars[name] = curInk(getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
+}
 const systemReducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 // the app's own Reduce motion always wins; the device's wish is followed unless the user chose to animate anyway
 const motionOK = () => !(SET.reduceMotion || (systemReducedMotion() && !SET.motionOverride));

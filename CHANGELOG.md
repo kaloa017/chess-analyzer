@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.18.0
+**Polish: fairer Brilliant labels, a tidier screen everywhere**
+- **Fewer false Brilliant moves.** A move was sometimes called Brilliant for a sacrifice that only comes later in the engine's line (a piece given up two moves on), or for an even trade (bishop for knight) after an earlier sacrifice. Now only the move that actually gives up the material can be Brilliant. In the Opera game, 10. Nxb5 or 12. O-O-O was sometimes Brilliant; now only 16. Qb8+ is. Saved reviews get the corrected labels on their own, without being analysed again.
+- **Top bar:** "Import game" and "Windows app" no longer break onto two lines when the status text is long. On narrower windows the bar gets shorter step by step (icons for Back and Windows app, "Import", then a tighter menu), so the whole menu stays visible instead of being cut off.
+- **Phones, Review:** the button bar (☰, ‹, Next) sits just above the bottom tabs, where your thumb is, instead of floating in the middle of tall screens. The coach bubble no longer spills onto the player name on small phones; on tall phones it shows two lines of the explanation (tap for all of it). Long player names get "…" instead of running into the rating and accuracy. Switching tabs in the analysis sheet no longer leaves a double line under its header.
+- **Phones, Library:** your games are shown as cards (players, result, accuracy, date, opening, Open and Delete), instead of a table with the buttons off the screen. The "Move catalogue" tab is called "Catalogue" so the tabs fit on one line.
+- **Library:** with only a game or two saved, the Games tab says what the Library grows into and how to add many games at once. The opening tree says "Starting position" at the start, and when it has nothing to show it tells you how to pick a player, instead of showing a tree full of zeros.
+- **Chess.com page:** the won/drawn/lost bar under "This selection" spans the whole panel again (it was stuck at a short fixed width).
+- **Openings:** "Learn this line", "Analyse on the board" and "Practise vs the bot" are right under the moves of the line, so you no longer have to scroll down to them on a phone.
+- **Puzzles:** the bars per level now have a heading ("By level") with their explanation right under them, and screen readers hear the numbers.
+- **Empty Review page:** a placeholder says where the evaluation graph will be, and the empty strip above the tabs is gone.
+- **Move list:** stepping through a game keeps the current move away from the bottom edge, so you can see what comes next.
+- Hints that said "Settings → General" (a section that no longer exists) now say **Settings → Library & accounts**, and on the Chess.com, Library and Openings pages they are links that open that section.
+- **Light theme:** the page no longer flashes dark for a moment when the app starts.
+- **Phones:** the app starts straight in the phone layout, instead of sometimes showing the desktop layout for a moment while it loads. Turning a tablet or resizing the window between the phone and the desktop layout switches the colours at once, without a fade.
+- **Accessibility:** small buttons (like "Show arrows") are at least 24 px tall. The "0.00" evaluation of the current move in the move list has enough contrast in the light theme, and red text (Delete buttons, losses) is easier to read on phones in the dark theme.
+- **Coloured move labels** (Brilliant, Inaccuracy, Mistake, Blunder…) and red and green values are readable on the highlighted current move as well, in the move list, in Play's move list and in the phone's move strip, in both themes and with every accent colour. After you switch the theme they change shade at once (before, they kept the old theme's shade until the game was opened again).
+- "1 games" now says "1 game" (also in the export and import messages).
+
 ## 3.17.0
 **Android app, learn openings, a more human bot**
 - **Get it as an app on Android:** open the website in Chrome and tap **Install** (a one-time offer at the bottom of the screen, or **Settings → Install as an app**). It gets its own icon in your app list, opens full screen and works offline. Long-press the icon for shortcuts to Play, Puzzles, Openings and Library. Settings → Install as an app also has the steps for iPhone and for Windows.

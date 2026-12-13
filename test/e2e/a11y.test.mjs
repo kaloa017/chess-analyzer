@@ -21,12 +21,19 @@ async function scanAll(theme) {
     for (const [w, h, tag] of [[1400, 900, 'desktop'], [390, 844, 'phone']]) {
       const p = await openApp(context);
       await p.setViewportSize({ width: w, height: h });
+      // the layout switches on the next frame (fitLayout): scan the new layout, not the frame before it
+      await p.waitForFunction(phone => (document.documentElement.dataset.w === 'phone') === phone, w <= 640);
       await scan(p, `${tag} empty review`);
       await p.evaluate(pgn => importText(pgn), OPERA);
       await p.waitForFunction(() => S.game && S.res && !S.res.partial && !S.running, null, { timeout: 180000 });
       await p.evaluate(() => goto(20));
       for (const t of ['moves', 'explain', 'review', 'how']) { await p.evaluate(t => showTab(t), t); await p.waitForTimeout(300); await scan(p, `${tag} review/${t}`); }
-      for (const v of ['collection', 'chesscom', 'puzzles', 'play', 'calibration', 'settings']) { await p.evaluate(v => showView(v), v); await p.waitForTimeout(900); await scan(p, `${tag} ${v}`); }
+      for (const v of ['collection', 'chesscom', 'openings', 'puzzles', 'play', 'calibration', 'settings']) { await p.evaluate(v => showView(v), v); await p.waitForTimeout(900); await scan(p, `${tag} ${v}`); }
+      // states inside the pages: the Library's statistics, an opened opening line
+      await p.evaluate(() => { showView('collection'); document.querySelector('#coltabs [data-ctab="stats"]').click(); }); await p.waitForTimeout(900); await scan(p, `${tag} library statistics`);
+      await p.evaluate(() => document.querySelector('#coltabs [data-ctab="openings"]').click()); await p.waitForTimeout(600); await scan(p, `${tag} library openings`);
+      await p.evaluate(() => document.querySelector('#coltabs [data-ctab="games"]').click());
+      await p.evaluate(() => { showView('openings'); document.querySelector('.oprow').click(); }); await p.waitForTimeout(600); await scan(p, `${tag} opening line`);
       await p.evaluate(() => { showView('review'); openImport(); }); await p.waitForTimeout(300); await scan(p, `${tag} import dialog`);
       assert.deepEqual(p.errors, []);
       await p.close();

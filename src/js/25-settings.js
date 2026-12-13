@@ -85,6 +85,16 @@ const SET_EXTRA = [   // sections that are not plain settings; they are listed i
   { id: 'about', title: 'About & updates', desc: 'Version and updating.', kw: 'version update about' },
 ];
 const SETQ = { q: '', sec: '' };   // sec: the section shown on phones (one at a time)
+// open Settings at one section: scrolled to it on wider screens, the one section shown on phones
+function openSettingsAt(id) {
+  SETQ.q = ''; SETQ.sec = id;
+  showView('settings');
+  const el = $('sg_' + id);
+  if (el && document.documentElement.dataset.w !== 'phone') el.scrollIntoView({ block: 'start' });
+}
+// a link to a settings section, for hints elsewhere in the app ("set your names in Settings → Library & accounts")
+const setLink = (id = 'general', text = 'Settings → Library & accounts') => `<button type="button" class="link" data-setgo="${id}">${esc(text)}</button>`;
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-setgo]'); if (b) { e.preventDefault(); openSettingsAt(b.dataset.setgo); } });
 const setItems = () => SETTINGS_SCHEMA.flatMap(g => g.items);
 
 function setControl(it) {

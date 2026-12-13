@@ -88,12 +88,15 @@ function renderPzStats() {
     const [s, t] = st.by[i + 1] || [0, 0], h = t ? Math.max(6, Math.round(58 * Math.min(1, t / Math.max(1, ...Object.values(st.by).map(x => x[1]))))) : 3;
     return `<div class="pzbar" title="Level ${i + 1}: ${s} solved of ${t}"><i style="height:${h}px"><b style="height:${t ? Math.round(100 * s / t) : 0}%"></b></i><span>${i + 1}</span></div>`;
   }).join('');
+  const tried = Object.entries(st.by).filter(([, [, t]]) => t).map(([lv, [s, t]]) => `level ${lv}: ${s} of ${t} solved without a mistake`);
+  const barsLabel = tried.length ? 'Puzzles tried per level: ' + tried.join('; ') : 'No puzzles tried yet';
   el.innerHTML = `<div class="stats"><div class="stat"><div class="k">Puzzle rating</div><div class="v">${st.rating}</div><div class="s">starts at 800</div></div>
     <div class="stat"><div class="k">Solved</div><div class="v">${st.solved}</div><div class="s">${att ? Math.round(100 * st.solved / att) + '% first-try' : 'none yet'}</div></div>
     <div class="stat"><div class="k">Streak</div><div class="v">${st.streak}</div><div class="s">best ${st.best}</div></div></div>
+    <div class="sect">By level</div><div class="pzbars" role="img" aria-label="${esc(barsLabel)}">${bars}</div>
+    <p class="note" style="margin:2px 0 0">${tried.length ? 'Puzzles tried per level; the coloured part was solved without a mistake.' : 'Solve puzzles to see how you do at each level.'}</p>
     <div class="sect">Puzzle days</div><div id="pzCal"></div>
-    <div class="pzbars" aria-label="Puzzles by level">${bars}</div>
-    <div class="sect">Rating history</div><div id="pzRatingCh" class="chartbox"></div><p class="note" style="margin:2px 0 0">Bars: puzzles tried per level (dark part = solved without a mistake).</p>
+    <div class="sect">Rating history</div><div id="pzRatingCh" class="chartbox"></div>
     <details class="manage"><summary>Manage training data</summary><div class="row tight"><button class="btn ghost sm danger" id="pzReset">Reset record</button><button class="btn ghost sm danger" id="pzClear">Delete all stored puzzles</button></div></details>`;
   renderPzCalendar(st);
   const hp = pzHistory().map(([t, y]) => ({ t, y }));
@@ -204,7 +207,7 @@ async function pzMine(want, eng, sig, onFound, accept, stopNow, busy, existing) 
   }
   if (!cands.length) {
     PZ.msg = want.src === 'mine'
-      ? (mine.size ? 'No usable mistakes in your analysed games yet. Analyse more of your games (Review or Chess.com → Analyse games), then try again.' : 'Set your username in Settings → General (or press “This is me” on the Chess.com page) so I know which games are yours.')
+      ? (mine.size ? 'No usable mistakes in your analysed games yet. Analyse more of your games (Review or Chess.com → Analyse games), then try again.' : 'Set your username in Settings → Library & accounts (or press “This is me” on the Chess.com page) so I know which games are yours.')
       : 'Your Library has no analysed games with a clear mistake yet. Analyse some games first.';
     return null;
   }

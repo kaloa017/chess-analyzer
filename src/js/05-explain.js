@@ -236,8 +236,15 @@ function pvSacrifice(fen, ucis, maxPlies = 10) {
   let sac = 0;
   for (let i = 1; i < mv.length; i += 2) {                       // opponent plies
     const m = mv[i]; if (!m.cap || m.flag === 'e') continue;
-    const next = mv[i + 1];
+    const next = mv[i + 1], before = mv[i - 1];
     if (next && next.cap && next.to === m.to) continue;          // immediately recaptured: an exchange, judged at the end of the chain
+    // the opponent only took back on a square where we had just captured something of (about) the same value: an even
+    // trade we started, not a sacrifice, even when an earlier sacrifice in the line still leaves us behind (3.18.0)
+    if (before && before.cap && before.to === m.to && pv(before.cap) >= pv(m.cap) - 1) continue;
+    // the piece was put there by a later move of ours that was not a recapture: that later move makes the sacrifice,
+    // not the move being judged (10. Nxb5 Na6 O-O-O Rb8 Nd6+ Qxd6: the knight is given up on move 12, 3.18.0)
+    let j = i - 1; while (j >= 0 && mv[j].to !== m.to) j -= 2;
+    if (j >= 2 && !(mv[j - 1].cap && mv[j - 1].to === m.to)) continue;
     // a real sacrifice: after the opponent's capture we are down about the value of the piece (at most 1 point of compensation)
     if (bal[i] <= -(pv(m.cap) - 1)) sac = Math.max(sac, pv(m.cap));
   }
