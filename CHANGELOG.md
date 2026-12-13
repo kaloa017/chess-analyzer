@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.15.1
+- Phones: opening the Report (or any other tab) in the analysis sheet now shows it from the top, right under the sheet header. Before, the sheet kept the old scroll position, so the report's summary could be scrolled out of view.
+- "The game in brief" only names a **turning point** when a move actually changed who was better (ahead → level, or level → behind). A costly move that left the balance as it was is called the biggest slip instead.
+
 ## 3.15.0
 **A friendlier report**
 - **"The game in brief" talks to you** in your own games (when your names are set in Settings → Library & accounts): "You won by checkmate…", "a mistake by you", "Your accuracy fell from 88 in the opening to 61 in the middlegame".

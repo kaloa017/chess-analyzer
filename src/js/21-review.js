@@ -224,8 +224,16 @@ function renderCoach() {
 function showTab(t, auto = false) {
   if (!['review', 'moves', 'explain', 'how'].includes(t)) return;
   if (auto) { if (S.tab !== t && S.tabBack == null) S.tabBack = S.tab; } else S.tabBack = null;
+  const changed = S.tab !== t;
   S.tab = t; renderAll.howDone = false;
   if (S.game && S.game.plies.length) renderAll(false); else renderPanel();
+  // another tab starts at its top: the panel scrolls back, and in the phone sheet the tab bar comes to the top
+  if (changed) {
+    const pn = $('panel'); if (pn) pn.scrollTop = 0;
+    const sh = $('right'), tc = $('tabcard');
+    const hd = $('sheetHd'), hdH = hd ? hd.offsetHeight : 0;   // the sheet's sticky header covers the top of the sheet
+    if (sh && tc && isPhone() && sh.scrollHeight > sh.clientHeight) sh.scrollTop = Math.max(0, sh.scrollTop + tc.getBoundingClientRect().top - sh.getBoundingClientRect().top - hdH - 6);
+  }
   fitSoon();
 }
 function tabBack() { if (S.tabBack != null) { const t = S.tabBack; S.tabBack = null; S.tab = t; renderAll.howDone = false; } }
@@ -356,15 +364,16 @@ function gameStory(r, game) {
     out.push(`${Nm(win)} won ${how} after ${full} moves${more ? (more === win ? `, playing the more accurate game${accTxt}` : `, despite the lower accuracy${accTxt}`) : accOk ? ', with both sides equally accurate' : ''}.`);
   } else if (res === '1/2-1/2') out.push(`The game was drawn ${drawHow || ''} after ${full} moves${more ? `; ${nm(more)} played the more accurate game${accTxt}` : ''}.`.replace(/ +/g, ' '));
   else out.push(`The game stopped without a result after ${full} moves${more ? `; so far ${nm(more)} has played more accurately${accTxt}` : ''}.`);
-  // 2. turning point: the inaccurate move that cost the most where it mattered — a move that throws away a win, an
-  //    advantage or equality counts fully; a slip by a side that stays clearly better counts a third (it is not a turn)
-  const ww = r.winsWhite || [], mv = (k, c) => (c === 'w' ? ww[k] : 100 - ww[k]);
+  // 2. turning point: the inaccurate move that cost the most where it changed who is better (ahead → level or behind,
+  //    level → behind, from the mover's side); a costly move that leaves the balance as it was is only a slip and
+  //    counts a third
+  const ww = r.winsWhite || [], mv = (k, c) => (c === 'w' ? ww[k] : 100 - ww[k]), band = v => (v >= 58 ? 1 : v > 42 ? 0 : -1);
   let tp = -1, best = 0, slip = false;
   r.moves.forEach((m, k) => {
     if (!m || !BAD.includes(m.cls) || ww[k] == null || ww[k + 1] == null) return;
     const c = game.plies[k].color, b = mv(k, c), a = mv(k + 1, c), d = b - a;
     if (d <= 0) return;
-    const stillAhead = a >= 70, sc = stillAhead ? d / 3 : d;
+    const stillAhead = band(a) === band(b), sc = stillAhead ? d / 3 : d;
     if (sc > best) { best = sc; tp = k; slip = stillAhead; }
   });
   if (tp >= 0 && best >= 10) {
