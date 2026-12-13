@@ -475,6 +475,22 @@ function renderFunStats(gs) {
   cards.push(card('Longest losing streak', st.loss.n || '–', st.loss.n ? `${d(st.loss.from)} – ${d(st.loss.to)}` : ''));
   cards.push(card('Longest unbeaten run', st.unbeaten.n || '–', st.unbeaten.n ? 'wins and draws' : ''));
   cards.push(card('Right now', st.current.n ? `${st.current.n} ${st.current.type === 'win' ? 'win' : st.current.type === 'loss' ? 'loss' : 'draw'}${st.current.n > 1 ? (st.current.type === 'loss' ? 'es' : 's') : ''}` : '–', 'in a row'));
+  // days, sessions and accuracy (ccDayStats / dayStreaks / ccAccuracyStats)
+  const daily = ccDaily(gs, CCV.user), dsx = ccDayStats(gs, CCV.user), ds = dayStreaks([...daily.keys()]);
+  const appAcc = {}; for (const [u, r] of Object.entries(CCV.results)) if (r && r.acc != null) appAcc[u] = r.acc;
+  const acc = ccAccuracyStats(gs, CCV.user, appAcc, 10), dk = k => fmtDate(dayKeyDate(k).getTime());
+  cards.push(card('Longest daily streak', ds.longest.n ? `${ds.longest.n} day${ds.longest.n > 1 ? 's' : ''}` : '–', ds.longest.n > 1 ? `${dk(ds.longest.from)} – ${dk(ds.longest.to)}` : 'playing every day in a row'));
+  cards.push(card('Current daily streak', `${ds.current} day${ds.current === 1 ? '' : 's'}`, ds.current ? 'keep it going: play today' : ds.last ? `last played ${dk(ds.last)}` : ''));
+  if (ds.longestBreak) cards.push(card('Longest break', `${ds.longestBreak.n} days`, `${dk(ds.longestBreak.from)} – ${dk(ds.longestBreak.to)}`));
+  if (ds.first) { const span = daysBetween(ds.first, localDay(Date.now()).key) + 1; cards.push(card('Days played', `${ds.active}`, `${pc(ds.active / Math.max(1, span))} of the ${span} days since ${dk(ds.first)} · ${(f.games / ds.active).toFixed(1)} games per day played`)); }
+  if (dsx && dsx.topMonth) { const [y, m] = dsx.topMonth.month.split('-').map(Number); cards.push(card('Most active month', `${MONTHS_SHORT[m - 1]} ${y}`, `${dsx.topMonth.games} games`)); }
+  if (dsx) cards.push(card('Longest session', `${dsx.sessions.longest.games} games`, `${fmtStampLocal(dsx.sessions.longest.start)} · ${fmtDuration((dsx.sessions.longest.end - dsx.sessions.longest.start) / 1000)} · ${pc(dsx.sessions.longest.score)} score`, 'Games with at most 30 minutes between them'));
+  if (dsx) cards.push(card('Sessions', `${dsx.sessions.count}`, `${dsx.sessions.avgGames.toFixed(1)} games per session on average`));
+  if (dsx && dsx.tilt.afterLossN >= 5 && dsx.tilt.afterWinN >= 5) cards.push(card('Tilt check', `${pc(dsx.tilt.afterLoss)} after a loss`, `${pc(dsx.tilt.afterWin)} after a win (next game in the same session)`, 'Your score in the game right after a loss, and right after a win, when you kept playing'));
+  if (dsx && dsx.firstOfDay.firstN >= 5 && dsx.firstOfDay.laterN >= 5) cards.push(card('First game of the day', pc(dsx.firstOfDay.first), `${pc(dsx.firstOfDay.later)} in the day's later games`));
+  if (acc.best) cards.push(card('Highest accuracy', acc.best.acc.toFixed(1), `vs ${esc(acc.best.opp)} · ${d(acc.best.t)} · ${acc.best.moves} moves (${acc.best.src})`, `Games where you made at least ${acc.minMoves} moves`));
+  if (acc.worst && acc.eligible > 1) cards.push(card('Lowest accuracy', acc.worst.acc.toFixed(1), `vs ${esc(acc.worst.opp)} · ${d(acc.worst.t)} · ${acc.worst.moves} moves`, `Games where you made at least ${acc.minMoves} moves`));
+  if (acc.n) cards.push(card('Average accuracy', acc.avg.toFixed(1), `over ${acc.n} game${acc.n === 1 ? '' : 's'} with an accuracy`));
   if (f.time.timedGames) cards.push(card('Time at the board', fmtDuration(f.time.total), `${f.time.timedGames} timed games · avg ${fmtDuration(f.time.avg)}`));
   if (f.time.longest) cards.push(card('Longest game', fmtDuration(f.time.longest.sec), `vs ${esc(f.time.longest.opp)} · ${d(f.time.longest.t)}`));
   if (f.moves.avg) cards.push(card('Average game', `${f.moves.avg.toFixed(0)} moves`, f.moves.longest ? `longest ${f.moves.longest.n} moves vs ${esc(f.moves.longest.opp)}` : ''));
@@ -486,8 +502,8 @@ function renderFunStats(gs) {
   cards.push(card('Busiest day', f.busiestDate.games + ' games', `${esc(d(new Date(...f.busiestDate.day.split('-').map((x, i) => (i === 1 ? +x - 1 : +x))).getTime()))} · ${f.activeDays} active days`));
   if (f.topBeaten) cards.push(card('Highest-rated win', f.topBeaten.rating, `vs ${esc(f.topBeaten.opp)} · ${d(f.topBeaten.t)}`));
   if (f.upset) cards.push(card('Biggest upset', `+${f.upset.gap}`, `beat ${esc(f.upset.opp)} (${f.upset.oppRating}) as ${f.upset.mine}`));
-  if (f.bestDayGain) cards.push(card('Best rating day', `+${f.bestDayGain.net}`, `${esc(f.bestDayGain.day)} · ${f.bestDayGain.cls}`));
-  if (f.worstDayLoss) cards.push(card('Roughest rating day', `${f.worstDayLoss.net}`, `${esc(f.worstDayLoss.day)} · ${f.worstDayLoss.cls}`));
+  if (f.bestDayGain) cards.push(card('Best rating day', `+${f.bestDayGain.net}`, `${esc(fmtDate(dayKeyDate(f.bestDayGain.day).getTime()))} · ${f.bestDayGain.cls}`));
+  if (f.worstDayLoss) cards.push(card('Roughest rating day', `${f.worstDayLoss.net}`, `${esc(fmtDate(dayKeyDate(f.worstDayLoss.day).getTime()))} · ${f.worstDayLoss.cls}`));
   Object.entries(f.peak).forEach(([c, p]) => cards.push(card(`Peak ${c}`, p.rating, d(p.t))));
   if (f.favouriteOpponent && f.favouriteOpponent.games > 1) cards.push(card('Most played opponent', esc(f.favouriteOpponent.name), `${f.favouriteOpponent.games} games · ${f.favouriteOpponent.win}W ${f.favouriteOpponent.draw}D ${f.favouriteOpponent.loss}L`));
   if (f.nemesis) cards.push(card('Nemesis', esc(f.nemesis.name), `${f.nemesis.win}W ${f.nemesis.draw}D ${f.nemesis.loss}L`));
@@ -496,13 +512,79 @@ function renderFunStats(gs) {
   cards.push(card('Resignations', `${fin.resignedThem} won · ${fin.resignedMe} lost`, fin.stalemates ? `${fin.stalemates} stalemates` : ''));
   cards.push(card('White vs Black', `${pc(f.colour.white)} / ${pc(f.colour.black)}`, `score with White (${f.colour.whiteGames}) and Black (${f.colour.blackGames})`));
   const ops = f.openings.length ? `<div class="sect">Most played openings</div><table class="glist sm"><tbody>${f.openings.map(o => `<tr><td>${o.side === 'white' ? '⬜' : '⬛'} ${esc(o.name)}</td><td class="nowrap">${o.games} games</td><td class="nowrap"><span class="res-w">${o.win}</span>/<span class="res-d">${o.draw}</span>/<span class="res-l">${o.loss}</span></td><td>${pc(o.score)}</td></tr>`).join('')}</tbody></table>` : '';
-  host.innerHTML = `<div class="funs">${cards.join('')}</div>
+  host.innerHTML = `<div class="sect" style="margin-top:0">Activity</div><div id="funCal"></div>
+    <div class="funs" style="margin-top:12px">${cards.join('')}</div>
+    <div class="sect">When you play</div><div id="funPunch"></div>
     <div class="grid2" style="margin-top:12px"><div><div class="sect" style="margin-top:0">Games by hour of the day</div><div id="funHours" class="chartbox"></div></div><div><div class="sect" style="margin-top:0">Games by weekday</div><div id="funDays" class="chartbox"></div></div></div>${ops}
     <div class="sect">Opponents by country</div><div id="ccCountries"></div>`;
+  renderFunCalendar(daily, acc);
+  if (dsx) renderPunch(dsx.punch);
   renderCountries(gs); ccLoadCountries(gs);
   const stack = arr => [{ name: 'Wins', color: '#86b54f', values: arr.map(e => e.win) }, { name: 'Draws', color: '#9a988f', values: arr.map(e => e.draw) }, { name: 'Losses', color: '#d9594c', values: arr.map(e => e.loss) }];
   barChart($('funHours'), { labels: f.hours.map((_, i) => String(i).padStart(2, '0')), stacks: stack(f.hours), h: 170, tipTitle: i => `${hour(i)}–${String((i + 1) % 24).padStart(2, '0')}:00` });
   barChart($('funDays'), { labels: WEEKDAYS.map(x => x.slice(0, 3)), stacks: stack(f.weekdays), h: 170, tipTitle: i => WEEKDAYS[i] });
+}
+/* The GitHub-style calendar of the Fun statistics: one square per day, coloured by the chosen measure, for the last 12
+   months or one calendar year. CCV.cal = { metric, range }. */
+function renderFunCalendar(daily, acc) {
+  const host = $('funCal'); if (!host) return;
+  const cal = CCV.cal || (CCV.cal = { metric: 'games', range: 'last' });
+  const today = localDay(Date.now()).key, years = [...new Set([...daily.keys()].map(k => k.slice(0, 4)))].sort().reverse();
+  if (cal.range !== 'last' && !years.includes(cal.range)) cal.range = 'last';
+  const from = cal.range === 'last' ? addDays(today, -364) : `${cal.range}-01-01`, to = cal.range === 'last' ? today : (`${cal.range}-12-31` < today ? `${cal.range}-12-31` : today);
+  const inRange = [...daily.values()].filter(e => e.key >= from && e.key <= to);
+  const hasTime = inRange.some(e => e.sec > 0), hasAcc = [...acc.perDay.keys()].some(k => k >= from && k <= to);
+  const metrics = [['games', 'Games'], ['results', 'Results'], ['rating', 'Rating'], hasTime ? ['time', 'Time'] : null, hasAcc ? ['acc', 'Accuracy'] : null].filter(Boolean);
+  if (!metrics.some(m => m[0] === cal.metric)) cal.metric = 'games';
+  const M = cal.metric, sign = v => (v > 0 ? '+' + v : String(v)), lvl4 = (x, a, b, c) => (x >= c ? 4 : x >= b ? 3 : x >= a ? 2 : 1);
+  const thG = heatThresholds(inRange.map(e => e.games)), thT = heatThresholds(inRange.map(e => e.sec)), thR = heatThresholds(inRange.map(e => Math.abs(e.net)));
+  const score = e => (e.win + e.draw / 2) / e.games, dayAcc = k => { const a = acc.perDay.get(k); return a ? a.sum / a.n : null; };
+  const cell = k => {
+    const e = daily.get(k); if (!e) return null;
+    if (M === 'games') return { cls: 'l' + heatLevel(e.games, thG) };
+    if (M === 'time') return { cls: e.sec ? 'l' + heatLevel(e.sec, thT) : 'z' };
+    if (M === 'results') { const s = score(e); return { cls: s === 0.5 ? 'z' : s > 0.5 ? 'p' + lvl4(s, 0.625, 0.75, 0.875) : 'n' + lvl4(1 - s, 0.625, 0.75, 0.875) }; }
+    if (M === 'rating') return { cls: !e.rated || !e.net ? 'z' : (e.net > 0 ? 'p' : 'n') + heatLevel(Math.abs(e.net), thR) };
+    if (M === 'acc') { const a = dayAcc(k); return a == null ? { cls: 'z' } : { cls: 'l' + (a >= 90 ? 4 : a >= 80 ? 3 : a >= 70 ? 2 : 1) }; }
+    return null;
+  };
+  const tip = k => {
+    const e = daily.get(k), when = dayKeyDate(k).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    if (!e) return `${when}: no games`;
+    const a = dayAcc(k);
+    return `${when}: ${e.games} game${e.games > 1 ? 's' : ''} · ${e.win}W ${e.draw}D ${e.loss}L` + (e.rated ? ` · rating ${sign(e.net)}` : '') + (e.sec ? ` · ${Math.round(e.sec / 60)} min` : '') + (a != null ? ` · accuracy ${a.toFixed(1)}` : '');
+  };
+  // the line under the calendar, for the chosen measure and period
+  const G = inRange.reduce((t, e) => t + e.games, 0), st = dayStreaks(inRange.map(e => e.key), to);
+  const good = inRange.filter(e => score(e) > 0.5).length, bad = inRange.filter(e => score(e) < 0.5).length;
+  const net = inRange.reduce((t, e) => t + e.net, 0), bestR = inRange.reduce((a, e) => (!a || e.net > a.net ? e : a), null), worstR = inRange.reduce((a, e) => (!a || e.net < a.net ? e : a), null);
+  const secT = inRange.reduce((t, e) => t + e.sec, 0), most = inRange.reduce((a, e) => (!a || e.games > a.games ? e : a), null);
+  const dk = k => fmtDate(dayKeyDate(k).getTime());
+  const sum = !inRange.length ? 'No games in this period.'
+    : M === 'games' ? `<b>${G}</b> games on <b>${inRange.length}</b> days · longest streak ${st.longest.n} day${st.longest.n === 1 ? '' : 's'} · most in a day: ${most.games} (${dk(most.key)})`
+    : M === 'results' ? `<b>${good}</b> good days (more wins than losses) · <b>${bad}</b> bad days · ${inRange.length - good - bad} even`
+    : M === 'rating' ? `Net <b>${sign(net)}</b> over the period, all time controls together${bestR && bestR.net > 0 ? ` · best day ${sign(bestR.net)} (${dk(bestR.key)})` : ''}${worstR && worstR.net < 0 ? ` · worst day ${worstR.net} (${dk(worstR.key)})` : ''}`
+    : M === 'time' ? `<b>${fmtDuration(secT)}</b> at the board · ${fmtDuration(secT / Math.max(1, inRange.filter(e => e.sec).length))} per day played`
+    : (() => { const ks = [...acc.perDay.keys()].filter(k => k >= from && k <= to), b = ks.reduce((a, k) => (a == null || dayAcc(k) > dayAcc(a) ? k : a), null); return `Average accuracy per day: 90+ darkest, below 70 lightest · ${ks.length} days with reviewed games${b ? ` · best day ${dayAcc(b).toFixed(1)} (${dk(b)})` : ''}`; })();
+  const periodTxt = cal.range === 'last' ? 'the last 12 months' : cal.range;
+  host.innerHTML = `<div class="calbar"><div class="seg" role="group" aria-label="Measure">${metrics.map(([k, l]) => `<button data-m="${k}" class="${k === M ? 'on' : ''}" aria-pressed="${k === M}">${l}</button>`).join('')}</div>
+      <label class="sm mute">Period <select id="funCalRange"><option value="last">Last 12 months</option>${years.map(y => `<option value="${y}"${y === cal.range ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
+    ${calendarHtml({ from, to, cell, label: `Calendar of ${periodTxt}: ${G} games on ${inRange.length} days. ${sum.replace(/<[^>]+>/g, '')}`, legend: M === 'results' || M === 'rating' ? 'diverge' : 'level', legendWords: M === 'rating' ? ['Lost rating', 'Gained'] : ['Bad day', 'Good day'] })}
+    <p class="calsum">${sum}</p>`;
+  host.querySelectorAll('.seg button').forEach(b => b.onclick = () => { cal.metric = b.dataset.m; renderFunCalendar(daily, acc); });
+  $('funCalRange').value = cal.range;
+  $('funCalRange').onchange = e => { cal.range = e.target.value; renderFunCalendar(daily, acc); };
+  bindHeatTips(host, tip);
+}
+// weekday × hour of the day (local time): how much you play, and how you score, at each hour of the week
+function renderPunch(punch) {
+  const host = $('funPunch'); if (!host) return;
+  const days = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'], all = punch.flat(), th = heatThresholds(all.map(c => c.games));
+  let top = null; punch.forEach((row, r) => row.forEach((c, h) => { if (!top || c.games > top.c.games) top = { c, r, h }; }));
+  const hh = h => String(h).padStart(2, '0') + ':00';
+  host.innerHTML = punchHtml({ cell: (r, h) => ({ cls: 'l' + heatLevel(punch[r][h].games, th) }), label: top ? `Weekday and hour of your games. Busiest: ${days[top.r]} at ${hh(top.h)} (${top.c.games} games).` : 'Weekday and hour' }) +
+    (top && top.c.games ? `<p class="calsum">Busiest hour of the week: <b>${days[top.r]} ${hh(top.h)}–${hh((top.h + 1) % 24)}</b> (${top.c.games} games, ${Math.round(100 * (top.c.win + top.c.draw / 2) / top.c.games)}% score) · your time zone ${esc(tzLabel())}</p>` : '');
+  bindHeatTips(host, k => { const [r, h] = k.split(':').map(Number), c = punch[r][h]; return `${days[r]} ${hh(h)}–${hh((h + 1) % 24)}: ${c.games ? `${c.games} game${c.games > 1 ? 's' : ''} · ${c.win}W ${c.draw}D ${c.loss}L · ${Math.round(100 * (c.win + c.draw / 2) / c.games)}% score` : 'no games'}`; });
 }
 /* Opponents by country. Game records have no country, so each opponent's profile is looked up once (one request at a
    time, cached for a month) and the table fills in while that runs. */

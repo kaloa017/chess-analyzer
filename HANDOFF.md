@@ -57,6 +57,7 @@ src/js/19-motion.js    motion (piece/check/canvas animation), inkFor() text cont
 src/js/2*-3*.js        UI: 20-ui-core (boards, makeMarks right-click arrows, sounds, move previews .mvref)  21-review  22-retry  23-collection (Library)
                        24-chesscom (profiles, tabs)  25-settings  26-charts  27-calibration  28-puzzles  29-play (bot)
                        30-app (startup, updater)  31-quickstart (empty Review page: your games, recent reviews, paste PGN)
+                       32-openings (Openings page: catalogue, search, board, practise)
 src/assets/            stockfish, flags.json, openings, puzzles, icons, sounds/wood (the built-in sound set)
 desktop/               Electron main.cjs / preload.cjs (IPC: updates, native dialogs, fetch-json, cc-puzzle-stats, engine-*)
                        native-engine.cjs: spawns native Stockfish, downloads/installs it (installEngine), testable without Electron
@@ -119,6 +120,9 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 - Opponent countries (Fun statistics): `ccCountryStats` (16-funstats.js) + `ccLoadCountries`/`renderCountries` (24-chesscom.js) look up each opponent's profile one at a time via `ccClient.country` (30-day cache).
 - The Chess.com public API has no puzzle-rating history. The app reads the unofficial `https://www.chess.com/callback/tactics/stats/{user}/chart?daysAgo=N`. The browser may block this (CORS); the Electron IPC `fetch-json` is the fallback and only allows `chess.com/callback/` URLs.
 - Respect licences: GPL-3.0 app; Stockfish GPL; flags from country-flag-icons (MIT); see THIRD_PARTY_NOTICES.md. Don't commit Chess.com's sounds or other copyrighted assets.
+- **Openings page** (3.16.0, `32-openings.js`): data is `OPENINGS_DATA` (06-openings-data.js, Lichess chess-openings, CC0); the pure logic (`openingCatalogue`, `searchOpenings`, `openingRecord`, `lineSans`, `lineMovetext`) is in 06-openings.js and unit-tested. The Library also has an "Openings" *tab* with its own `renderOpenings(host)` in 23-collection.js; the page's renderer is `renderOpeningsPage()`. "Analyse on the board" calls `openGame(pgn, { study: true })`: `S.study` makes `runAnalysis` skip `Store.saveAnalysis`, so studied lines never become Library games. "Practise vs the bot" is `opPractise()` (replays the line into Play in free mode, then switches to bot mode).
+- **Fun statistics day logic** (3.16.0): `ccDaily`, `calendarGrid`, `dayStreaks`, `ccDayStats`, `ccAccuracyStats` (highest/lowest only for games with ≥10 of the player's moves), `puzzleDays` in 16-funstats.js; drawn by `calendarHtml`/`punchHtml` in 26-charts.js. Heat colours are theme variables `--l1..--l4`, `--n1..--n4`, `--hz`.
+- **Motion:** `motionOK()` honours the device's Reduce Motion unless `SET.motionOverride` is on (adds `html.motion-ok`, which switches off the CSS reduced-motion rules). On iPhones with Reduce Motion on, nothing moves without it.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`.
 
 ## 7. What to add next / make better (and how)

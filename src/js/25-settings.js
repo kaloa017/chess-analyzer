@@ -32,6 +32,7 @@ const SETTINGS_SCHEMA = [
     { k: 'textSize', type: 'select', label: 'Text size', opts: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
     { k: 'density', type: 'select', label: 'Density', opts: [['comfortable', 'Comfortable'], ['compact', 'Compact']], hint: () => 'Compact tightens rows and padding to show more at once.' },
     { k: 'reduceMotion', type: 'bool', label: 'Reduce motion', hint: () => 'Turns off all transitions and animations (also followed automatically if your system asks for it).' },
+    { k: 'motionOverride', type: 'bool', label: 'Animate even if the device asks for less motion', hint: () => (systemReducedMotion() ? 'Your device asks for reduced motion (on iPhone: Settings → Accessibility → Motion → Reduce Motion), so pieces and menus do not move. Turn this on to have animations in this app anyway.' : 'Only matters when your device’s Reduce Motion setting is on; it is off now.') },
     { k: 'startView', type: 'select', label: 'Open on', opts: [['review', 'Review'], ['collection', 'Library'], ['chesscom', 'Chess.com'], ['puzzles', 'Puzzles'], ['play', 'Play']], hint: () => 'The page shown when the app starts. “Review” opens the import window when no game is loaded.' },
   ] },
   { id: 'movelist', title: 'Move list & review panel', desc: 'What each move line says and where explanations appear.', kw: 'moves list compact expand collapse explanation details panel focus coach visible', items: [

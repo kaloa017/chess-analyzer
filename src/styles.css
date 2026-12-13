@@ -347,7 +347,7 @@ dialog .bd{padding:12px;overflow:auto;max-height:calc(var(--vh,100vh) * .9 - 50p
 #toast.err{border-left-color:var(--bad)}#toast.ok{border-left-color:var(--good)}
 #charttip{position:fixed;z-index:70;background:var(--panel);border:1px solid var(--line2);padding:5px 8px;font-size:12px;pointer-events:none}
 body.retrying #lines,body.retrying #evalgraph{opacity:.35;pointer-events:none}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media (prefers-reduced-motion:reduce){html:not(.motion-ok) *,html:not(.motion-ok) *::before,html:not(.motion-ok) *::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 #btnBack{display:inline-flex;align-items:center;gap:6px;padding:0 10px;height:30px}
 #btnBack svg{width:14px;height:14px;fill:currentColor}
 #btnBack:disabled{opacity:.35;cursor:default}
@@ -767,7 +767,7 @@ html[data-w=phone] .sheetx{display:flex;flex-direction:column;gap:8px;margin:0 0
 html[data-w=phone] .sheetx .tools{display:flex;flex-wrap:wrap;gap:6px}
 html[data-w=phone] .sheetx .evalgraph{display:block;order:0}
 html.reduce-motion #right,body.reduce-motion #right{transition:none!important}
-@media (prefers-reduced-motion:reduce){html[data-w=phone] #right{transition:none}}
+@media (prefers-reduced-motion:reduce){html:not(.motion-ok)[data-w=phone] #right{transition:none}}
 /* no game yet: the quick start takes the board's place */
 html[data-w=phone] #view-review.nogame #left>:not(#qsTop){display:none}
 html[data-w=phone] #view-review.nogame #right,html[data-w=phone] #view-review.nogame ~ .sheetbg{display:none}
@@ -801,7 +801,7 @@ html[data-w=phone] .vsheet .sheethd .grab{position:absolute;left:50%;top:3px;wid
 html[data-w=phone] .vsheet .vsheetx{display:flex;flex-direction:column;gap:10px}
 html[data-w=phone] .vsheet .panel{margin:0}
 html[data-w=phone] .vbg:not([hidden]){display:block;position:fixed;inset:0;bottom:calc(56px + var(--sab));z-index:57;background:rgba(0,0,0,.45)}
-@media (prefers-reduced-motion:reduce){html[data-w=phone] .vsheet{transition:none}}
+@media (prefers-reduced-motion:reduce){html:not(.motion-ok)[data-w=phone] .vsheet{transition:none}}
 body.reduce-motion .vsheet{transition:none!important}
 html[data-w=phone] :is(#view-puzzles,#view-play) .puzright{width:100%;max-width:none}
 html[data-w=phone] #plCtl :is(p.sm.mute,p.note){display:none}
@@ -867,7 +867,7 @@ html[data-w=phone] #evalbar.horiz{width:var(--sq);height:16px;margin:0;border-ra
 html[data-w=phone] #evalbar.horiz #evalfill{top:0;bottom:0;transition:width .3s}
 html[data-w=phone] #evalbar.horiz #evaltxt{top:0;bottom:0;display:flex;align-items:center;padding:0 5px;font-size:10px;letter-spacing:0;left:auto;right:auto}
 html[data-w=phone] #view-review .player{width:var(--sq);max-width:100%;margin-left:auto;margin-right:auto;padding-left:0}
-@media (prefers-reduced-motion:reduce){html[data-w=phone] #evalbar.horiz #evalfill{transition:none}}
+@media (prefers-reduced-motion:reduce){html:not(.motion-ok)[data-w=phone] #evalbar.horiz #evalfill{transition:none}}
 @media (max-height:620px){html[data-w=phone] .pcoach{height:46px}html[data-w=phone] .pcoach .pcbub{font-size:12.5px;line-height:1.25}}
 
 /* ---------- motion (19-motion.js) ---------- */
@@ -930,10 +930,10 @@ html[data-w=phone].sheet #right,html[data-w=phone] .vsheet.open{transition-timin
 /* evaluation bar settles smoothly */
 #evalfill{transition:height .45s cubic-bezier(.22,1,.36,1)}
 html[data-w=phone] #evalbar.horiz #evalfill{transition:width .45s cubic-bezier(.22,1,.36,1)}
-@media (prefers-reduced-motion:reduce){.tabs>.ink,#nav>.ink{transition:none}#evalfill,html[data-w=phone] #evalbar.horiz #evalfill{transition:none}.btn:active:not(:disabled){transform:none}}
+@media (prefers-reduced-motion:reduce){html:not(.motion-ok) .tabs>.ink,html:not(.motion-ok) #nav>.ink{transition:none}html:not(.motion-ok) #evalfill,html:not(.motion-ok)[data-w=phone] #evalbar.horiz #evalfill{transition:none}html:not(.motion-ok) .btn:active:not(:disabled){transform:none}}
 body.reduce-motion .btn:active:not(:disabled){transform:none}
 body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation-delay:0s!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-delay:0s!important}}
+@media (prefers-reduced-motion:reduce){html:not(.motion-ok) *,html:not(.motion-ok) *::before,html:not(.motion-ok) *::after{animation-delay:0s!important}}
 
 /* ---------- move references (hover / tap to see the position) ---------- */
 .mvref{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 55%,transparent);cursor:pointer;border-radius:3px;white-space:nowrap}
@@ -977,3 +977,96 @@ a:focus-visible,summary:focus-visible,[tabindex]:focus-visible,[role=button]:foc
 .privacy p{margin:6px 0}.privacy ul{margin:4px 0 8px;padding-left:20px}.privacy li{margin:3px 0}
 /* report tables: keep the two player columns apart */
 .rtab thead th.n,.rtab td.n{padding-left:14px}.rtab thead th{max-width:110px}
+/* ---------- GitHub-style heat maps (calendarHtml / punchHtml) ---------- */
+:root{--cs:11px;--heat0:rgba(255,255,255,.07);--l1:#0e4429;--l2:#006d32;--l3:#26a641;--l4:#39d353;--n1:#4b1f1b;--n2:#7d2a24;--n3:#b33a2f;--n4:#e5574b;--hz:#5f6168}
+html[data-theme=light]{--heat0:#ebedf0;--l1:#9be9a8;--l2:#40c463;--l3:#30a14e;--l4:#216e39;--n1:#ffd3cd;--n2:#ff9c90;--n3:#e5574b;--n4:#a9342a;--hz:#b9bbc0}
+.heat{display:flex;flex-direction:column;gap:6px;width:max-content;max-width:100%}
+.heatwrap:focus-visible,.punchgrid:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.heatwrap{display:flex;gap:0;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.heatdays{display:grid;grid-template-rows:14px repeat(7,var(--cs));row-gap:3px;font-size:10px;color:var(--mute);line-height:var(--cs);flex:none;position:sticky;left:0;z-index:2;background:var(--panel);padding-right:4px}
+.heatmain{display:flex;flex-direction:column;gap:3px}
+.heatmon{display:grid;grid-auto-flow:column;grid-auto-columns:var(--cs);column-gap:3px;height:11px;font-size:10px;color:var(--mute);white-space:nowrap;line-height:11px}
+.heatmon small{font-size:9px;color:var(--faint)}
+.heatcells{display:grid;grid-template-rows:repeat(7,var(--cs));grid-auto-flow:column;grid-auto-columns:var(--cs);gap:3px}
+.heat i{display:block;width:var(--cs);height:var(--cs);border-radius:2px;background:var(--heat0)}
+.heat i.x{background:none}
+.heat i.l1,.heat i.p1{background:var(--l1)}.heat i.l2,.heat i.p2{background:var(--l2)}.heat i.l3,.heat i.p3{background:var(--l3)}.heat i.l4,.heat i.p4{background:var(--l4)}
+.heat i.n1{background:var(--n1)}.heat i.n2{background:var(--n2)}.heat i.n3{background:var(--n3)}.heat i.n4{background:var(--n4)}.heat i.z{background:var(--hz)}
+.heat i.today{outline:1px solid var(--text2);outline-offset:0}
+.heat i[data-k]{cursor:pointer;transition:transform .12s}
+.heat i.on,.heat i[data-k]:hover{transform:scale(1.35);outline:1px solid var(--text);outline-offset:0;position:relative;z-index:1}
+.heatleg{display:flex;align-items:center;gap:3px;font-size:10.5px;color:var(--mute);justify-content:flex-end}
+.heatleg span{margin:0 3px}
+.punchgrid{display:grid;grid-template-columns:28px repeat(24,var(--cs));gap:3px;font-size:10px;color:var(--mute);line-height:var(--cs);overflow-x:auto}
+.punchgrid .pd{line-height:var(--cs)}
+#heatTip{position:fixed;z-index:95;background:var(--raise);color:var(--text);border:1px solid var(--line2);border-radius:6px;padding:5px 9px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.4);pointer-events:none;max-width:280px}
+.calbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
+.calbar select{font:inherit;font-size:12px;padding:2px 6px;border-radius:var(--r);border:1px solid var(--line2);background:var(--panel2);color:var(--text)}
+.calsum{font-size:12px;color:var(--text2);margin:6px 0 0}
+html[data-w=phone] .heat{--cs:10px}
+/* Phone sheets and dialogs stay below the app's top bar. In an iPhone home-screen web app the page runs under the
+   status bar; iOS blurs the top edge and keeps touches there for itself, so a sheet that grew into that area had a
+   blurred header whose Close button could not be tapped. */
+html[data-w=phone] #right{top:auto}   /* the desktop side panel's sticky top:62px must not pin the phone sheet */
+html[data-w=phone] #right,html[data-w=phone] .vsheet{max-height:min(calc(var(--vh,100vh) * .82),calc(var(--vh,100vh) - var(--sat) - 56px - var(--sab) - 58px))}
+html[data-w=phone] dialog{max-height:calc(var(--vh,100vh) - var(--sat) - var(--sab) - 72px);margin-top:calc(var(--sat) + 8px)}
+/* the Play verdict's classification symbol needs a size (Safari collapses an unsized SVG in a flex circle) */
+.plverdict .big>svg{display:block;flex:none;width:70%;height:70%}
+@media (min-width:900px){html:not([data-w=phone]) .heat{--cs:14px}html:not([data-w=phone]) .heatmon,html:not([data-w=phone]) .heatdays{font-size:11px}}
+/* ---------- Openings page (32-openings.js) ---------- */
+.opbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 10px}
+.opq{flex:1 1 280px;display:flex}
+.opq input{flex:1;min-width:0;width:100%;font:inherit;font-size:13px;padding:7px 10px;border-radius:var(--r);border:1px solid var(--line2);background:var(--panel2);color:var(--text)}
+.opq input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.opbar select{font:inherit;font-size:12px;padding:3px 6px;border-radius:var(--r);border:1px solid var(--line2);background:var(--panel2);color:var(--text)}
+.oplay{display:grid;grid-template-columns:minmax(280px,380px) 1fr;gap:12px;align-items:start}
+.oplist{max-height:calc(var(--vh,100vh) - 210px);overflow:auto}
+.opdetail{min-width:0}
+.oprow{display:grid;grid-template-columns:1fr auto;grid-template-areas:"n e" "m e" "me me";gap:1px 10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 12px;color:var(--text);cursor:pointer;font:inherit}
+.oprow:hover{background:var(--panel2)}
+.oprow.on{background:var(--accent-bg);box-shadow:inset 3px 0 0 var(--accent)}
+.oprow.on .opm,.oprow.on .mute{color:var(--text2)}
+.oprow .opn{grid-area:n;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.oprow .opm{grid-area:m;font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.oprow .eco{grid-area:e;align-self:center}
+.oprow .opme{grid-area:me;font-size:11px;color:var(--good)}
+.oprow.sm .opn{font-size:12.5px}
+.eco{font-size:11px;font-weight:700;letter-spacing:.03em;color:var(--text2);background:var(--panel2);border:1px solid var(--line2);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.eco.big{font-size:12.5px;padding:2px 7px}
+.ophint{padding:8px 12px;border-bottom:1px solid var(--line)}
+.ophead{display:flex;align-items:center;gap:10px}
+.ophead h3{margin:0;font-size:19px}
+.opvar{font-size:14px;color:var(--text2);margin:2px 0 10px}
+.opgrid{display:grid;grid-template-columns:minmax(240px,360px) 1fr;gap:16px;align-items:start}
+.opboardcol .cvframe{width:100%}
+.opboardcol canvas{width:100%;height:auto;display:block}
+.opnav{justify-content:center;margin-top:6px;align-items:center}
+.opmoves{line-height:2;font-size:14px}
+.opmoves .no{color:var(--mute);margin-right:2px;font-size:12.5px}
+.opmv{background:none;border:0;padding:1px 5px;border-radius:4px;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
+.opmv:hover{background:var(--panel2)}
+.opmv.on{background:var(--accent);color:var(--accent-ink)}
+.opnext,.opchips{display:flex;flex-wrap:wrap;gap:6px}
+.opnext .chip,.opchips .chip{cursor:pointer;font:inherit;font-size:12.5px;padding:4px 9px;border-radius:14px;border:1px solid var(--line2);background:var(--panel2);color:var(--text)}
+.opnext .chip:hover,.opchips .chip:hover{border-color:var(--accent)}
+.opact{margin:6px 0 4px}
+.opvars{border:1px solid var(--line);border-radius:6px;max-height:340px;overflow:auto}
+.opback{display:none}
+@media (max-width:1000px){.opgrid{grid-template-columns:1fr}.opboardcol{max-width:420px}}
+@media (max-width:820px){.oplay{grid-template-columns:1fr}}
+html[data-w=phone] body:has(#view-openings:not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
+html[data-w=phone] #view-openings:not([hidden]){display:flex;flex-direction:column;height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:hidden;box-sizing:border-box;padding-top:8px;padding-bottom:8px}
+html[data-w=phone] #view-openings .pagehd{display:none}
+html[data-w=phone] #view-openings .opbar{gap:6px;margin-bottom:8px}
+html[data-w=phone] #view-openings .opq{flex:1 1 0;min-width:0}
+html[data-w=phone] #view-openings .opbar>label.sm{display:flex;align-items:center;gap:6px;order:2}
+html[data-w=phone] #view-openings .opbar>label.sm select{min-height:34px;max-width:120px}
+html[data-w=phone] #view-openings .opbar .seg{order:3;flex:1 1 100%;display:flex}
+html[data-w=phone] #view-openings .opbar .seg button{flex:1;padding:4px 2px;min-height:32px;font-size:12.5px}
+html[data-w=phone] #view-openings #opBody{flex:1;min-height:0;display:flex;flex-direction:column}
+html[data-w=phone] #view-openings .oplay{flex:1;min-height:0;display:flex;flex-direction:column}
+html[data-w=phone] #view-openings .oplist{flex:1;min-height:0;max-height:none;overscroll-behavior:contain}
+html[data-w=phone] #view-openings .opdetail{display:none}
+html[data-w=phone] #view-openings.op-open .oplist,html[data-w=phone] #view-openings.op-open .opbar{display:none}
+html[data-w=phone] #view-openings.op-open .opdetail{display:block;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+html[data-w=phone] #view-openings .opback{display:inline-flex;margin:0 0 8px}

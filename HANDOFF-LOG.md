@@ -2,7 +2,20 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
-## 2026-12-13 · Claude (claude.ai), Project Nighthawk + Kasper's requests · 3.11.1 → 3.15.2
+## 2026-12-13 (evening) · Claude (claude.ai) · 3.15.2 → 3.16.0
+
+Kasper asked for: GitHub-style day diagrams and more fun stats; highest accuracy only from games with ≥10 moves; the iPhone home-screen app's analysis sheet top was under the status bar (blurred, untappable); "no animations in Play, and why do the icons look different"; an opening catalogue.
+
+**Done (3.16.0)**
+- Activity calendar (games/results/rating/time/accuracy, last 12 months or a year), weekday × hour grid, 12 new day cards, puzzle-days calendar.
+- Phone sheet: the desktop `.side{top:62px}` pinned it under the status bar → `html[data-w=phone] #right{top:auto}` + a max-height below the top bar.
+- Play: animations work in Chromium (free and bot moves, drag); the likely cause on Kasper's iPhone is **iOS Reduce Motion**, so there is a new setting "Animate even if the device asks for less motion". Play badges now draw the real SVG icons (`drawClsBadge`) instead of text glyphs.
+- Openings page (see HANDOFF.md §6).
+
+**Verified:** unit 72; browser tests app 26, v311 6, v312 6, motion 2, a11y 3, v316 4 (incl. axe on the new pages, dark/light, desktop/phone); lint clean.
+**Not verified:** on Kasper's iPhone (the sheet fix was simulated with `--sat:59px`; whether Reduce Motion was the cause of "no animations").
+
+ + Kasper's requests · 3.11.1 → 3.15.2
 
 Kasper asked, in order: a mandatory phone board layout (7.5), Project Nighthawk (accuracy/engine/classification audit, WCAG 2.2 AA, EU review), "WCAG 2.2 for desktop UI as well", smooth and unusual animations (pieces, menus), king shake + red square on check, right-click red squares and planning arrows, "real chess noises like chess.com", the iPhone icon bug and green-for-Great chip (screenshot), "the move strip seems to be very buggy", a short human summary on the report, hover/tap move previews with underline, puzzle animations and drag, "is on-device puzzle generation possible" (yes: the Random source), and a whole-project review.
 

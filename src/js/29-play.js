@@ -418,10 +418,7 @@ function plDraw() {
   }
   if (last && last.rec) {   // classification badge on the moved piece, like the review board
     const [x, y] = xy(last.to), r = q * 0.2, cx = x + q - r * 0.9, cy = y + r * 0.9;
-    ctx.fillStyle = CLS[last.rec.cls].color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = q * 0.025; ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.round(r * 1.05)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(PL_GLYPH[last.rec.cls] || '', cx, cy + 1);
+    drawClsBadge(ctx, last.rec.cls, cx, cy, r, plDraw);
   }
   if (PL.marks && !PL.edit) PL.marks.paintCanvas(ctx);
   cvCoords('plBoard', PL.flip);

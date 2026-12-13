@@ -186,3 +186,58 @@ test('PGN: games pasted back to back without a blank line are split; promotions 
     assert.equal(L.parsePgn(`[SetUp "1"]\n[FEN "8/P7/8/8/8/8/8/k6K w - - 0 1"]\n\n1. ${san} Kb2 *`).plies.length, 2, san);
   assert.equal(L.parsePgn('[SetUp "1"]\n[FEN "8/P7/8/8/8/8/8/k6K w - - 0 1"]\n\n1. a8=N Kb2 *').plies[0].san, 'a8=N');
 });
+
+const JJ = v => JSON.parse(JSON.stringify(v));
+test('days: calendar grid (Monday first), streaks and breaks, puzzle days', () => {
+  const g = L.calendarGrid('2026-01-01', '2026-12-31');
+  assert.equal(g.weeks.length, 53);
+  assert.deepEqual(JJ(g.weeks[0].slice(0, 4)), [null, null, null, '2026-01-01'], '1 Jan 2026 is a Thursday');
+  assert.equal(g.weeks.flat().filter(Boolean).length, 365);
+  assert.deepEqual(JJ(g.months.map(m => m.month)), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  const s = L.dayStreaks(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-10', '2026-12-11', '2026-12-12'], '2026-12-13');
+  assert.deepEqual(JJ([s.longest.n, s.longest.from, s.current, s.longestBreak.n, s.longestBreak.from, s.longestBreak.to, s.active]), [3, '2026-12-01', 3, 6, '2026-12-04', '2026-12-09', 6]);
+  assert.equal(L.dayStreaks(['2026-12-01'], '2026-12-13').current, 0, 'a streak ends after a day without play');
+  assert.deepEqual(JJ(L.heatThresholds([1, 1, 2, 3, 5, 8, 13, 40])), [1, 1, 3, 8]);
+  assert.equal(L.heatLevel(0, [1, 1, 3, 8]), 0); assert.equal(L.heatLevel(40, [1, 1, 3, 8]), 4);
+  const t = new Date(2026, 11, 5, 12).getTime();
+  const pd = L.puzzleDays([[t, 810], [t + 6e4, 800], [t + 12e4, 812], [t + 864e5, 820]]);
+  assert.deepEqual(JJ([...pd.values()].map(e => [e.n, e.solved, e.net])), [[3, 2, 12], [1, 1, 8]]);
+});
+
+test('Chess.com day statistics: sessions, tilt, first game of the day, weekday × hour, highest accuracy needs 10 moves', () => {
+  const at = (d, h, m) => Math.round(new Date(2026, 10, d, h, m).getTime() / 1000);
+  const mk = (t, res, n = 30, acc = null, url = 'u' + t) => ({ url, end_time: t, rules: 'chess', time_class: 'blitz', white: { username: 'me', rating: 1000, result: res === 'win' ? 'win' : res === 'draw' ? 'agreed' : 'resigned' }, black: { username: 'x', rating: 1000, result: res === 'win' ? 'resigned' : res === 'draw' ? 'agreed' : 'win' }, accuracies: acc != null ? { white: acc, black: 50 } : undefined, pgn: Array.from({ length: n }, (_, i) => `${i + 1}. e4 e5`).join(' ') });
+  // Monday 2 Nov 2026: a session of three (loss, win, win), then one game in the evening; Tuesday: one game
+  const gs = [mk(at(2, 18, 0), 'loss', 4, 100), mk(at(2, 18, 10), 'win', 30, 91), mk(at(2, 18, 25), 'win', 30, 95.5), mk(at(2, 22, 0), 'draw'), mk(at(3, 9, 0), 'win', 12, 70)];
+  const d = L.ccDayStats(gs, 'me');
+  assert.equal(d.sessions.count, 3); assert.equal(d.sessions.longest.games, 3);
+  assert.deepEqual(JJ([d.tilt.afterLoss, d.tilt.afterLossN, d.tilt.afterWin, d.tilt.afterWinN]), [1, 1, 1, 1]);
+  assert.deepEqual(JJ([d.firstOfDay.first, d.firstOfDay.firstN]), [0.5, 2], 'first games: a loss and a win');
+  assert.equal(d.punch[0][18].games, 3, 'Monday 18:00'); assert.equal(d.punch[1][9].games, 1, 'Tuesday 09:00');
+  assert.deepEqual(JJ(d.topMonth), { month: '2026-11', games: 5 });
+  const daily = L.ccDaily(gs, 'me');
+  assert.deepEqual(JJ([...daily.values()].map(e => [e.key, e.games, e.win, e.draw, e.loss])), [['2026-11-02', 4, 2, 1, 1], ['2026-11-03', 1, 1, 0, 0]]);
+  const a = L.ccAccuracyStats(gs, 'me', {});
+  assert.equal(a.best.acc, 95.5, 'the 4-move game with 100 does not count for the highest');
+  assert.equal(a.worst.acc, 70); assert.equal(a.eligible, 3); assert.equal(a.n, 4);
+  assert.equal(L.ccAccuracyStats(gs, 'me', { [gs[3].url]: 99 }).best.acc, 99, "this app's accuracy is used when Chess.com has none");
+  assert.equal(L.pgnPlayerMoves('1. e4 {c} e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bb5 1-0', 'white'), 3);
+  assert.equal(L.pgnPlayerMoves('1. e4 e5 2. Nf3 Nc6 3. Bb5 1-0', 'black'), 2);
+});
+
+test('opening catalogue: families, search by name / ECO / moves, your record', () => {
+  const c = L.openingCatalogue();
+  assert.ok(c.lines.length > 3000 && c.families.length > 100);
+  const sic = c.byName.get('Sicilian Defense');
+  assert.equal(sic.group, '1.e4'); assert.deepEqual(JJ(L.lineSans(sic.root.ucis)), ['e4', 'c5']);
+  assert.equal(L.lineMovetext(['e4', 'c5', 'Nf3']), '1. e4 c5 2. Nf3');
+  assert.ok(L.searchOpenings('najdorf').every(l => /Najdorf/.test(l.name)));
+  assert.ok(L.searchOpenings('reti').some(l => l.name.startsWith('Réti Opening')), 'accents ignored');
+  assert.ok(L.searchOpenings('B90').length && L.searchOpenings('b90').every(l => l.eco === 'B90'));
+  const byMoves = L.searchOpenings('1.e4 c5 2.Nf3 d6 3.d4 cxd4 4.Nxd4 Nf6 5.Nc3 a6');
+  assert.equal(byMoves[0].name, 'Sicilian Defense: Najdorf Variation', 'moves (with numbers) find the lines that start with them, shortest first');
+  assert.equal(L.searchOpenings('e4 nf6')[0].family, 'Alekhine Defense', 'lower-case piece letters work');
+  const games = [{ opening: 'Sicilian Defense: Najdorf Variation', white: 'Me', black: 'x', result: '1-0' }, { opening: 'Sicilian Defense', white: 'x', black: 'me', result: '1-0' }, { opening: 'Sicilian Defense: Najdorf Variation', white: 'a', black: 'b', result: '0-1' }, { opening: 'French Defense', white: 'me', black: 'x', result: '1/2-1/2' }];
+  assert.deepEqual(JJ(L.openingRecord(games, 'Sicilian Defense', new Set(['me']))), { games: 2, win: 1, draw: 0, loss: 1, white: 1, black: 1 });
+  assert.equal(L.openingRecord(games, 'Sicilian Defense: Najdorf Variation', new Set(['me'])).games, 1);
+});

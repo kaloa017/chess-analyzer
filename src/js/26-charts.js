@@ -166,3 +166,64 @@ function evalChart(el, o) {
   el._chart = ch;
   return ch;
 }
+
+/* ---------- GitHub-style heat maps ----------
+   calendarHtml({ from, to, cell(key) -> { cls, tip }, label, legend: 'level'|'diverge', legendWords: [low, high] })
+   One square per day, weeks as columns (Monday first); cls is 'l1'..'l4' (green levels), 'p1'..'p4' / 'n1'..'n4'
+   (better / worse, for diverging data), 'z' (activity, neutral) or '' (nothing). The tip text is shown on hover / tap
+   (bindHeatTips). The grid scrolls sideways inside its box when the screen is narrow, starting at the newest week. */
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function calendarHtml(o) {
+  const { weeks, months } = calendarGrid(o.from, o.to, 1), today = localDay(Date.now()).key;
+  // month labels; one that would run into the previous label is left out (the year is shown on January and the first)
+  let lastEnd = -1;
+  const skipFirst = months.length > 1 && months[0].partial && months[1].col < 5;   // a sliver of a month: label the next one
+  const mon = months.map((m, i) => {
+    if (i === 0 && skipFirst) return '';
+    const year = m.month === 0 || i === (skipFirst ? 1 : 0), width = year ? 4 : 3;
+    if (m.col < lastEnd) return '';
+    lastEnd = m.col + width;
+    return `<span style="grid-column:${m.col + 1}">${MONTHS_SHORT[m.month]}${year ? ` <small>${m.year}</small>` : ''}</span>`;
+  }).join('');
+  const cells = weeks.map(w => w.map(k => {
+    if (!k) return '<i class="x"></i>';
+    const c = o.cell(k) || {};
+    return `<i class="${c.cls || ''}${k === today ? ' today' : ''}" data-k="${k}"></i>`;
+  }).join('')).join('');
+  const legend = o.legend === 'diverge'
+    ? `<span>${esc((o.legendWords || ['Worse'])[0])}</span><i class="n4"></i><i class="n2"></i><i class="z"></i><i class="p2"></i><i class="p4"></i><span>${esc((o.legendWords || ['', 'Better'])[1])}</span>`
+    : `<span>Less</span><i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>More</span>`;
+  // the part that scrolls sideways takes the keyboard focus (so arrow keys can scroll it) and carries the description
+  return `<div class="heat">
+    <div class="heatwrap" tabindex="0" role="img" aria-label="${esc(o.label || 'Calendar')}"><div class="heatdays" aria-hidden="true"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span></span></div>
+    <div class="heatmain"><div class="heatmon" aria-hidden="true">${mon}</div><div class="heatcells" style="--weeks:${weeks.length}">${cells}</div></div></div>
+    <div class="heatleg" aria-hidden="true">${legend}</div></div>`;
+}
+/* punchHtml({ rows: 7 × 24 values, cls(r, h) -> { cls, tip } }): weekday (Monday first) × hour of the day */
+function punchHtml(o) {
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const head = Array.from({ length: 24 }, (_, h) => `<span>${h % 3 === 0 ? String(h).padStart(2, '0') : ''}</span>`).join('');
+  const rows = days.map((d, r) => `<span class="pd">${d}</span>${Array.from({ length: 24 }, (_, h) => { const c = o.cell(r, h) || {}; return `<i class="${c.cls || ''}" data-k="${r}:${h}"></i>`; }).join('')}`).join('');
+  return `<div class="heat punch"><div class="punchgrid" tabindex="0" role="img" aria-label="${esc(o.label || 'Weekday and hour')}"><span></span>${head}${rows}</div>
+    <div class="heatleg" aria-hidden="true"><span>Less</span><i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>More</span></div></div>`;
+}
+/* hover (mouse) or tap (touch, pen) a square to see its tip; tip(key) -> text */
+function bindHeatTips(host, tip) {
+  let tipEl = $('heatTip');
+  if (!tipEl) { tipEl = document.createElement('div'); tipEl.id = 'heatTip'; tipEl.setAttribute('role', 'tooltip'); tipEl.hidden = true; document.body.appendChild(tipEl); }
+  const show = cell => {
+    const t = tip(cell.dataset.k); if (!t) return;
+    tipEl.textContent = t; tipEl.hidden = false;
+    const r = cell.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    tipEl.style.left = Math.min(Math.max(6, r.left + r.width / 2 - w / 2), innerWidth - w - 6) + 'px';
+    tipEl.style.top = (r.top - h - 8 < 4 ? r.bottom + 8 : r.top - h - 8) + 'px';
+    host.querySelectorAll('i.on').forEach(x => x.classList.remove('on')); cell.classList.add('on');
+  };
+  const hide = () => { tipEl.hidden = true; host.querySelectorAll('i.on').forEach(x => x.classList.remove('on')); };
+  host.onpointerover = e => { const c = e.target.closest('i[data-k]'); if (c && e.pointerType === 'mouse') show(c); };
+  host.onpointerout = e => { if (e.pointerType === 'mouse' && e.target.closest('i[data-k]')) hide(); };
+  host.onclick = e => { const c = e.target.closest('i[data-k]'); if (c) { if (c.classList.contains('on')) hide(); else show(c); } };
+  if (!bindHeatTips.global) { bindHeatTips.global = true; addEventListener('scroll', () => { const t = $('heatTip'); if (t) t.hidden = true; }, true); document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('heatTip')) $('heatTip').hidden = true; }); }
+  // the newest weeks are at the right: start there when the grid is wider than its box
+  host.querySelectorAll('.heatwrap').forEach(w => { w.scrollLeft = w.scrollWidth; });
+}

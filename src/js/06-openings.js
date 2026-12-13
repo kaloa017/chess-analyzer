@@ -1,6 +1,6 @@
 /* Hand-curated deeper main lines that extend book coverage beyond the named dataset endpoints. */
 const EXTRA_BOOK_LINES = [
-  ['King\'s Pawn Game', 'e4'], ['Queen\'s Pawn Game', 'd4'], ['English Opening', 'c4'], ['RÃ©ti Opening', 'Nf3'],
+  ['King\'s Pawn Game', 'e4'], ['Queen\'s Pawn Game', 'd4'], ['English Opening', 'c4'], ['Réti Opening', 'Nf3'],
   ['King\'s Pawn Game: Open Game', 'e4 e5'],
   ['King\'s Knight Opening', 'e4 e5 Nf3'],
   ['Ruy Lopez', 'e4 e5 Nf3 Nc6 Bb5'],
@@ -55,7 +55,7 @@ const EXTRA_BOOK_LINES = [
   ['Trompowsky Attack', 'd4 Nf6 Bg5 Ne4 Bf4 c5 f3 Qa5+ c3 Nf6 d5 Qb6 Qc2 e6'],
   ['King\'s Indian Defense', 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7'],
   ['King\'s Indian: Samisch', 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 f3 O-O Be3 e5 d5 Nh5 Qd2 f5'],
-  ['GrÃ¼nfeld Defense', 'd4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2 O-O Rc1 Nc6'],
+  ['Grünfeld Defense', 'd4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5 Be3 Qa5 Qd2 O-O Rc1 Nc6'],
   ['Nimzo-Indian Defense', 'd4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6 a3 Bxc3 bxc3 dxc4 Bxc4 Qc7'],
   ['Nimzo-Indian: Classical', 'd4 Nf6 c4 e6 Nc3 Bb4 Qc2 O-O a3 Bxc3+ Qxc3 b6 Bg5 Bb7 e3 d6 f3 Nbd7'],
   ['Queen\'s Indian Defense', 'd4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4+ Bd2 Be7 Bg2 c6 Bc3 d5 Ne5 Nfd7'],
@@ -68,8 +68,8 @@ const EXTRA_BOOK_LINES = [
   ['English Opening: Reversed Sicilian', 'c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7'],
   ['English Opening: King\'s English', 'c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5 Bg2 Nb6 d3 Be7 Nf3 O-O O-O Nc6'],
   ['English Opening: Anglo-Indian', 'c4 Nf6 Nc3 e6 e4 d5 e5 d4 exf6 dxc3 bxc3 Qxf6 Nf3 Nc6 d4 Bd6'],
-  ['RÃ©ti Opening: Main Line', 'Nf3 d5 c4 d4 b4 c5 e3 Nc6 exd4 cxd4 Bb2 Nf6 Na3 e5'],
-  ['RÃ©ti Opening: King\'s Indian Attack', 'Nf3 d5 g3 Nf6 Bg2 c6 O-O Bg4 d3 Nbd7 Nbd2 e5 e4 Bc5'],
+  ['Réti Opening: Main Line', 'Nf3 d5 c4 d4 b4 c5 e3 Nc6 exd4 cxd4 Bb2 Nf6 Na3 e5'],
+  ['Réti Opening: King\'s Indian Attack', 'Nf3 d5 g3 Nf6 Bg2 c6 O-O Bg4 d3 Nbd7 Nbd2 e5 e4 Bc5'],
   ['Bird\'s Opening', 'f4 d5 Nf3 Nf6 e3 g6 b3 Bg7 Bb2 O-O Be2 c5 O-O Nc6'],
   ['Polish Opening', 'b4 e5 Bb2 Bxb4 Bxe5 Nf6 Nf3 O-O e3 d6 Bb2 Nc6'],
   ['Hungarian Opening', 'g3 d5 Bg2 e5 d3 Nf6 Nf3 Nc6 O-O Be7 Nbd2 O-O'],
@@ -140,4 +140,61 @@ function gameOpening(fens) {
   let best = null;
   for (const f of fens) { const o = bookIndex().names.get(posKey(f)); if (o) best = o; }
   return best;
+}
+/* ---------- the opening catalogue (Openings page) ----------
+   Every named line of the dataset, grouped into families by the part of the name before ':' ("Sicilian Defense:
+   Najdorf Variation" → family "Sicilian Defense", variation "Najdorf Variation"). Built once, on first use. */
+let CATALOGUE = null;
+const FIRST_MOVE_GROUPS = { e2e4: '1.e4', d2d4: '1.d4', c2c4: '1.c4', g1f3: '1.Nf3' };
+function openingCatalogue() {
+  if (CATALOGUE) return CATALOGUE;
+  const lines = [], fam = new Map(); let ucis = [];
+  for (const rec of OPENINGS_DATA.split('\n')) {
+    const [eco, name, shared, moves] = rec.split('|');
+    ucis = ucis.slice(0, +shared).concat(moves ? moves.split(' ') : []);
+    if (!name) continue;
+    const i = name.indexOf(':'), family = (i < 0 ? name : name.slice(0, i)).trim();
+    const l = { id: lines.length, eco, name, family, variation: i < 0 ? '' : name.slice(i + 1).trim(), ucis: ucis.slice() };
+    lines.push(l);
+    if (!fam.has(family)) fam.set(family, { name: family, lines: [], ecos: new Set() });
+    const f = fam.get(family); f.lines.push(l); f.ecos.add(eco);
+  }
+  const families = [...fam.values()].map(f => {
+    f.lines.sort((a, b) => a.ucis.length - b.ucis.length || a.name.localeCompare(b.name));
+    const root = f.lines[0];
+    return { name: f.name, lines: f.lines, root, eco: [...f.ecos].sort()[0], ecos: [...f.ecos].sort(), group: FIRST_MOVE_GROUPS[root.ucis[0]] || 'other' };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+  return (CATALOGUE = { lines, families, byName: new Map(families.map(f => [f.name, f])) });
+}
+// the SAN moves of a line from the start position
+function lineSans(ucis) {
+  const pos = parseFen(START_FEN), out = [];
+  for (const u of ucis) { const m = parseUci(pos, u); if (!m) break; out.push(moveToSan(pos, m)); makeMove(pos, m); }
+  return out;
+}
+const lineMovetext = sans => sans.map((s, i) => (i % 2 ? '' : `${i / 2 + 1}. `) + s).join(' ');
+const foldText = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/* Search the catalogue. q is an ECO code ("B90"), moves ("e4 c5 Nf3", move numbers allowed: every line that starts
+   with them), or words of a name, accents ignored ("reti", "najdorf"). Returns matching lines, shortest first. */
+function searchOpenings(q, cat = openingCatalogue()) {
+  const t = String(q || '').trim(); if (!t) return [];
+  if (/^[A-E]\d{2}$/i.test(t)) return cat.lines.filter(l => l.eco === t.toUpperCase()).sort((a, b) => a.ucis.length - b.ucis.length);
+  const toks = t.replace(/\d+\.(\.\.)?/g, ' ').split(/\s+/).filter(Boolean), pos = parseFen(START_FEN), pre = [];
+  for (const s of toks) { const m = parseSan(pos, s.replace(/^[kqrbn](?=[a-h1-8x])/, c => c.toUpperCase())); if (!m) { pre.length = 0; break; } pre.push(uciOf(m)); makeMove(pos, m); }
+  if (pre.length) return cat.lines.filter(l => pre.every((u, i) => l.ucis[i] === u)).sort((a, b) => a.ucis.length - b.ucis.length || a.name.localeCompare(b.name));
+  const words = foldText(t).split(/\s+/);
+  return cat.lines.filter(l => { const n = foldText(l.name); return words.every(w => n.includes(w)); }).sort((a, b) => a.ucis.length - b.ucis.length || a.name.localeCompare(b.name));
+}
+/* Your record with an opening, from saved games: games whose stored opening is the line itself or below it
+   (`prefix` = a family or a line name). mine: Set of your names in lower case. */
+function openingRecord(games, prefix, mine) {
+  const r = { games: 0, win: 0, draw: 0, loss: 0, white: 0, black: 0 };
+  for (const g of games) {
+    const op = g.opening || ''; if (!(op === prefix || op.startsWith(prefix + ':') || op.startsWith(prefix + ','))) continue;
+    const side = mine.has(String(g.white || '').toLowerCase()) ? 'w' : mine.has(String(g.black || '').toLowerCase()) ? 'b' : null;
+    if (!side) continue;
+    r.games++; r[side === 'w' ? 'white' : 'black']++;
+    const res = g.result; if (res === '1/2-1/2') r.draw++; else if ((res === '1-0') === (side === 'w') && res !== '*') r.win++; else if (res === '1-0' || res === '0-1') r.loss++;
+  }
+  return r;
 }

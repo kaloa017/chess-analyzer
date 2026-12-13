@@ -159,6 +159,7 @@ function applySettings() {
   root.dataset.theme = SET.theme === 'light' || (SET.theme === 'system' && sysLight) ? 'light' : 'dark';
   root.dataset.accent = SET.accent || 'brass'; root.dataset.density = SET.density || 'comfortable'; root.dataset.text = SET.textSize || 'normal';
   document.body.classList.toggle('reduce-motion', !!SET.reduceMotion);
+  document.documentElement.classList.toggle('motion-ok', !!SET.motionOverride && !SET.reduceMotion);   // CSS: ignore the device's reduced-motion wish
   root.style.setProperty('--light', l); root.style.setProperty('--dark', d);
   root.style.setProperty('--hla', String(Math.max(0.15, Math.min(1, SET.hlIntensity / 100))));
   root.style.setProperty('--anim', SET.animate && !SET.reduceMotion ? SET.animMs + 'ms' : '0ms');

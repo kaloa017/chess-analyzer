@@ -35,7 +35,9 @@ function inkFor(hex, bg = surfaceBg(), min = 4.5) {
   INK_CACHE.set(key, out);
   return out;
 }                 // the same red as a plain right-click square mark (MARK_COLORS.sq[''])
-const motionOK = () => !(SET.reduceMotion || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches));
+const systemReducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+// the app's own Reduce motion always wins; the device's wish is followed unless the user chose to animate anyway
+const motionOK = () => !(SET.reduceMotion || (systemReducedMotion() && !SET.motionOverride));
 const pieceMotion = () => SET.animate && SET.animMs > 0 && motionOK();
 
 const clamp01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -236,6 +238,27 @@ function enterView(el) {
   if (!el || !motionOK()) return;
   el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
   clearTimeout(el._enterT); el._enterT = setTimeout(() => el.classList.remove('enter'), 900);
+}
+
+/* Classification icons on canvas boards: the same symbols as the review board (CLS[cls].sym, white on the class colour)
+   instead of text characters, which looked different and depended on the device's fonts. The images load once
+   (data: URLs, offline); `redraw` is called when one finishes loading. */
+const CLS_ICON_IMG = {};
+function clsIconImage(cls, redraw) {
+  if (CLS_ICON_IMG[cls]) return CLS_ICON_IMG[cls];
+  const svg = String((CLS[cls] || {}).sym || '').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" ').replace(/currentColor/g, '#fff');
+  const im = new Image(); im.onload = () => redraw && redraw();
+  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  return (CLS_ICON_IMG[cls] = im);
+}
+// a classification badge (circle + icon) centred at cx, cy with radius r
+function drawClsBadge(ctx, cls, cx, cy, r, redraw) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = r * 0.5; ctx.shadowOffsetY = r * 0.12;
+  ctx.fillStyle = CLS[cls].color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+  ctx.restore();
+  const im = clsIconImage(cls, redraw), s = r * 2 * 0.74;
+  if (im.complete && im.naturalWidth) ctx.drawImage(im, cx - s / 2, cy - s / 2, s, s);
 }
 
 /* ---------- keyboard move entry (WCAG 2.1.1) ----------

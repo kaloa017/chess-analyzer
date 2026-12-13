@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.16.0
+**Opening catalogue, activity calendars, more fun statistics, iPhone fix**
+- **New Openings page:** all 3,865 named opening lines (149 families, from the Lichess opening book), with their ECO codes.
+  - Search by name (accents don't matter: "reti" finds Réti), by ECO code (`B90`), or by moves (`e4 c5 Nf3 d6`). Filter by first move (1.e4, 1.d4, 1.c4, 1.Nf3, other) and sort A–Z, by size, by ECO or by how often you play them.
+  - Open a line to step through it on a board (buttons, or ← → Home End), see the **book moves** that continue it and where each one leads, and every other line in the family.
+  - **Your games:** how often you played the opening (as White and as Black) and your score, from your Library. "Show in Library" lists those games.
+  - **Analyse on the board** opens the line in Review with the engine; it is not added to your Library as a game. **Practise vs the bot** puts the line on the Play board and you continue from there against the bot.
+  - On phones the list fills the screen, and a line opens full screen with a Back button.
+- **GitHub-style activity calendar** in Chess.com → Fun statistics: one square per day, weeks as columns. Switch between **Games** (how much you played), **Results** (green good days, red bad days), **Rating** (gained or lost), **Time** at the board, and **Accuracy**. Pick the last 12 months or any year. Hover or tap a day for the details (games, W/D/L, rating change, minutes, accuracy).
+- **When you play:** a weekday × hour grid of your games, with the busiest hour of the week.
+- **New fun statistics:** longest and current daily streak, longest break, days played (and games per day played), most active month, longest session and number of sessions, **tilt check** (your score right after a loss vs after a win), first game of the day vs later games, **highest, lowest and average accuracy**. The highest and lowest only count games where you made **at least 10 moves**, so a 4-move game can't hold the record.
+- **Puzzle days:** the Puzzles page has the same calendar for puzzles, with your puzzle-day streak.
+- **iPhone home-screen app:** the analysis sheet no longer reaches up under the status bar, where iOS blurs the screen and keeps taps for itself. Its header and Close button are now always tappable. (The sheet had kept the desktop panel's "stay 62 px from the top" rule.)
+- **Play board badges** use the same icons as the review board (they were text characters like ★ and ≡ that looked different on every device), and the Play verdict icon shows on iPhone.
+- **New setting: "Animate even if the device asks for less motion".** If your phone's Reduce Motion is on (iPhone: Settings → Accessibility → Motion), the app turns pieces and menus still. Switch this on to get the animations in this app anyway.
+
 ## 3.15.2
 - **Hear the position:** press **D** on the Review page (or type `?` in a board's "Type a move" field) and screen readers read the whole position: whose move it is, check or checkmate, and where every piece stands.
 

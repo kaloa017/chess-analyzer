@@ -26,7 +26,7 @@ const analysisCfg = () => ({ depth: Math.min(30, SET.depth + (ENGINE && ENGINE.i
    NAV.back is a stack of "where was I" descriptors. Every move to another page or game pushes the place being left;
    Back (button, Alt+←, mouse back button) pops it and restores it: the same view, Library tab, Chess.com profile or game
    (at the move that was shown). Restoring never pushes. */
-const VIEWS = ['review', 'collection', 'chesscom', 'puzzles', 'play', 'calibration', 'settings'];
+const VIEWS = ['review', 'collection', 'chesscom', 'openings', 'puzzles', 'play', 'calibration', 'settings'];
 const NAV = { back: [], restoring: false };
 const VIEW_NAMES = { review: 'Review', collection: 'Library', chesscom: 'Chess.com', puzzles: 'Puzzles', play: 'Play', calibration: 'Accuracy lab', settings: 'Settings' };
 function navHere() {
@@ -88,6 +88,7 @@ function showView(v) {
   else if (v === 'calibration') renderCalibration();
   else if (v === 'puzzles') renderPuzzles();
   else if (v === 'play') renderPlay();
+  else if (v === 'openings') renderOpeningsPage();
   else if (S.game) renderAll(false);
   fitSoon();
   enterView($('view-' + v));
@@ -172,7 +173,7 @@ async function openGame(pgn, o = {}) {
   if (S.retry) stopRetry();
   if (S.timer) { clearInterval(S.timer); S.timer = null; $('bPlay').textContent = '▶'; }
   const gid = gameIdentity(game).id;
-  Object.assign(S, { game, res: null, pgn, gid, idx: 0, v: null, sel: null, lines: null, threatRes: null, notice: null, fromSaved: false });
+  Object.assign(S, { game, res: null, pgn, gid, idx: 0, v: null, sel: null, lines: null, threatRes: null, notice: null, fromSaved: false, study: !!o.study });
   if (o.flip != null) S.flip = o.flip;
   else { const me = myNameSet(SET), h = game.headers; S.flip = me.has(String(h.Black || '').toLowerCase()) && !me.has(String(h.White || '').toLowerCase()); }
   showView('review');
@@ -244,7 +245,8 @@ async function runAnalysis(game, pgn, gid, eng, cfg, key) {
     res.ms = res.ms || Date.now() - t0;
     S.res = res; S.fromSaved = false;
     setStatus(`Analysed in ${((Date.now() - t0) / 1000).toFixed(1)} s · ${res.engine} · depth ${res.depth}` + (game.error ? ` · ${game.error}` : ''));
-    try { await Store.saveAnalysis(pgn, game, res, key); if (!runAnalysis.persistAsked) { runAnalysis.persistAsked = true; Store.persist(); } }
+    // an opening line studied from the catalogue (S.study) is analysed but not saved as a game in the Library
+    if (!S.study) try { await Store.saveAnalysis(pgn, game, res, key); if (!runAnalysis.persistAsked) { runAnalysis.persistAsked = true; Store.persist(); } }
     catch (e) { toast('The review could not be saved: ' + e.message, 'err'); }
     if (res.counts && res.counts.brilliant && S.idx === 0) toast(`This game contains ${res.counts.brilliant} brilliant move${res.counts.brilliant > 1 ? 's' : ''}!`, 'ok');
   } catch (e) {

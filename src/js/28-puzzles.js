@@ -91,14 +91,28 @@ function renderPzStats() {
   el.innerHTML = `<div class="stats"><div class="stat"><div class="k">Puzzle rating</div><div class="v">${st.rating}</div><div class="s">starts at 800</div></div>
     <div class="stat"><div class="k">Solved</div><div class="v">${st.solved}</div><div class="s">${att ? Math.round(100 * st.solved / att) + '% first-try' : 'none yet'}</div></div>
     <div class="stat"><div class="k">Streak</div><div class="v">${st.streak}</div><div class="s">best ${st.best}</div></div></div>
+    <div class="sect">Puzzle days</div><div id="pzCal"></div>
     <div class="pzbars" aria-label="Puzzles by level">${bars}</div>
     <div class="sect">Rating history</div><div id="pzRatingCh" class="chartbox"></div><p class="note" style="margin:2px 0 0">Bars: puzzles tried per level (dark part = solved without a mistake).</p>
     <details class="manage"><summary>Manage training data</summary><div class="row tight"><button class="btn ghost sm danger" id="pzReset">Reset record</button><button class="btn ghost sm danger" id="pzClear">Delete all stored puzzles</button></div></details>`;
+  renderPzCalendar(st);
   const hp = pzHistory().map(([t, y]) => ({ t, y }));
   timeChart($('pzRatingCh'), { series: [{ name: 'Puzzle rating', color: '#b48ef0', points: dailySeries(hp, 'last') }], daily: true, h: 150, legend: false, yFmt: v => Math.round(v),
     empty: 'Solve a few puzzles to see your rating develop.', tip: p => [`Puzzle rating: ${Math.round(p.y)}${p.n > 1 ? ` (${p.n} puzzles that day, ${Math.round(p.lo)}–${Math.round(p.hi)})` : ''}`] });
   $('pzReset').onclick = () => { if (!confirm('Reset your puzzle rating, streak and counters?')) return; Object.assign(st, { rating: 800, solved: 0, failed: 0, streak: 0, best: 0, by: {}, hist: [] }); pzSave(); renderPzStats(); };
   $('pzClear').onclick = async () => { if (!confirm('Delete every stored puzzle? Puzzles can be generated again at any time.')) return; const all = await Store.puzzles().catch(() => []); await Store.delPuzzles(all.map(p => p.id)).catch(() => {}); try { localStorage.removeItem('ca.puzzleSeed'); } catch (e) { /* ignore */ } PZ.cur = null; PZ.pos = null; PZ.state = 'idle'; toast(`Deleted ${all.length} puzzles.`); renderPuzzles(); };
+}
+
+// a GitHub-style calendar of the last 12 months: puzzles tried per day, with the day's rating change in the tip
+function renderPzCalendar(st) {
+  const host = $('pzCal'); if (!host) return;
+  const days = puzzleDays(st.hist), today = localDay(Date.now()).key, from = addDays(today, -364);
+  if (!days.size) { host.innerHTML = '<p class="sm mute" style="margin:0">Solve puzzles to fill your calendar, one square per day.</p>'; return; }
+  const inRange = [...days.values()].filter(e => e.key >= from), th = heatThresholds(inRange.map(e => e.n)), ds = dayStreaks([...days.keys()]);
+  const sign = v => (v > 0 ? '+' + v : String(v));
+  host.innerHTML = calendarHtml({ from, to: today, cell: k => { const e = days.get(k); return e ? { cls: 'l' + heatLevel(e.n, th) } : null; }, label: `Puzzle calendar of the last 12 months: puzzles on ${inRange.length} days; current streak ${ds.current} days, longest ${ds.longest.n}.` }) +
+    `<p class="calsum">Current streak <b>${ds.current}</b> day${ds.current === 1 ? '' : 's'} · longest ${ds.longest.n} · ${inRange.length} puzzle days this year</p>`;
+  bindHeatTips(host, k => { const e = days.get(k), when = dayKeyDate(k).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); return e ? `${when}: ${e.n} puzzle${e.n > 1 ? 's' : ''} · ${e.solved} solved · rating ${sign(e.net)}` : `${when}: no puzzles`; });
 }
 
 /* ---------- choosing / generating ---------- */
