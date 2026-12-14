@@ -221,8 +221,8 @@ test('Chess.com day statistics: sessions, tilt, first game of the day, weekday Ã
   assert.equal(a.best.acc, 95.5, 'the 4-move game with 100 does not count for the highest');
   assert.equal(a.worst.acc, 70); assert.equal(a.eligible, 3); assert.equal(a.n, 4);
   assert.equal(L.ccAccuracyStats(gs, 'me', { [gs[3].url]: 99 }).best.acc, 99, "this app's accuracy is used when Chess.com has none");
-  assert.equal(L.pgnPlayerMoves('1. e4 {c} e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bb5 1-0', 'white'), 3);
-  assert.equal(L.pgnPlayerMoves('1. e4 e5 2. Nf3 Nc6 3. Bb5 1-0', 'black'), 2);
+  assert.equal(L.gamePlayerMoves({ pgn: '1. e4 {c} e5 (1... c5 2. Nf3) 2. Nf3 Nc6 3. Bb5 1-0' }, 'white'), 3);
+  assert.equal(L.gamePlayerMoves({ pgn: '1. e4 e5 2. Nf3 Nc6 3. Bb5 1-0' }, 'black'), 2);
 });
 
 test('opening catalogue: families, search by name / ECO / moves, your record', () => {

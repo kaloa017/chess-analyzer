@@ -88,7 +88,7 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 82 unit, 81 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
+All unit and e2e tests must pass before pushing (currently 83 unit, 83 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
 
 While the e2e tests run, don't rebuild **and don't edit `src/`, `CHANGELOG.md` or `package.json`**: most tests read `chess-analyzer.html`, but v317's Android test builds its own copy from the sources in the middle of the run (`serveSite()`), so a half-finished edit there makes the page fail to start (a 30 s timeout in `openApp`).
 
@@ -163,6 +163,11 @@ The in-app updater reads the latest release (old builds read `version.json`), as
     - `HIST_MEMO` keeps each game's statistics, keyed by review time, model, PGN length and date.
     - The first computation yields every ~40 ms with `yieldTask()` (a MessageChannel: `setTimeout(0)` is clamped to 4 ms or more and cost 0.3 s at 4×).
   - Eval bar: `#evalfill` covers the bar (`inset:0`) and is scaled with `transform` from White's side (`transform-origin`).
+- **Chess.com statistics with big archives (3.18.5):**
+  - `pgnFacts(g)` (16-funstats.js) keeps what the statistics read from a game's PGN in a WeakMap keyed by the game object: duration, opening name, and on demand the full moves (`gameFullMoves`) and one side's moves (`gamePlayerMoves`). A game whose `pgn` changed is read again. Use these in new statistics instead of parsing `g.pgn`.
+  - `pgnFullMoves` takes the numbers with `match()` instead of `matchAll`. `pgnPlies` counts tokens without `split`/`filter`. Both were checked equal to the old code on 6,000 PGNs, odd ones included.
+  - While months load (`ccLoadGames`), `ccLoadProgress()` redraws Fun statistics and Ratings & stats only after max(1 s, 4 × the last draw). Every `renderCcStats()` records when it drew and how long it took (`CC_DRAWN`). The loading line (`renderCcLoadMsg`) moves on every month, and only its text (`.cclt`) changes, so the Stop button keeps its focus.
+  - Phones hide the loading line and its Stop button (since 3.11.1).
 - **Text on chips (3.18.4):** `.chip` sits on `--panel2`, which is lighter than the panel in dark themes. Coloured chip text uses `chipInk('--bad')` (19-motion.js) inline, like `curInkVar`. The red loss chip was 4.30:1 in the dark theme; axe only caught it when the scanned move had lost win %, so it came and went.
 - **SAN reading (3.18.2):** `parseSan()` falls back to over-specified and long algebraic moves (Nge2, Ng1-f3, e2e4) when exactly one legal move fits.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`. (Exception that predates this note: the optional "Chess.com" sound theme streams from Chess.com's CDN; see §7.)
@@ -190,11 +195,22 @@ The in-app updater reads the latest release (old builds read `version.json`), as
   - **Book includes trap lines:** Fool's mate 2. g4 is Book. Chess.com's behaviour here is unknown. One option is to end the book run at a move losing 10 % or more.
   - **Brilliant text names the wrong piece:** it names the piece the engine line takes, which is often not the real offer (Kasparov 25. Re7+ says "a piece"; Byrne–Fischer 17…Be6 is really a queen offer). No cheap fix.
   - **Smaller items:** Kasparov 24. Rxd4 is only Best, because the line declines it and 2 points is below the threshold of 3 at 2812. The Opera game's 15. Bxd7+ is a Mistake at depth 12 only. Great appears about once per game; Chess.com's rate is unknown.
-- Speed, still open after 3.18.4 (the perf audit's measured fixes are in, see §6):
+- Speed, still open after 3.18.5 (the perf audit's measured fixes are in, see §6):
   - The analysis's final labelling pass (`summarise`, 08-analysis.js) runs as one task: up to ~0.3 s at 1× and 0.4 s on a 4×-slowed phone, on a 240-ply tactical melee. It is synchronous and also publishes partial results, so yielding there needs care.
   - Statistics' remaining 0.33 s pause (4× phone) is mostly reading every review in one `getAll`. Saving each game's accuracy and facts with its review would avoid both that read and the parsing.
-  - Not measured yet: typing in the Openings search, Fun statistics with a large archive, memory after opening many games, `fitLayout` on resize, start-up with a large library.
-  - The audit's scripts are in the 14 Dec session scratchpad (`audit/perf`; gone after a cleanup). They are `startup.mjs`, `review.mjs`, `library.mjs` and `libphase.mjs`; the last assigns long tasks by start time.
+  - Chess.com with a 10,000-game archive (4× phone):
+    - Fun statistics' first visit still pauses 0.7 s: the statistics are worked out in one go, and splitting the work needs the pure functions in 16-funstats.js to work in steps.
+    - Ratings & stats pauses 0.43 s, drawing about 2,000 daily points per series.
+  - Measured in 3.18.5 and fine:
+    - memory after opening 30 saved games (the heap stays about 6 MB);
+    - typing in the Openings search (about 0.13 s per redraw at 4×);
+    - `fitLayout` (0.5 ms at 4×, no long tasks when the phone turns);
+    - start-up with a 326-game library (+20 ms).
+  - The audit's scripts are in the 14 Dec session scratchpad (`audit/perf`; gone after a cleanup):
+    - `startup.mjs`, `review.mjs`, `library.mjs`;
+    - `libphase.mjs`, which assigns long tasks by start time;
+    - `funbench.mjs` and `funbench2.mjs`, with a mocked 10,722-game Chess.com archive;
+    - `memgrow.mjs`, `opbench.mjs`, `fitbench.mjs`, `startlib.mjs`.
 
 Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* smoother. Ordered by value:
 

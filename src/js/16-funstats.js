@@ -6,7 +6,8 @@ const pgnTagMap = pgn => { const h = {}; String(pgn || '').replace(/\[(\w+)\s+"(
 // full moves played, from the last move number in the movetext
 function pgnFullMoves(pgn) {
   const body = String(pgn || '').replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ');
-  let n = 0; for (const m of body.matchAll(/(\d+)\.(?!\d)/g)) n = Math.max(n, +m[1]);
+  // the numbers before a move's dot (as strings: no match object per move, 2-3 times faster than matchAll)
+  let n = 0; for (const s of body.match(/\d+(?=\.(?!\d))/g) || []) if (+s > n) n = +s;
   return n;
 }
 // "https://www.chess.com/openings/Sicilian-Defense-Open-Smyslov-Variation-3.d4-cxd4" -> "Sicilian Defense Open Smyslov Variation"
@@ -25,6 +26,23 @@ function pgnDuration(h) {
   return d <= 3 * 86400 ? d : null;
 }
 const scoreOf = e => (e.win + e.draw / 2) / Math.max(1, e.win + e.draw + e.loss);
+/* What the statistics read from a game's PGN, worked out once per game and kept with it (3.18.5). The Fun statistics
+   used to parse every PGN three or four times per drawing, and again at the next drawing: about 1 s on a slowed-down
+   phone with a 10,000-game archive. A WeakMap, so a game that is dropped is forgotten; a game whose PGN changed is
+   read again. The move counts are only worked out when asked for. */
+const PGN_FACTS = new WeakMap();
+function pgnFacts(g) {
+  let f = PGN_FACTS.get(g);
+  if (!f || f.pgn !== g.pgn) {
+    const h = g.pgn ? pgnTagMap(g.pgn) : null;
+    f = { pgn: g.pgn, dur: h ? pgnDuration(h) : null, opening: h ? ccOpeningName(h) : '', full: null, plies: null };
+    PGN_FACTS.set(g, f);
+  }
+  return f;
+}
+const gameFullMoves = g => { const f = pgnFacts(g); if (f.full == null) f.full = g.pgn ? pgnFullMoves(g.pgn) : 0; return f.full; };
+// moves made by one side (white: the odd plies, black: the even ones; a set-up position is not considered)
+const gamePlayerMoves = (g, side) => { const f = pgnFacts(g); if (f.plies == null) f.plies = g.pgn ? pgnPlies(g.pgn) : 0; return side === 'white' ? Math.ceil(f.plies / 2) : Math.floor(f.plies / 2); };
 
 function ccFunStats(games, user) {
   const recs = games.map(g => ({ g, o: ccOutcome(g, user) })).filter(x => x.o && (x.g.rules || 'chess') === 'chess').sort((a, b) => a.g.end_time - b.g.end_time);
@@ -52,7 +70,7 @@ function ccFunStats(games, user) {
   // time at the board and game length
   let sec = 0, timed = 0, longest = null, moves = 0, movesN = 0, longMoves = null, shortWin = null;
   for (const { g, o } of recs) {
-    const h = pgnTagMap(g.pgn), d = g.pgn ? pgnDuration(h) : null, mv = g.pgn ? pgnFullMoves(g.pgn) : 0;
+    const d = pgnFacts(g).dur, mv = gameFullMoves(g);
     if (d != null) { sec += d; timed++; if (!longest || d > longest.sec) longest = { sec: d, opp: o.opp, t: g.end_time * 1000, url: g.url }; }
     if (mv) { moves += mv; movesN++; if (!longMoves || mv > longMoves.n) longMoves = { n: mv, opp: o.opp, t: g.end_time * 1000, res: o.res, url: g.url }; if (o.res === 'win' && (!shortWin || mv < shortWin.n)) shortWin = { n: mv, opp: o.opp, how: o.how, t: g.end_time * 1000, url: g.url }; }
   }
@@ -60,7 +78,7 @@ function ccFunStats(games, user) {
   out.moves = { avg: movesN ? moves / movesN : null, longest: longMoves, shortestWin: shortWin };
   // openings (Chess.com's ECOUrl tag)
   const op = new Map();
-  for (const { g, o } of recs) { const nm = g.pgn ? ccOpeningName(pgnTagMap(g.pgn)) : ''; if (!nm) continue; const k = o.side + '|' + nm; if (!op.has(k)) op.set(k, { name: nm, side: o.side, win: 0, draw: 0, loss: 0 }); op.get(k)[o.res]++; }
+  for (const { g, o } of recs) { const nm = pgnFacts(g).opening; if (!nm) continue; const k = o.side + '|' + nm; if (!op.has(k)) op.set(k, { name: nm, side: o.side, win: 0, draw: 0, loss: 0 }); op.get(k)[o.res]++; }
   out.openings = [...op.values()].map(e => ({ ...e, games: tot(e), score: scoreOf(e) })).sort((a, b) => b.games - a.games).slice(0, 6);
   // opponents
   const opp = new Map();
@@ -144,7 +162,7 @@ function ccDaily(games, user) {
     if (!days.has(k)) days.set(k, { key: k, games: 0, win: 0, draw: 0, loss: 0, net: 0, rated: 0, sec: 0 });
     const e = days.get(k); e.games++; e[o.res]++;
     if (o.rating != null) { const cls = g.time_class || '?'; if (last[cls] != null) { e.net += o.rating - last[cls]; e.rated++; } last[cls] = o.rating; }
-    const d = g.pgn ? pgnDuration(pgnTagMap(g.pgn)) : null; if (d != null) e.sec += d;
+    const d = pgnFacts(g).dur; if (d != null) e.sec += d;
   }
   return days;
 }
@@ -197,7 +215,7 @@ function ccDayStats(games, user, gapMin = 30) {
   for (const x of recs) {
     const t = x.g.end_time;
     if (cur && t - cur.end <= gapMin * 60) { cur.games++; cur.end = t; cur.pts += pts(x.o.res); }
-    else { const d = x.g.pgn ? pgnDuration(pgnTagMap(x.g.pgn)) : null; cur = { games: 1, start: t - (d || 0), end: t, pts: pts(x.o.res) }; sessions.push(cur); }
+    else { const d = pgnFacts(x.g).dur; cur = { games: 1, start: t - (d || 0), end: t, pts: pts(x.o.res) }; sessions.push(cur); }
     x.session = sessions.length - 1;
   }
   const longest = sessions.reduce((a, s) => (s.games > a.games || (s.games === a.games && s.end - s.start > a.end - a.start) ? s : a), sessions[0]);
@@ -230,12 +248,12 @@ function heatThresholds(values) {
 }
 const heatLevel = (x, th) => (!(x > 0) ? 0 : x >= th[3] ? 4 : x >= th[2] ? 3 : x >= th[1] ? 2 : 1);
 
-// moves made by one side in a PGN (white: the odd plies, black: the even ones; a set-up position is not considered)
-function pgnPlayerMoves(pgn, side) {
+// plies in a PGN's main line (variations, comments and NAGs left out)
+function pgnPlies(pgn) {
   const body = String(pgn || '').replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
   let v = body, prev; do { prev = v; v = v.replace(/\([^()]*\)/g, ' '); } while (v !== prev);
-  const plies = v.replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ').split(/\s+/).filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t)).length;
-  return side === 'white' ? Math.ceil(plies / 2) : Math.floor(plies / 2);
+  let n = 0; for (const t of v.replace(/\$\d+/g, ' ').replace(/\d+\.(\.\.)?/g, ' ').match(/\S+/g) || []) if (t !== '1-0' && t !== '0-1' && t !== '1/2-1/2' && t !== '*') n++;
+  return n;
 }
 /* Accuracy records over the games: Chess.com's own accuracy when the game was reviewed there, otherwise this app's
    (appAcc: Map or object url -> accuracy). Only games in which the player made at least `minMoves` moves count for
@@ -253,7 +271,7 @@ function ccAccuracyStats(games, user, appAcc, minMoves = 10) {
     if (acc == null || !Number.isFinite(acc)) continue;
     sum += acc; n++;
     const k = localDay(g.end_time * 1000).key, e = perDay.get(k) || { sum: 0, n: 0 }; e.sum += acc; e.n++; perDay.set(k, e);
-    const moves = g.pgn ? pgnPlayerMoves(g.pgn, o.side) : 0;
+    const moves = gamePlayerMoves(g, o.side);
     if (moves < minMoves) continue;
     eligible++;
     const rec = { acc, src: cc != null ? 'Chess.com' : 'this app', opp: o.opp, res: o.res, t: g.end_time * 1000, url: g.url, moves };

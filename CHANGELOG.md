@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.18.5
+**Chess.com statistics with a big game archive**
+- **Loading "All time" with Fun statistics open** no longer freezes the page. Every loaded month used to redraw every statistic: with a 10,000-game archive on a slowed-down test phone, the page was frozen for about 40 seconds. Now the longest pause is about half a second. While months load, Fun statistics and Ratings & stats update about once a second, and they are drawn in full when loading ends.
+- **Fun statistics** read each game's details once and remember them. On that test phone, opening the tab the first time went from a 1.2 s pause to 0.7 s, and coming back to it from 1.1 s to 0.2 s. The numbers are exactly the same as before.
+- **Keyboard:** the Stop button next to "Loading…" keeps the focus while months load. Before, it was replaced with every month and the focus was lost.
+
 ## 3.18.4
 **Faster: stepping through a review, the Library and start-up**
 - **Review:** each step through a game does much less work. The move list and the phone move strip are scrolled together, and the evaluation graph only moves its marker. On a slowed-down test phone, holding an arrow key now runs smoothly: about 67 frames a second, up from 24.

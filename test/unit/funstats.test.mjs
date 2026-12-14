@@ -57,3 +57,19 @@ test('games per opponent country: counted per game, unknown opponents pending, p
   assert.equal(s.total, 6); assert.equal(s.known, 4); assert.equal(s.none, 1); assert.equal(s.opponents, 5);
   assert.deepEqual([...s.pending], ['new']);
 });
+
+test('3.18.5: each game\'s PGN is read once and kept with the game; a changed PGN is read again', () => {
+  const games = ['win', 'loss', 'draw', 'win', 'win', 'loss'].map((r, i) => mk(i, r, { min: 3 + i, cls: i % 2 ? 'rapid' : 'blitz', opp: 'F' + (i % 3), long: i % 2 === 0 }));
+  games[2].accuracies = { white: 88.5, black: 70 }; games[4].accuracies = { white: 91, black: 80 };
+  const maps = (k, v) => (Object.prototype.toString.call(v) === '[object Map]' ? [...v] : v);
+  const all = gs => JSON.stringify([L.ccFunStats(gs, 'Me'), L.ccDaily(gs, 'Me'), L.ccDayStats(gs, 'Me', 30), L.ccAccuracyStats(gs, 'Me', {}, 1)], maps);
+  const fresh = all(structuredClone(games));
+  assert.equal(all(games), fresh);
+  assert.equal(all(games), fresh, 'drawn again from the kept facts: the same numbers');
+  const f = L.pgnFacts(games[0]);
+  assert.equal(L.pgnFacts(games[0]), f, 'kept with the game');
+  assert.equal(L.gameFullMoves(games[0]), 7); assert.equal(L.gamePlayerMoves(games[0], 'white'), 7); assert.equal(f.dur, 3 * 60 + 30);
+  games[0].pgn = mk(0, 'win', { min: 20 }).pgn;
+  assert.equal(L.pgnFacts(games[0]).dur, 20 * 60 + 30, 'a changed PGN is read again');
+  assert.equal(L.gameFullMoves(games[0]), 3); assert.equal(L.gamePlayerMoves(games[0], 'black'), 3);
+});

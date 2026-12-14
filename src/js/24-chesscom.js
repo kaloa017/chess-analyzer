@@ -77,11 +77,35 @@ function ccFilterNow() {
   const from = CCV.range === 'all' ? null : Date.now() - +CCV.range * 30.44 * 864e5;
   return ccFilter(CCV.games, CCV.user, { classes: CCV.classes, from, opponent: CCV.opp || null });
 }
+// the line above the statistics: what is loading, or what was loaded. While loading only its text changes, so the
+// Stop button keeps the keyboard focus from one month to the next (3.18.5; it was made again for every month).
+function renderCcLoadMsg() {
+  const msg = $('ccLoadMsg'); if (!msg) return;
+  if (CCV.loading) {
+    const txt = msg.querySelector('.cclt');
+    if (txt && $('ccStop')) { txt.textContent = CCV.loading; return; }
+    msg.innerHTML = `<span class="spin"></span> <span class="cclt">${esc(CCV.loading)}</span> <button class="btn ghost xs" id="ccStop">Stop</button>`;
+    $('ccStop').onclick = () => { if (CCV.loadTok) CCV.loadTok.stop = true; };
+  } else msg.textContent = CCV.archives ? `${CCV.games.length} games loaded from ${CCV.months.size} of ${CCV.archives.length} monthly archives.` : '';
+}
+/* While months load, each one redraws the open tab, except Fun statistics and Ratings & stats. Those read every
+   loaded game, so they are redrawn at most once a second, or once per four times their last drawing took, and the
+   loading line moves on with every month. Redrawing them after every month made loading All time with Fun statistics
+   open freeze a slowed-down phone for 40 s with a 10,000-game archive (3.18.5). The page is drawn in full when
+   loading ends. CC_DRAWN: when the page was last drawn (any tab, any reason) and how long that took. */
+const CC_DRAWN = { at: 0, ms: 0 };
+function ccLoadProgress() {
+  const host = $('ccStats');
+  if (host && host.childElementCount && (CCV.tab === 'fun' || CCV.tab === 'stats') && performance.now() - CC_DRAWN.at < Math.max(1000, 4 * CC_DRAWN.ms)) renderCcLoadMsg();
+  else renderCcStats();
+}
 function renderCcStats() {
+  const t0 = performance.now();
+  try { drawCcStats(); } finally { CC_DRAWN.at = performance.now(); CC_DRAWN.ms = CC_DRAWN.at - t0; }
+}
+function drawCcStats() {
   const host = $('ccStats'); if (!host) return;
-  const msg = $('ccLoadMsg');
-  if (CCV.loading) { msg.innerHTML = `<span class="spin"></span> ${esc(CCV.loading)} <button class="btn ghost xs" id="ccStop">Stop</button>`; $('ccStop').onclick = () => { if (CCV.loadTok) CCV.loadTok.stop = true; }; }
-  else msg.textContent = CCV.archives ? `${CCV.games.length} games loaded from ${CCV.months.size} of ${CCV.archives.length} monthly archives.` : '';
+  renderCcLoadMsg();
   if (!CCV.archives && !CCV.loading) { host.innerHTML = ''; return; }
   const gs = ccFilterNow(), rec = ccRecord(gs, CCV.user);
   if (!gs.length) { host.innerHTML = `<div class="empty sm">${CCV.loading ? 'Loading games…' : 'No games in this period for the selected time controls.'}</div>`; return; }
@@ -280,7 +304,7 @@ async function ccLoadGames(o = {}) {
     const months = ccMonthsInRange(CCV.archives, from).slice().reverse().filter(m => o.force || !CCV.months.has(m));
     for (let k = 0; k < months.length; k++) {
       if (tok.stop || CCV.user !== user) break;
-      CCV.loading = `Loading ${months[k].split('/').slice(-2).join('-')} (${k + 1}/${months.length})…`; renderCcStats();
+      CCV.loading = `Loading ${months[k].split('/').slice(-2).join('-')} (${k + 1}/${months.length})…`; ccLoadProgress();
       const gs = await ccClient.month(months[k], { force: !!o.force });
       if (tok.stop || CCV.user !== user) return;
       const seen = new Set(CCV.games.map(g => g.url));

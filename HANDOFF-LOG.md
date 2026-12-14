@@ -2,6 +2,37 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-14 (late night) · Claude Code (Opus 5.5), on Kasper's PC · 3.18.4 → 3.18.5
+
+Continuing "do as far as you possibly can": the areas the speed audit had not measured.
+
+**Also:** Kasper asked to take `CLAUDE.md` out of the repository. It is no longer tracked (b6ee306) and is in `.gitignore`. It stays on his PC, and Claude Code still reads it there. It remains in older commits; removing it from the history would need a force-push, which his rules forbid.
+
+**Measured** (Edge headless, phone 390×844, CPU 4× slower):
+- Memory after opening 30 saved games: the heap stays about 6 MB, with no growth.
+- Openings search: about 0.13 s per redraw, settled 0.13 s after the last key.
+- `fitLayout`: 0.5 ms; turning the phone gives no long tasks.
+- Start-up with the 326-game library: 388 ms, against 366 ms empty.
+- Chess.com with a mocked 10,722-game archive: problems, fixed below.
+
+| Chess.com, 10,722 games, phone 4× | 3.18.4 | 3.18.5 |
+|---|---|---|
+| Loading All time with Fun statistics open | 39.6 s (37.8 s blocked, 60 long tasks) | 1.6 s (0.7 s blocked) |
+| Fun statistics, first visit (longest task) | 1.18 s | 0.73 s |
+| Fun statistics, later visits | 1.07 s | 0.20 s |
+| One Fun statistics pass in Node, first / again | 245 / 232 ms | 188 / 49 ms |
+
+**Done (3.18.5):** see HANDOFF.md §6 "Chess.com statistics with big archives".
+- PGN facts are kept per game.
+- Move counting is faster, with the same answers on 6,000 PGNs.
+- The heavy tabs redraw less often while months load.
+- The Stop button keeps its focus.
+
+**Verified:**
+- Lint 0, unit 83/83, browser 83/83.
+- The new tests are in `test/e2e/v3185.test.mjs`. Both fail on the 3.18.4 build ("drawn 38 times in 4005 ms for 36 months"; the focus is lost).
+- Only simulated: no real iPhone. The changes are plain JavaScript with no platform-specific parts.
+
 ## 2026-12-14 (night) · Claude Code (Opus 5.5), on Kasper's PC · 3.18.3 → 3.18.4
 
 Kasper: "yes, do as far as you possibly can" (the speed audit's fixes).
