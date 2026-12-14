@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.18.4
+**Faster: stepping through a review, the Library and start-up**
+- **Review:** each step through a game does much less work. The move list and the phone move strip are scrolled together, and the evaluation graph only moves its marker. On a slowed-down test phone, holding an arrow key now runs smoothly: about 67 frames a second, up from 24.
+- **Library:** the Games tab opens without reading every saved move, up to twice as fast. Coming back to the Library reads nothing again until a game is saved or deleted. Statistics are worked out once per game and then remembered. On a slow phone the first time no longer freezes the screen for seconds: the longest pause went from 2.8 s to 0.3 s.
+- **Smaller and quicker to start:** the app file is 0.8 MB smaller (3.6 MB instead of 4.5 MB), so the iPhone web app downloads updates faster. The chart library is only started when the first chart is drawn. Together the app is ready about 12% sooner.
+- **Evaluation bar:** it slides without the page recalculating its layout on every frame.
+- **Accessibility:** the red "−X% winning chances" label was slightly too faint in the dark theme (4.3:1). It now meets the 4.5:1 minimum everywhere.
+
 ## 3.18.3
 **Fairer move labels in Game Review**
 - **Brilliant:** a trade is no longer counted as a sacrifice. Some moves were marked Brilliant when the engine's line gave the piece back at once on another square, or took it back after a check in between. That was about a third of the Brilliants in our test games. Real sacrifices are still Brilliant.

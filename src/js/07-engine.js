@@ -67,7 +67,7 @@ async function resolveEngineId(id, settings) {
 function engineAvailable(id) {
   if (id === 'basic') return true;
   if (id === 'native') return !!(NATIVE_INFO && NATIVE_INFO.available) && typeof ENGINE_STATUS.native !== 'string';
-  if (typeof WebAssembly !== 'object' || typeof Worker !== 'function') return false;
+  if (typeof WebAssembly !== 'object' || typeof Worker !== 'function' || typeof DecompressionStream !== 'function') return false;
   return ENGINE_STATUS.stockfish === null || ENGINE_STATUS.stockfish === true;
 }
 const abortError = () => { const e = new Error('Analysis cancelled'); e.name = 'AbortError'; return e; };
@@ -77,16 +77,18 @@ const abortError = () => { const e = new Error('Analysis cancelled'); e.name = '
 // fetch of the .wasm file, followed by the Stockfish.js loader.
 class WorkerTransport {
   constructor() {
-    const js = document.getElementById('sf19-js').textContent.trim(), wasm = document.getElementById('sf19-wasm').textContent.trim();
+    const js = document.getElementById('sf19-js').textContent.trim(), wel = document.getElementById('sf19-wasm'), wasm = wel.textContent.trim();
+    // the WASM is stored deflate-compressed (1.6 instead of 2.5 MB of base64; 3.18.4): the worker inflates it as it compiles
+    const inflate = wel.dataset.enc === 'deflate-raw';
     const toBytes = b64 => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
     const boot = `(function () {
   var bin = atob(${JSON.stringify(wasm)}), n = bin.length, bytes = new Uint8Array(n);
   for (var i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
-  var MARK = 'sf19-embedded://stockfish.wasm';
+  var MARK = 'sf19-embedded://stockfish.wasm', INFLATE = ${inflate};
   self.__SF19_WASM_URL__ = MARK;
   var realFetch = self.fetch ? self.fetch.bind(self) : null;
   self.fetch = function (u, o) {
-    if (String(u) === MARK) return Promise.resolve(new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/wasm' } }));
+    if (String(u) === MARK) return Promise.resolve(new Response(INFLATE ? new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')) : bytes, { status: 200, headers: { 'Content-Type': 'application/wasm' } }));
     return realFetch ? realFetch(u, o) : Promise.reject(new Error('fetch unavailable'));
   };
   var orig = WebAssembly.instantiateStreaming;

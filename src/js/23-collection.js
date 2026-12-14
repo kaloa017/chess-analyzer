@@ -1,25 +1,50 @@
 /* "My Move Collection": every classified move of every analysed game (one row per game+ply, so re-analysing a game
    replaces its rows instead of adding new ones), with category counts, filters, trends and saved-game management. */
-const C = { rows: null, games: new Map(), hist: null, cls: '', tab: 'games', page: 1, f: { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: null, account: '' } };
+const C = { rows: null, games: new Map(), hist: null, gen: -1, ready: false, cls: '', tab: 'games', page: 1, f: { opp: '', eloMin: '', eloMax: '', from: '', to: '', opening: '', color: '', source: '', mine: null, account: '' } };
 const COL_ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'forced', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 const PAGE = 48;
+// per game: { key, rec } for the Library statistics, kept while its review, the accuracy model and the saved game stay
+// the same (3.18.4)
+const HIST_MEMO = new Map();
+// lets the browser paint and handle input between chunks of work: a message is not held back like a nested setTimeout
+// (4 ms or more each time), which made the first Statistics visit about 0.4 s slower on a slow phone (3.18.4)
+const yieldTask = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
 
 async function loadCollection() {
   const host = $('colBody');
   if (!(await Store.available())) { host.innerHTML = '<div class="empty">Saved data is unavailable: this browser blocks IndexedDB (for example in some private-browsing modes).</div>'; return; }
-  host.innerHTML = '<div class="empty"><span class="spin"></span> Loading your collection…</div>';
-  const [rows, games] = await Promise.all([Store.moves(), Store.allGames()]);
-  C.rows = rows; C.games = new Map(games.map(g => [g.id, g])); C.hist = null;
-  // rows saved by older versions carry no time of day (and could carry a stale date): take both from the saved game itself
-  for (const g of games) { const d = bestDate(headerTags(g.pgn)); if (d) g.date = d; }   // older saves forced an unknown day to the 1st
-  const tcache = new Map();
-  for (const r of rows) {
-    const g = C.games.get(r.gid); if (!g) continue;
-    if (!tcache.has(r.gid)) { const ts = pgnTimestamp(headerTags(g.pgn)); tcache.set(r.gid, { t: ts && ts.exact ? ts.t : null, date: g.date || '' }); }
-    const c = tcache.get(r.gid); r.t = c.t; if (c.date) r.date = c.date;
+  // the game list is all the Games tab needs; the move rows (thousands) are read when another tab needs them, and
+  // nothing is read again until a game, review or move is saved or deleted (Store.gen; 3.18.4)
+  const gen = Store.gen();
+  if (!C.ready || C.gen !== gen) {
+    if (!C.ready) host.innerHTML = '<div class="empty"><span class="spin"></span> Loading your collection…</div>';
+    const games = await Store.allGames();
+    for (const g of games) { const d = bestDate(headerTags(g.pgn)); if (d) g.date = d; }   // older saves forced an unknown day to the 1st
+    C.games = new Map(games.map(g => [g.id, g])); C.rows = null; C.hist = null; C.gen = gen; C.ready = true;
+    for (const k of HIST_MEMO.keys()) if (!C.games.has(k)) HIST_MEMO.delete(k);
   }
   if (C.f.mine == null) C.f.mine = SET.collectOnlyMine && myNameSet(SET).size > 0;
   renderCollection();
+}
+// the move rows, with each game's time and date (rows saved by older versions carry no time of day and could carry a
+// stale date: both are taken from the saved game itself); one read at a time
+let ROWS_P = null;
+function colRows() {
+  if (C.rows) return Promise.resolve(C.rows);
+  if (!ROWS_P) {
+    const gen = C.gen;
+    ROWS_P = Store.moves().then(rows => {
+      const tcache = new Map();
+      for (const r of rows) {
+        const g = C.games.get(r.gid); if (!g) continue;
+        if (!tcache.has(r.gid)) { const ts = pgnTimestamp(headerTags(g.pgn)); tcache.set(r.gid, { t: ts && ts.exact ? ts.t : null, date: g.date || '' }); }
+        const c = tcache.get(r.gid); r.t = c.t; if (c.date) r.date = c.date;
+      }
+      if (gen === C.gen) C.rows = rows;
+      return rows;
+    }).finally(() => { ROWS_P = null; });
+  }
+  return ROWS_P;
 }
 /* Whose moves are shown: a chosen account (one of the recently viewed profiles, or any player name), my own names, or
    everyone (null). */
@@ -75,13 +100,19 @@ function colFiltered(ignoreCls = false) {
 function renderCollection() {
   const host = $('colBody');
   document.querySelectorAll('#coltabs button').forEach(b => { b.classList.toggle('on', b.dataset.ctab === C.tab); b.setAttribute('aria-selected', String(b.dataset.ctab === C.tab)); });
-  if (!C.rows) return;
+  if (!C.ready) return;
   if (!C.games.size) {
     host.innerHTML = '<div class="empty big"><div class="emoji">🏆</div><b>Your collection is empty.</b><p>Every game you analyse is added here automatically — each brilliant move, blunder and everything in between, counted once per game.</p><button class="btn" id="colImport">Import a game</button></div>';
     $('colImport').onclick = () => openImport();
     return;
   }
   if (C.tab === 'games') return renderSavedGames(host);
+  if (!C.rows) {
+    host.innerHTML = '<div class="empty"><span class="spin"></span> Loading your moves…</div>';
+    colRows().then(() => { if (S.view === 'collection' && C.rows && C.tab !== 'games') renderCollection(); },
+      err => { host.innerHTML = `<div class="empty">Could not read the saved moves: ${esc((err && err.message) || String(err))}</div>`; });
+    return;
+  }
   if (C.tab === 'stats') return renderLibraryStats(host);
   if (C.tab === 'openings') return renderOpenings(host);
   const base = colFiltered(true), cnt = {};
@@ -169,12 +200,18 @@ function drawTrend(rows) {
    mixes two scales in one chart. One record per game; the daily view averages a day's games, the per-game view keeps
    every game at its timestamp (UTCDate/UTCTime tags; games with only a date are placed at 12:00 UTC). */
 async function loadLibraryHistory() {
-  const reviews = await Store.allReviews().catch(() => []);
+  const gen = C.gen, reviews = await Store.allReviews().catch(() => []);
   const latest = new Map();
   for (const r of reviews) if (r.data && r.data.moves && (!latest.has(r.gid) || latest.get(r.gid).saved < r.saved)) latest.set(r.gid, r);
   const model = SET.accuracyModel, out = [];
+  let t0 = performance.now();
   for (const [gid, rv] of latest) {
     const g = C.games.get(gid); if (!g) continue;
+    // a game's numbers are kept while its review, the model and the saved game stay the same, so later visits parse
+    // nothing; the first one lets a slow phone paint every ~40 ms (326 games took 0.6 s in one go; 3.18.4)
+    const key = [rv.saved, model, g.pgn.length, g.date || ''].join('|'), memo = HIST_MEMO.get(gid);
+    if (memo && memo.key === key) { if (memo.rec) out.push({ ...memo.rec, g }); continue; }
+    if (performance.now() - t0 > 40) { await yieldTask(); t0 = performance.now(); }
     let acc = null, facts = null;
     try {
       const game = parsePgn(g.pgn);
@@ -185,14 +222,16 @@ async function loadLibraryHistory() {
         try { facts = { w: slimFacts(gameFacts(game, res, 'w')), b: slimFacts(gameFacts(game, res, 'b')) }; } catch (e) { facts = null; }
       }
     } catch (e) { acc = null; }
-    if (!acc) continue;
+    if (!acc) { HIST_MEMO.set(gid, { key, rec: null }); continue; }
     const ts = pgnTimestamp(headerTags(g.pgn)) || (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') ? { t: Date.UTC(+g.date.slice(0, 4), +g.date.slice(5, 7) - 1, +g.date.slice(8, 10), 12), exact: false } : null);
-    out.push({ gid, g, acc, facts, t: ts ? ts.t : null, exact: !!(ts && ts.exact), day: g.date || null });
+    const rec = { gid, acc, facts, t: ts ? ts.t : null, exact: !!(ts && ts.exact), day: g.date || null };
+    HIST_MEMO.set(gid, { key, rec });
+    out.push({ ...rec, g });
   }
-  C.hist = { model, rows: out };
+  if (gen === C.gen) C.hist = { model, rows: out };
 }
 async function renderLibraryStats(host) {
-  if (!C.hist || C.hist.model !== SET.accuracyModel) { host.innerHTML = '<div class="empty"><span class="spin"></span> Computing statistics…</div>'; await loadLibraryHistory(); if (C.tab !== 'stats') return; }
+  if (!C.hist || C.hist.model !== SET.accuracyModel) { host.innerHTML = '<div class="empty"><span class="spin"></span> Computing statistics…</div>'; await loadLibraryHistory(); if (C.tab !== 'stats' || !C.hist) return; }
   const mine = colWho() || myNameSet(SET), rows = C.hist.rows, who = C.f.account.trim();
   const mySide = g => (mine.has(String(g.white).toLowerCase()) ? 'w' : mine.has(String(g.black).toLowerCase()) ? 'b' : null);
   const useMine = mine.size > 0 && rows.some(r => mySide(r.g));

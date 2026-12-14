@@ -2,6 +2,40 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-14 (night) · Claude Code (Opus 5.5), on Kasper's PC · 3.18.3 → 3.18.4
+
+Kasper: "yes, do as far as you possibly can" (the speed audit's fixes).
+
+**Done (3.18.4):** see HANDOFF.md §6 "Speed (3.18.4)":
+- Review: batched layout reads (`afterRender`), the board width from a ResizeObserver, and a cursor-only graph redraw.
+- Library: the Games tab without the move rows, `Store.gen()`, `HIST_MEMO`, and yielding.
+- Start-up: Chart.js on first use, and the WASM embedded compressed.
+- The eval bar animates with `transform`.
+- The axe run also found the red loss chip at 4.30:1 in the dark theme. Fixed with `chipInk()`.
+
+**Measured** with the audit's scripts: Edge headless, phone at 390×844, CPU throttled, 3.18.3 against 3.18.4, interleaved.
+
+| Measure | 3.18.3 | 3.18.4 |
+|---|---|---|
+| Start-up, ready (1×) | 91 ms | 81 ms |
+| Start-up, ready (4×) | 438 ms | 385 ms |
+| Start-up, first paint (4×) | 208 ms | 180 ms |
+| Review, JS per step (phone 4×) | 62.8 ms | 27.7 ms |
+| Review, key to frame (phone 4×) | 58.8 ms | 43.8 ms |
+| Review, held key (phone 4×) | 24 fps, 44 long tasks per 3 s | 67 fps, 0.5 |
+| Review, JS per step (desktop 4×) | 44 ms | 15 ms |
+| Review, held key (desktop 4×) | 16 fps | 21 fps |
+| Library → Games (1×) | ~156 ms | ~64 ms |
+| Library → Games (4×) | 300–574 ms | 330–380 ms |
+| Statistics, longest freeze (1×) | 0.53 s | 0.08 s |
+| Statistics, longest freeze (4×) | 2.7–2.8 s | 0.33 s |
+| Statistics, first visit total (4×) | 3.2 s | 3.4 s |
+
+The extra ~0.2 s on the first Statistics visit is the move read moved off the Games tab. Later visits read nothing.
+
+**Verified:** lint 0, unit 82/82, browser 81/81. The new tests are in `test/e2e/v3184.test.mjs`; v311's eval-bar check now reads the transform.
+**Not verified:** a real iPhone (Safari must inflate the engine; DecompressionStream is in Safari 16.4+), Electron.
+
 ## 2026-12-14 (late evening) · Claude Code (Opus 5.5), on Kasper's PC · 3.18.2 → 3.18.3
 
 This follows the 3.18.2 session below: it applies the accuracy audit, which reported after 3.18.2 was ready.

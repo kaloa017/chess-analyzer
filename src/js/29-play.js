@@ -381,7 +381,7 @@ function plCard() {
   else if (last.rec) {
     const k = CLS[last.rec.cls], ex = last.explain || { paras: [] };
     html += `<div class="plverdict"><span class="big" style="background:${k.color}">${k.sym}</span><div><div class="ctitle" style="color:${inkFor(k.color)}">${last.by === 'bot' ? 'Bot: ' : ''}${esc(last.san)} — ${k.label}</div>
-      <div class="csub"><span class="chip">${esc(fmtEval(last.rec.evBefore))} → ${esc(fmtEval(last.rec.evAfter))}</span>${BAD.includes(last.rec.cls) ? `<span class="chip bad">−${Math.round(last.rec.loss * 100)}%</span>` : ''}${last.rec.cls !== 'book' && last.rec.bestSan && last.rec.bestUci !== last.uci ? `<span class="chip">best ${esc(last.rec.bestSan)}</span>` : ''}</div>
+      <div class="csub"><span class="chip">${esc(fmtEval(last.rec.evBefore))} → ${esc(fmtEval(last.rec.evAfter))}</span>${BAD.includes(last.rec.cls) ? `<span class="chip bad" style="color:${chipInk('--bad')}">−${Math.round(last.rec.loss * 100)}%</span>` : ''}${last.rec.cls !== 'book' && last.rec.bestSan && last.rec.bestUci !== last.uci ? `<span class="chip">best ${esc(last.rec.bestSan)}</span>` : ''}</div>
       ${ex.paras.slice(0, 2).map(t => `<p class="sm">${hiBest(t, last.rec.bestSan, { fens: [last.fenBefore, last.fenAfter] })}</p>`).join('')}</div></div>`;
   } else if (last.err) html += `<p class="sm mute">${esc(last.san)}: could not be checked (${esc(last.err)}).</p>`;
   else html += `<p class="sm"><b>${esc(last.san)}</b></p>`;

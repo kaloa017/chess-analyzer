@@ -88,7 +88,7 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 82 unit, 78 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
+All unit and e2e tests must pass before pushing (currently 82 unit, 81 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
 
 While the e2e tests run, don't rebuild **and don't edit `src/`, `CHANGELOG.md` or `package.json`**: most tests read `chess-analyzer.html`, but v317's Android test builds its own copy from the sources in the middle of the run (`serveSite()`), so a half-finished edit there makes the page fail to start (a 30 s timeout in `openApp`).
 
@@ -151,6 +151,19 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 - **Engine lines (3.18.2):** `analyse()` keeps one line per first move (the deeper one) and, if Stockfish's `bestmove` was failing high when a time cap stopped it, puts that lowerbound line first. Complete searches are unchanged.
 - **Play (3.18.2):** the bot is given `PL.startFen` plus `moves` (the game so far), so Stockfish sees repetitions. `plResume()` (end of `renderPlay()`, Edit → Cancel) finishes pending labels (`h.cgen`) and lets the bot move after `playPause()`. `#plCtl` has `max-height:max(140px, 100vh − 450px)` on phones.
 - **Puzzle history (3.18.2):** entries are `[time, rating, solved]`; older `[time, rating]` entries still count "solved" as "the rating went up".
+- **Speed (3.18.4):**
+  - `afterRender(key, fn)` (20-ui-core.js) runs layout reads at the start of the next frame, before it is painted. Review's move list and the phone strip scroll there, so a step forces one layout instead of four. A test that reads `scrollTop`/`scrollLeft` straight after `goto()` must wait two `requestAnimationFrame`s.
+  - `boardWidth()` keeps the review board's width from a ResizeObserver, for the move animation.
+  - `evalChart`'s cursor-only path calls `chart.render()`: no theme read and no `update()`.
+  - Chart.js is `<script type="text/plain" id="chartjs-src">`. `chartOk()` (26-charts.js) runs it on the first chart, so never use `Chart` without calling `chartOk()` first.
+  - The WASM is embedded deflate-raw (`data-enc="deflate-raw"`, build.mjs). The worker inflates it with `DecompressionStream`, and `engineAvailable()` requires that (Chrome 103+, Safari 16.4+, Firefox 113+; share links already needed it). The HTML went from 4.45 to 3.63 MB.
+  - Library: `Store.gen()` (10-store.js) counts completed writes to games, reviews and moves; other tabs hear about them through the BroadcastChannel `ca-library`.
+    - `loadCollection()` reads the games again only when `Store.gen()` changed. The Games tab needs only `Store.allGames()`.
+    - `colRows()` reads the move rows when another tab needs them.
+    - `HIST_MEMO` keeps each game's statistics, keyed by review time, model, PGN length and date.
+    - The first computation yields every ~40 ms with `yieldTask()` (a MessageChannel: `setTimeout(0)` is clamped to 4 ms or more and cost 0.3 s at 4×).
+  - Eval bar: `#evalfill` covers the bar (`inset:0`) and is scaled with `transform` from White's side (`transform-origin`).
+- **Text on chips (3.18.4):** `.chip` sits on `--panel2`, which is lighter than the panel in dark themes. Coloured chip text uses `chipInk('--bad')` (19-motion.js) inline, like `curInkVar`. The red loss chip was 4.30:1 in the dark theme; axe only caught it when the scanned move had lost win %, so it came and went.
 - **SAN reading (3.18.2):** `parseSan()` falls back to over-specified and long algebraic moves (Nge2, Ng1-f3, e2e4) when exactly one legal move fits.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`. (Exception that predates this note: the optional "Chess.com" sound theme streams from Chess.com's CDN; see §7.)
 
@@ -177,7 +190,11 @@ The in-app updater reads the latest release (old builds read `version.json`), as
   - **Book includes trap lines:** Fool's mate 2. g4 is Book. Chess.com's behaviour here is unknown. One option is to end the book run at a move losing 10 % or more.
   - **Brilliant text names the wrong piece:** it names the piece the engine line takes, which is often not the real offer (Kasparov 25. Re7+ says "a piece"; Byrne–Fischer 17…Be6 is really a queen offer). No cheap fix.
   - **Smaller items:** Kasparov 24. Rxd4 is only Best, because the line declines it and 2 points is below the threshold of 3 at 2812. The Opera game's 15. Bxd7+ is a Mistake at depth 12 only. Great appears about once per game; Chess.com's rate is unknown.
-- Speed (measured by the perf audit; scripts in the session scratchpad are gone, numbers kept here): (1) Review steps force four layouts and a full Chart.js update each; batching scroll and strip work into one rAF, a ResizeObserver for the board width and a cursor-only chart path took a held arrow key on a 4×-throttled phone from 20 to 59 fps. (2) Library → Statistics re-parses every PGN on every visit (`23-collection.js` `loadLibraryHistory`; 0.6 s at 1×, about 3 s at 4× for 326 games): cache per game and yield. (3) Opening the Library reads every move row (`Store.moves()`), which the Games tab does not need. (4) Chart.js is evaluated during the page parse; injecting it on first use saved about 30 ms at 4×. (5) The 2.46 MB base64 engine could be stored compressed (deflate-raw, about 1.6 MB). (6) The eval bar animates height/width; transform would skip layout.
+- Speed, still open after 3.18.4 (the perf audit's measured fixes are in, see §6):
+  - The analysis's final labelling pass (`summarise`, 08-analysis.js) runs as one task: up to ~0.3 s at 1× and 0.4 s on a 4×-slowed phone, on a 240-ply tactical melee. It is synchronous and also publishes partial results, so yielding there needs care.
+  - Statistics' remaining 0.33 s pause (4× phone) is mostly reading every review in one `getAll`. Saving each game's accuracy and facts with its review would avoid both that read and the parsing.
+  - Not measured yet: typing in the Openings search, Fun statistics with a large archive, memory after opening many games, `fitLayout` on resize, start-up with a large library.
+  - The audit's scripts are in the 14 Dec session scratchpad (`audit/perf`; gone after a cleanup). They are `startup.mjs`, `review.mjs`, `library.mjs` and `libphase.mjs`; the last assigns long tasks by start time.
 
 Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* smoother. Ordered by value:
 

@@ -131,7 +131,7 @@ main.review{display:grid;grid-template-columns:auto var(--sidew,440px);gap:22px;
 .player .tag small{color:var(--mute);font-weight:400;font-family:var(--font-ui);font-size:11px;margin-right:6px}
 .boardwrap{display:flex;gap:8px;align-items:flex-start}
 #evalbar{width:18px;height:var(--sq);background:var(--eval-black);border:1px solid var(--line);position:relative;overflow:hidden;flex:none;margin-top:0}
-#evalfill{position:absolute;left:0;right:0;bottom:0;background:var(--eval-white);transition:height .3s}
+#evalfill{position:absolute;inset:0;background:var(--eval-white);transition:transform .3s}
 #evaltxt{position:absolute;left:0;right:0;font-size:9px;font-weight:700;text-align:center;padding:3px 0;font-family:var(--font-num);letter-spacing:-.03em}
 #boardFrame{display:grid;grid-template-columns:16px var(--sq);grid-template-rows:var(--sq) 16px;flex:none;position:relative}
 #boardFrame #board{grid-column:2;grid-row:1}
@@ -930,7 +930,7 @@ html[data-w=phone] :is(#view-collection,#view-calibration):not([hidden]){height:
 html[data-w=phone] #view-review .boardwrap{flex-direction:column;align-items:center;gap:4px;width:100%}
 html[data-w=phone] #view-review #boardFrame{grid-template-columns:16px var(--sq) 16px}
 html[data-w=phone] #evalbar.horiz{width:var(--sq);height:16px;margin:0;border-radius:3px;box-sizing:border-box}
-html[data-w=phone] #evalbar.horiz #evalfill{top:0;bottom:0;transition:width .3s}
+html[data-w=phone] #evalbar.horiz #evalfill{transition:transform .3s}
 html[data-w=phone] #evalbar.horiz #evaltxt{top:0;bottom:0;display:flex;align-items:center;padding:0 5px;font-size:10px;letter-spacing:0;left:auto;right:auto}
 html[data-w=phone] #view-review .player{width:var(--sq);max-width:100%;margin-left:auto;margin-right:auto;padding-left:0}
 @media (prefers-reduced-motion:reduce){html:not(.motion-ok)[data-w=phone] #evalbar.horiz #evalfill{transition:none}}
@@ -996,8 +996,8 @@ html.wswitch *,html.wswitch *::before,html.wswitch *::after{transition:none!impo
 /* phone sheets glide in on a softer curve */
 html[data-w=phone].sheet #right,html[data-w=phone] .vsheet.open{transition-timing-function:cubic-bezier(.22,1,.36,1);transition-duration:.32s}
 /* evaluation bar settles smoothly */
-#evalfill{transition:height .45s cubic-bezier(.22,1,.36,1)}
-html[data-w=phone] #evalbar.horiz #evalfill{transition:width .45s cubic-bezier(.22,1,.36,1)}
+#evalfill{transition:transform .45s cubic-bezier(.22,1,.36,1)}
+html[data-w=phone] #evalbar.horiz #evalfill{transition:transform .45s cubic-bezier(.22,1,.36,1)}
 @media (prefers-reduced-motion:reduce){html:not(.motion-ok) .tabs>.ink,html:not(.motion-ok) #nav>.ink{transition:none}html:not(.motion-ok) #evalfill,html:not(.motion-ok)[data-w=phone] #evalbar.horiz #evalfill{transition:none}html:not(.motion-ok) .btn:active:not(:disabled){transform:none}}
 body.reduce-motion .btn:active:not(:disabled){transform:none}
 body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation-delay:0s!important}

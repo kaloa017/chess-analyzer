@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateRawSync } from 'node:zlib';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const src = p => join(root, 'src', p);
@@ -29,7 +30,8 @@ export function build(out = join(root, 'chess-analyzer.html')) {
     `<script type="application/json" id="app-version">${JSON.stringify(version)}</script>`,
     `<script type="application/json" id="snd-data">${JSON.stringify(sounds)}</script>`,
     '<!-- Chart.js 4.6.2 (MIT License, https://www.chartjs.org) -->',
-    `<script>${chartJs}</script>`,
+    // kept as text and run on the first chart (26-charts.js chartOk), so the page starts without evaluating it
+    `<script type="text/plain" id="chartjs-src">${chartJs}</script>`,
     `<script type="application/json" id="puz-seed">${existsSync(src('data/puzzles-seed.json')) ? read('data/puzzles-seed.json').trim() : '{"puzzles":[]}'}</script>`,
     `<script type="application/json" id="cal-ref">${read('data/caps2-reference.json').trim()}</script>`,
     '<!-- Country flags: country-flag-icons by catamphetamine (MIT License) -->',
@@ -39,7 +41,8 @@ export function build(out = join(root, 'chess-analyzer.html')) {
     `<script type="application/json" id="chesscom-pieces">${read('assets/pieces.json').trim()}</script>`,
     read('assets/stockfish-NOTICE.txt').trim(),
     `<script type="application/octet-stream" id="sf19-js">${b64('assets/stockfish-19-lite.js')}</script>`,
-    `<script type="application/octet-stream" id="sf19-wasm">${b64('assets/stockfish-19-lite.wasm')}</script>`,
+    // deflate-compressed (2.5 → 1.6 MB of base64); the engine worker inflates it (07-engine.js WorkerTransport)
+    `<script type="application/octet-stream" id="sf19-wasm" data-enc="deflate-raw">${deflateRawSync(readFileSync(src('assets/stockfish-19-lite.wasm')), { level: 9 }).toString('base64')}</script>`,
   ].join('\n');
   const html = read('index.html')
     .replace('/*STYLES*/', () => read('styles.css'))

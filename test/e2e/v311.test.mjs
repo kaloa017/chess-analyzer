@@ -210,7 +210,7 @@ test('7.5 phone board: horizontal eval bar above an exactly centred square board
         await p.evaluate(x => goto(x), i);
         const m = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); const bar = r('#evalbar'), bd = r('#board');
           return { bar: { l: bar.left, r: bar.right, b: bar.bottom, w: bar.width, h: bar.height }, bd: { l: bd.left, r: bd.right, t: bd.top, w: bd.width, h: bd.height }, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight,
-            now: +document.getElementById('evalbar').getAttribute('aria-valuenow'), want: Math.round(scoreToWin(S.res.evals[S.idx])), fill: parseFloat(document.getElementById('evalfill').style.width) }; });
+            now: +document.getElementById('evalbar').getAttribute('aria-valuenow'), want: Math.round(scoreToWin(S.res.evals[S.idx])), fill: 100 * parseFloat((/scaleX\(([^)]+)\)/.exec(document.getElementById('evalfill').style.transform) || [])[1]) }; });
         assert.ok(m.bar.w > m.bar.h * 5, `${w}px: the eval bar is horizontal`);
         assert.ok(m.bar.b <= m.bd.t + 0.5 && Math.abs(m.bar.l - m.bd.l) < 1 && Math.abs(m.bar.r - m.bd.r) < 1, `${w}px: directly above the board, same width`);
         assert.ok(Math.abs((m.bd.l + m.bd.r) / 2 - w / 2) < 0.51, `${w}px: the board is centred`);
@@ -222,7 +222,7 @@ test('7.5 phone board: horizontal eval bar above an exactly centred square board
       }
     }
     await p.evaluate(() => { S.flip = true; renderAll(); });
-    assert.equal(await p.evaluate(() => document.getElementById('evalfill').style.right), '0px', 'flipped: White grows from the right');
+    assert.match(await p.evaluate(() => document.getElementById('evalfill').style.transformOrigin), /^right/, 'flipped: White grows from the right');
     await p.evaluate(() => { S.flip = false; renderAll(); goto(0); });
     const sq = async s => p.evaluate(x => { const r = document.getElementById('board').getBoundingClientRect(), q = r.width / 8; return [r.left + ((x & 7) + .5) * q, r.top + (7 - (x >> 3) + .5) * q]; }, s);
     const [a, b] = await sq(11), [c, d] = await sq(27);

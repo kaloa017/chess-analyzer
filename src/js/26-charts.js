@@ -7,7 +7,17 @@
    barChart(el, o)    stacked bars over categories (e.g. results per month)
    evalChart(el, o)   evaluation graph of one game (White's winning chances per ply), click to jump */
 
-const CHART_OK = typeof Chart === 'function';
+// Chart.js is kept as text in the page and run when the first chart is drawn, so the page starts without evaluating it
+// (about 30 ms on a slow phone; 3.18.4)
+let CHART_LOADED = false;
+function chartOk() {
+  if (!CHART_LOADED) {
+    CHART_LOADED = true;
+    const src = document.getElementById('chartjs-src');
+    if (src && typeof Chart !== 'function') { const s = document.createElement('script'); s.textContent = src.textContent; document.head.appendChild(s); s.remove(); }
+  }
+  return typeof Chart === 'function';
+}
 const cssVar = (n, d) => (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || d;
 function chartTheme() {
   return { text2: cssVar('--text2', '#bdbbb5'), text: cssVar('--text', '#e8e6e1'), mute: cssVar('--mute', '#8d9097'), line: cssVar('--line', '#2c2f35'), grid: cssVar('--grid', 'rgba(255,255,255,.06)'),
@@ -84,7 +94,7 @@ const areaFill = color => c => {
 function timeChart(el, o) {
   const pts = o.series.flatMap(s => s.points);
   if (!pts.length) return chartEmpty(el, o.empty || 'No data for this selection.');
-  if (!CHART_OK) return chartEmpty(el, 'Charts are unavailable in this browser.');
+  if (!chartOk()) return chartEmpty(el, 'Charts are unavailable in this browser.');
   const t = chartTheme(), utc = !!o.daily, cv = chartHost(el, o.h || 240);
   let min = Math.min(...pts.map(p => p.x)), max = Math.max(...pts.map(p => p.x));
   const pad = Math.max((max - min) * 0.02, o.daily ? 864e5 * 0.6 : 3600e3 * 6);
@@ -114,7 +124,7 @@ function timeChart(el, o) {
 /* barChart(el, { labels: [..], stacks: [{ name, color, values: [..] }], h, tipTitle(i), yFmt, empty }) */
 function barChart(el, o) {
   if (!o.labels.length) return chartEmpty(el, o.empty || 'No data for this selection.');
-  if (!CHART_OK) return chartEmpty(el, 'Charts are unavailable in this browser.');
+  if (!chartOk()) return chartEmpty(el, 'Charts are unavailable in this browser.');
   const t = chartTheme(), cv = chartHost(el, o.h || 220), opts = baseOptions(t, { legend: true, interaction: 'index' });
   opts.parsing = true;
   opts.scales.x = { stacked: true, grid: { display: false }, border: { color: t.line }, ticks: { color: t.mute, font: { family: t.font, size: 11 }, maxRotation: 0, autoSkipPadding: 10 } };
@@ -128,11 +138,13 @@ function barChart(el, o) {
 /* evalChart(el, { wins: [White win% per position], marks: [{ i, color }], cur, onPick(i), label(i), h })
    Area above/below 50%: White's share in the light colour, Black's in the dark one, like an evaluation bar laid on its side. */
 function evalChart(el, o) {
-  if (!CHART_OK || !o.wins.length) { destroyChart(el); el.innerHTML = ''; return null; }
-  const t = chartTheme();
+  if (!chartOk() || !o.wins.length) { destroyChart(el); el.innerHTML = ''; return null; }
   if (el._chart && el._chart._n === o.wins.length && el._chart._sig === o.sig) {      // same data: only move the cursor
-    el._chart._cur = o.cur; el._chart.update('none'); return el._chart;
+    // a redraw without update(): no theme read and no data or scale pass for each step through the game (3.18.4)
+    if (el._chart._cur !== o.cur) { el._chart._cur = o.cur; el._chart.render(); }
+    return el._chart;
   }
+  const t = chartTheme();
   const cv = chartHost(el, o.h || 84), n = Math.max(1, o.total || o.wins.length - 1);
   const data = o.wins.map((y, i) => ({ x: i, y }));
   const markData = (o.marks || []).filter(m => o.wins[m.i] != null).map(m => ({ x: m.i, y: o.wins[m.i], c: m.color }));

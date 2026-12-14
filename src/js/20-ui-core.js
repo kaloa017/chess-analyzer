@@ -234,6 +234,18 @@ function cvCoords(id, flip) {
   fl.innerHTML = Array.from({ length: 8 }, (_, i) => `<span>${FILES[flip ? 7 - i : i]}</span>`).join('');
 }
 function fitSoon() { if (!UI.raf) UI.raf = requestAnimationFrame(fitLayout); }
+/* Layout reads after a render, run together at the start of the next frame (before it is painted): one layout per step
+   through a game instead of one for every read between DOM writes (3.18.4). The same key replaces an earlier wish. */
+const AFTER = { fns: new Map(), raf: 0 };
+function afterRender(key, fn) {
+  AFTER.fns.set(key, fn);
+  if (!AFTER.raf) AFTER.raf = requestAnimationFrame(() => { AFTER.raf = 0; const f = [...AFTER.fns.values()]; AFTER.fns.clear(); f.forEach(g => g()); });
+}
+// the review board's width without forcing a layout: kept up to date by a ResizeObserver (3.18.4)
+function boardWidth(board) {
+  if (!UI.boardRO && window.ResizeObserver) { UI.boardRO = new ResizeObserver(() => { UI.boardW = board.clientWidth; }); UI.boardRO.observe(board); }
+  return UI.boardW || board.clientWidth;
+}
 window.addEventListener('resize', fitSoon);
 if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (SET.theme === 'system') applySettings(); });
 
@@ -427,7 +439,7 @@ function renderBoard(anim = null) {
   renderEvalBar();
 }
 function animateMove(a) {
-  const board = $('board'), size = board.clientWidth / 8, ms = SET.animMs;
+  const board = $('board'), size = boardWidth(board) / 8, ms = SET.animMs;
   const pcAt = sq => board.querySelector(`.sq[data-sq="${sq}"] .pc:not(.capghost)`);
   const slide = (from, to, o = {}) => {
     const el = pcAt(to); if (!el) return null;
@@ -509,25 +521,29 @@ function renderEvalBar() {
   const horiz = document.documentElement.dataset.w === 'phone';
   bar.classList.toggle('horiz', horiz);
   for (const k of ['top', 'bottom', 'left', 'right', 'width', 'height']) { fill.style[k] = ''; txt.style[k] = ''; }
+  // the white part covers the bar and is scaled to White's share, from the side White plays from: a transform animates
+  // without a layout on every frame (3.18.4)
+  const share = p => {
+    fill.style.transformOrigin = horiz ? (S.flip ? 'right center' : 'left center') : (S.flip ? 'center top' : 'center bottom');
+    fill.style.transform = horiz ? `scaleX(${p / 100})` : `scaleY(${p / 100})`;
+  };
   const st = !sc || (S.retry && !S.retry.locked) ? null : evalBarState(sc, S.flip);
   bar.setAttribute('role', 'meter'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100');
   if (!st) {
-    if (horiz) { fill.style.width = '50%'; fill.style.left = S.flip ? 'auto' : '0'; fill.style.right = S.flip ? '0' : 'auto'; } else fill.style.height = '50%';
+    share(50);
     txt.textContent = ''; bar.title = 'No evaluation yet';
     bar.setAttribute('aria-valuenow', '50'); bar.setAttribute('aria-valuetext', 'No evaluation yet');
     return;
   }
   const { w } = st;
   if (horiz) {
-    fill.style.width = w + '%'; fill.style.height = '100%';
-    fill.style.left = S.flip ? 'auto' : '0'; fill.style.right = S.flip ? '0' : 'auto';
+    share(w);
     // the number sits at the end of the side that is ahead
     const whiteSideLeft = !S.flip, atLeft = st.whiteAhead === whiteSideLeft;
     txt.style.left = atLeft ? '0' : 'auto'; txt.style.right = atLeft ? 'auto' : '0';
     txt.textContent = SET.evalBarNumbers ? (st.whiteAhead ? '+' : '−') + st.short.replace(/^[+-]/, '') : '';
   } else {
-    fill.style.height = w + '%';
-    fill.style.top = S.flip ? '0' : 'auto'; fill.style.bottom = S.flip ? 'auto' : '0';
+    share(w);
     txt.textContent = SET.evalBarNumbers ? st.label.replace('+M', 'M').replace('-M', 'M') : '';
     txt.style.top = S.flip ? (w > 50 ? '0' : 'auto') : (w > 50 ? 'auto' : '0');
     txt.style.bottom = S.flip ? (w > 50 ? 'auto' : '0') : (w > 50 ? '0' : 'auto');

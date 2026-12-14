@@ -101,7 +101,7 @@ async function renderCalibration() {
   $('calMine').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await Store.delRef(b.dataset.del); await calLoadRefs(); renderCalibration(); });
 }
 function calScatter(el, rows) {
-  if (!rows.length || !CHART_OK) return chartEmpty(el, 'No data.');
+  if (!rows.length || !chartOk()) return chartEmpty(el, 'No data.');
   const t = chartTheme(), cv = chartHost(el, 300), opts = baseOptions(t, { legend: false, interaction: 'nearest' });
   opts.parsing = false; opts.interaction = { mode: 'nearest', intersect: true };
   opts.scales.x = { type: 'linear', min: 0, max: 100, title: { display: true, text: 'Chess.com accuracy', color: t.mute, font: { family: t.font, size: 11 } }, grid: { color: t.grid }, border: { color: t.line }, ticks: { color: t.mute, font: { family: t.mono, size: 11 } } };

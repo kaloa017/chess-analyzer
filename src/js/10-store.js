@@ -147,6 +147,13 @@ function openDb() {
   return mine;
 }
 const reqP = rq => new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); });
+/* Bumped when saved games, reviews or moves change, here or in another tab of the app: the Library keeps what it has
+   read and computed until then (3.18.4). */
+let LIB_GEN = 0;
+const LIB_STORES = new Set(['games', 'reviews', 'moves']);
+const LIB_BUS = typeof BroadcastChannel === 'function' ? new BroadcastChannel('ca-library') : null;
+if (LIB_BUS) LIB_BUS.onmessage = () => { LIB_GEN++; };
+function libChanged() { LIB_GEN++; if (LIB_BUS) try { LIB_BUS.postMessage(1); } catch (e) { /* closed */ } }
 async function withStore(names, mode, fn, again = false) {
   const conn = openDb(), db = await conn;
   const forget = () => { if (_dbp === conn) _dbp = null; };   // only this connection: a newer one may be open already
@@ -162,7 +169,7 @@ async function withStore(names, mode, fn, again = false) {
   return new Promise((resolve, reject) => {
     let out;
     Promise.resolve(fn(...(Array.isArray(names) ? names : [names]).map(n => t.objectStore(n)))).then(v => { out = v; }, err => { try { t.abort(); } catch (e) { /* already done */ } reject(err); });
-    t.oncomplete = () => resolve(out);
+    t.oncomplete = () => { if (mode === 'readwrite' && [].concat(names).some(n => LIB_STORES.has(n))) libChanged(); resolve(out); };
     t.onerror = () => reject(lost(t.error));
     t.onabort = () => reject(lost(t.error) || new Error('Transaction aborted'));
   });
@@ -170,6 +177,7 @@ async function withStore(names, mode, fn, again = false) {
 
 const Store = {
   available: () => openDb().then(() => true, () => false),
+  gen: () => LIB_GEN,
   getGame: id => withStore('games', 'readonly', s => reqP(s.get(id))),
   allGames: () => withStore('games', 'readonly', s => reqP(s.getAll())),
   getReview: key => withStore('reviews', 'readonly', s => reqP(s.get(key))),
@@ -255,6 +263,7 @@ const Store = {
       rq.onsuccess = () => resolve(); rq.onerror = () => reject(rq.error || new Error('could not delete the database'));
       rq.onblocked = () => resolve();   // another tab still has it open: it is deleted as soon as that tab closes
     });
+    libChanged();
     try { Object.keys(localStorage).filter(k => k.startsWith('ca.')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* storage disabled */ }
   },
   /* Ask the browser to keep this app's data even when space runs low (otherwise it may delete it without asking; Safari

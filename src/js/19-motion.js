@@ -64,6 +64,14 @@ function curInkVar(name) {
   curBgs();   // brings the cache up to date with the theme first
   return CUR_INK.vars[name] || (CUR_INK.vars[name] = curInk(getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
 }
+// a theme colour for text on a chip: chips sit on --panel2, lighter than the panel in dark themes, so the colour is inked
+// against it as well as against the panel and a highlighted row (the red loss chip was 4.3:1 in the dark theme; 3.18.4)
+function chipInk(name) {
+  curBgs();
+  const k = name + '|chip';
+  if (!CUR_INK.vars[k]) { const p2 = getComputedStyle(document.documentElement).getPropertyValue('--panel2').trim(); CUR_INK.vars[k] = p2 ? inkFor(curInkVar(name), p2) : curInkVar(name); }
+  return CUR_INK.vars[k];
+}
 const systemReducedMotion = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 // the app's own Reduce motion always wins; the device's wish is followed unless the user chose to animate anyway
 const motionOK = () => !(SET.reduceMotion || (systemReducedMotion() && !SET.motionOverride));

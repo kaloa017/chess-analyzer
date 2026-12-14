@@ -182,7 +182,7 @@ function moveDetail(idx, withThreats) {
   const m = CLS[mv.cls], ex = ensureExplanation(S.res, S.game, idx - 1) || { paras: [], lines: [] };
   const btn = BAD.includes(mv.cls) && mv.bestSan ? `<div class="row tight"><button class="btn ghost sm" data-act="best" data-i="${idx}" title="Play the engine's move on the board">▶ Play ${bestMv(mv.bestSan)} instead</button>${S.res.partial ? '' : `<button class="btn ghost sm" data-act="retry" data-i="${idx}" title="Hide the answer and find the best move yourself">↻ Retry this ${m.label.toLowerCase()}</button>`}</div>` : '';
   const timeChip = pl.t != null ? `<span class="chip" title="Time spent on this move · clock left ${fmtClock(pl.clk)}">⏱ ${fmtMoveTime(pl.t)}</span>` : '';
-  const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(evShownBefore(mv)))} → ${esc(fmtEval(evShownAfter(mv)))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
+  const chips = ['book', 'forced'].includes(mv.cls) ? (timeChip ? `<div class="csub">${timeChip}</div>` : '') : `<div class="csub"><span class="chip" title="Evaluation before and after the move (White's view)">${esc(fmtEval(evShownBefore(mv)))} → ${esc(fmtEval(evShownAfter(mv)))}</span>${BAD.includes(mv.cls) ? `<span class="chip bad" style="color:${chipInk('--bad')}">−${Math.round(mv.loss * 100)}% winning chances</span>` : ''}<span class="chip">${esc(mv.phase)}</span>${S.res.partial ? '<span class="chip" title="The analysis is still running; this verdict can change">preliminary</span>' : ''}${timeChip}</div>`;
   const lines = ex.lines && ex.lines.length ? `<div class="clines">${ex.lines.map(l => `<div class="cline"><b>${esc(l.label)}</b> ${esc(l.san)} <span class="chip">${esc(l.ev)}</span></div>`).join('')}</div>` : '';
   const ctx = moveCtx(idx - 1);
   return { color: m.color, sym: m.sym, html: `<div class="ctitle" style="color:${inkFor(m.color)}">${plyRefHtml(idx - 1)} — ${m.label}${mv.kind ? ` <span class="chip" title="Kind of brilliant move">${esc(mv.kind)}</span>` : ''}</div>${chips}${ex.paras.map(t => `<p>${hiBest(t, mv.bestSan, ctx)}</p>`).join('')}${lines}${btn}${withThreats ? threatHtml() : ''}` };
@@ -258,7 +258,7 @@ function renderVarCoach(c) {
     else {
       const r = m.evalr.rec, k = CLS[r.cls], better = r.bestSan && r.bestUci !== m.uci;
       c.innerHTML = `<div class="big" style="background:${k.color}">${k.sym}</div><div class="cbody"><div class="ctitle" style="color:${inkFor(k.color)}">Your move: ${moveNum(m.full, m.color)} ${esc(m.san)} — ${k.label}</div>
-        <div class="csub"><span class="chip">${esc(fmtEval(evShownBefore(r)))} → ${esc(fmtEval(evShownAfter(r)))}</span>${r.loss >= 0.005 ? `<span class="chip ${BAD.includes(r.cls) ? 'bad' : ''}">−${Math.round(r.loss * 100)}% winning chances</span>` : ''}</div>
+        <div class="csub"><span class="chip">${esc(fmtEval(evShownBefore(r)))} → ${esc(fmtEval(evShownAfter(r)))}</span>${r.loss >= 0.005 ? `<span class="chip${BAD.includes(r.cls) ? ` bad" style="color:${chipInk('--bad')}` : '"'}>−${Math.round(r.loss * 100)}% winning chances</span>` : ''}</div>
         ${m.evalr.explain.paras.map(t => `<p>${hiBest(t, r.bestSan, { fens: [m.fenBefore, m.fenAfter], game: S.game })}</p>`).join('')}
         <p class="mute">${better ? `Engine’s preferred move: ${bestMv(r.bestSan)}. ` : 'This is the engine’s top choice. '}${m.evalr.replySan ? `Expected reply: <b>${esc(m.evalr.replySan)}</b>.` : ''}</p>
         <div class="row tight">${undo}${back}</div></div>`;
@@ -578,8 +578,10 @@ function renderStrip() {
   }
   const old = el.querySelector('.cur'); if (old) { old.classList.remove('cur'); old.removeAttribute('aria-current'); }
   const cur = !inVar() && el.querySelector(`[data-i="${S.idx}"]`);
-  if (cur) { cur.classList.add('cur'); cur.setAttribute('aria-current', 'true'); el.scrollLeft = cur.offsetLeft - el.clientWidth / 2 + cur.offsetWidth / 2; }
-  else if (!S.idx) el.scrollTo({ left: 0 });
+  if (cur) { cur.classList.add('cur'); cur.setAttribute('aria-current', 'true'); }
+  if (!isPhone()) return;   // the strip is hidden on wider screens
+  // scrolled in the next frame together with the move list: one layout per step (3.18.4)
+  afterRender('strip', () => { if (cur && cur.isConnected) el.scrollLeft = cur.offsetLeft - el.clientWidth / 2 + cur.offsetWidth / 2; else if (!S.idx) el.scrollTo({ left: 0 }); });
 }
 const GLYPH = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss: '×', blunder: '??' };
 // the number shown next to a move in the compact list (SET.listValue)
@@ -645,7 +647,7 @@ function renderMoves() {
   }
   placeDetail(box);
   const cur = box.querySelector('.mr.cur');
-  if (cur) { const d = box.querySelector('.mdetail'); if (d && +d.dataset.i === S.idx) { scrollWithin(d); scrollWithin(cur); } else scrollWithin(cur, 0.3); }
+  if (cur) afterRender('moves', () => { if (!cur.isConnected) return; const d = box.querySelector('.mdetail'); if (d && +d.dataset.i === S.idx) { scrollWithin(d); scrollWithin(cur); } else scrollWithin(cur, 0.3); });
 }
 function renderMovesGrid() {
   // Stepping through a game only moves the highlight: rebuild the whole list only when its content changed.
@@ -654,7 +656,7 @@ function renderMovesGrid() {
   if (box && box.classList.contains('moves') && renderMoves.key === key) {
     const old = box.querySelector('.mv.cur'); if (old) old.classList.remove('cur');
     const now = inVar() ? null : box.querySelector(`.mv[data-i="${S.idx}"]`);
-    if (now) { now.classList.add('cur'); scrollWithin(now, 0.3); }
+    if (now) { now.classList.add('cur'); afterRender('moves', () => now.isConnected && scrollWithin(now, 0.3)); }
     return;
   }
   renderMoves.key = key;
