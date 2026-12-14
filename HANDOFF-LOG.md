@@ -2,6 +2,34 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-14 (late evening) · Claude Code (Opus 5.5), on Kasper's PC · 3.18.2 → 3.18.3
+
+This follows the 3.18.2 session below: it applies the accuracy audit, which reported after 3.18.2 was ready.
+
+**Done (3.18.3, `ANALYSIS_VERSION` 9 → 10):**
+- Trades are no longer sacrifices (`pvSacrifice`).
+- Mate distances in `moveScores` count from the root.
+- `altMate` also compares with the engine's own move.
+- Fixed the contradictory texts: "costing about 0%", "lasting edge" for the side that is losing, "(an exchange sacrifice)" for a bishop offer, and "the next best move" when the brilliant move was not the engine's first.
+- Comment fix in `brilliantKind`: the mate kind does not need the position to be undecided.
+
+**Checked:**
+- The audit's stored engine runs (72 games: the 65 calibration games plus 7 famous ones), re-labelled with HEAD and with the new code. HEAD reproduces the stored labels exactly.
+
+  | Depth | Brilliants | Labels changed |
+  |---|---|---|
+  | d12 | 11 → 8 | 13 |
+  | d16 | 11 → 6 | 27 |
+  | d18 | — | 2 |
+
+  - Flagged texts: "0%" went from 79 to 0, "lasting edge" from 51 to 0.
+  - The 6 Brilliants left at d16: Opera 16. Qb8+, Immortal 22. Qf6+, Evergreen 21. Qxd7+, Kasparov 36. Bf1, cc:174049756866 21. Rxf7+, h:f46cac026e1f 24. Ne4+.
+- `node tools/calibrate/evaluate.mjs --depth 16`: the shipped model's numbers are identical (validation MAE 4.21).
+  - The only differences in `results-d16.json` were two retired comparison presets (txclaudes and ginzoh, no longer computed) and digits in the 16th place, so the committed file was kept.
+- Lint 0, unit 82/82, browser 78/78.
+
+**Not fixed:** audit findings 4 and 7–10 (HANDOFF.md §7, with the moves to compare in Chess.com's Game Review).
+
 ## 2026-12-14 (evening) · Claude Code (Opus 5.5), on Kasper's PC · 3.18.1 → 3.18.2
 
 Kasper: "Fix bug not being able to scroll on a profile page on phone", "The github date thing also seems to only account for the period like the graphs other than the period which is on the dates. Fix this", "Just resume whatever you did before" (the four audit subagents stopped by the usage limit).

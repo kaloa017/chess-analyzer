@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.18.3
+**Fairer move labels in Game Review**
+- **Brilliant:** a trade is no longer counted as a sacrifice. Some moves were marked Brilliant when the engine's line gave the piece back at once on another square, or took it back after a check in between. That was about a third of the Brilliants in our test games. Real sacrifices are still Brilliant.
+- **Mates:** a move that still mates, but more slowly than the engine's move, is no longer marked Best or Brilliant. Only the fastest mate is Best.
+- **Explanations:** in won or lost positions a mistake no longer "costs about 0% of the winning chances". The text now says the result is not in doubt, but the better move was clearly stronger. "Gets a lasting edge" is only said when that side really is better afterwards. The Brilliant text no longer calls a bishop offer "an exchange sacrifice". When a brilliant move is not the engine's first choice, it is compared with that choice.
+- Your saved reviews get the new labels by themselves. The engine does not run again, and the accuracy percentages do not change.
+
 ## 3.18.2
 **Fixes: scrolling the Chess.com profile on phones, the activity calendar, and bugs found in a code review**
 - **Chess.com profile on phones:** you can scroll it again. With "Profile details" open, or on a small phone, the statistics were squeezed into a strip a few pixels high. Now everything under the search box scrolls, and the statistics tabs stay at the top.

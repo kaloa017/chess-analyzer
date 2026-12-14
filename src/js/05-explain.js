@@ -65,7 +65,8 @@ function isMiss(c, loss) {
    - positional / exchange: long-term compensation the engine rates far above every alternative
    Never brilliant: escaping check, positions with three or fewer legal moves, and material that is lost whatever
    the mover plays (forks, pins) — only the part of the sacrifice that could have been kept counts.
-   Every kind requires: no recapture, not losing afterwards, and the position not already won without the sacrifice.
+   Every kind requires no recapture and not losing afterwards. All but mate also require that the position is not already
+   won without the sacrifice: a sacrifice that forces mate counts even when a quieter move also wins.
    Below 1200 a sacrifice of two points (e.g. the exchange) is enough for the attacking kinds ("piece sacrifices are
    defined more generously for newer players"); above, a minor piece or more. */
 function brilliantKind(c, loss) {
@@ -238,6 +239,10 @@ function pvSacrifice(fen, ucis, maxPlies = 10) {
     const m = mv[i]; if (!m.cap || m.flag === 'e') continue;
     const next = mv[i + 1], before = mv[i - 1];
     if (next && next.cap && next.to === m.to) continue;          // immediately recaptured: an exchange, judged at the end of the chain
+    // traded straight back on another square (Nxe5 Nxe5 Bxb7), or taken back after an in-between move such as a check
+    // (d4+ Kb4 Re3 Rxe5 a3+ Ka5 dxe5): trades, not sacrifices; Chess.com never calls a trade brilliant (3.18.3)
+    if (next && next.cap && Math.abs(pv(next.cap) - pv(m.cap)) <= 1) continue;
+    if (mv[i + 3] && mv[i + 3].cap && mv[i + 3].to === m.to && !(mv[i + 2] && mv[i + 2].from === m.to)) continue;
     // the opponent only took back on a square where we had just captured something of (about) the same value: an even
     // trade we started, not a sacrifice, even when an earlier sacrifice in the line still leaves us behind (3.18.0)
     if (before && before.cap && before.to === m.to && pv(before.cap) >= pv(m.cap) - 1) continue;
@@ -499,10 +504,10 @@ function buildExplanation(c) {
       attack: `and gets a forcing attack: the engine line keeps giving check while ${other} has to scramble`,
       defence: `leaving ${other} only one move that does not lose on the spot`,
       positional: `for lasting positional compensation that the engine rates far above any quieter move`,
-      exchange: `(an exchange sacrifice) for lasting positional compensation that the engine rates far above the alternatives`,
+      exchange: `for lasting positional compensation that the engine rates far above the alternatives`,
     }[kind];
     paras.push(`${san} is a brilliant move. ${mover} sacrifices ${matPhrase(c.sac)}, ${payoff}.${clauses ? ' The move ' + clauses + '.' : ''}`);
-    paras.push(`After it the evaluation is ${fmtEval(whiteAfter)} (${assess(whiteAfter)}).${c.winSecond != null ? ` The next best move, ${altSan(c, 1)}, gives noticeably less (${fmtEval(me === 'w' ? L0[1].score : flipScore(L0[1].score))}).` : ''}`);
+    paras.push(`After it the evaluation is ${fmtEval(whiteAfter)} (${assess(whiteAfter)}).${!c.isTop && L0[0] ? ` The engine’s first choice, ${altSan(c, 0)}, is about as strong (${fmtEval(me === 'w' ? L0[0].score : flipScore(L0[0].score))}).` : c.winSecond != null ? ` The next best move, ${altSan(c, 1)}, gives noticeably less (${fmtEval(me === 'w' ? L0[1].score : flipScore(L0[1].score))}).` : ''}`);
     if (c.drawNote) paras.push(c.drawNote.text);
     addLines();
     return { paras, lines, headline: '' };
@@ -549,7 +554,7 @@ function buildExplanation(c) {
 
   /* inaccuracy / mistake / blunder / miss */
   const noun = { inaccuracy: 'an inaccuracy', mistake: 'a mistake', blunder: 'a blunder', miss: 'a miss' }[cls];
-  let p1 = `${san} is ${noun}: the evaluation goes from ${fmtEval(c.evB)} to ${fmtEval(whiteAfter)}, costing about ${pct}% of ${mover}'s winning chances.`;
+  let p1 = `${san} is ${noun}: the evaluation goes from ${fmtEval(c.evB)} to ${fmtEval(whiteAfter)}${pct >= 1 ? `, costing about ${pct}% of ${mover}'s winning chances` : ` (the result is not in doubt, but ${c.bestSan || 'the engine’s move'} was clearly stronger)`}.`;
   if (cls === 'miss') p1 = `${other}'s last move (${c.prevRec ? c.prevRec.san : 'the previous move'}) was an error and ${mover} was clearly better, but ${san} lets the chance slip: ${fmtEval(c.evB)} became ${fmtEval(whiteAfter)}, about ${pct}% of winning chances lost.`;
   paras.push(p1);
 
@@ -589,7 +594,7 @@ function buildExplanation(c) {
   const tactical = why.length > 0;
   if (!why.length) {
     why.push(reply
-      ? `There is no immediate tactic, but ${other} gets a lasting edge with ${replySan}, and the position becomes ${assess(whiteAfter)}.`
+      ? `There is no immediate tactic, but ${other} ${(me === 'w' ? 100 - scoreWin(whiteAfter) : scoreWin(whiteAfter)) >= 56 ? 'gets a lasting edge' : 'improves'} with ${replySan}, and the position becomes ${assess(whiteAfter)}.`
       : `The position becomes ${assess(whiteAfter)} after this move.`);
   }
   paras.push(why.slice(0, 3).join(' '));

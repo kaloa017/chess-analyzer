@@ -5,7 +5,7 @@
    3. optional deep verification of the most critical positions at depth + 2
    Partial results are published while the passes run, every engine job can be cancelled, and evaluations are
    cached in memory (and persistently through an optional store) keyed by position + relevant repetition history. */
-const ANALYSIS_VERSION = 9;            // bump when classification/explanation logic changes (invalidates saved reviews)
+const ANALYSIS_VERSION = 10;            // bump when classification/explanation logic changes (invalidates saved reviews)
 const EVAL_CACHE = new Map();          // key -> result (deepest search kept)
 const EVAL_CACHE_MAX = 6000;
 const flipScore = s => ({ ...(s.mate != null ? { mate: -s.mate } : {}), ...(s.cp != null ? { cp: -s.cp } : {}) });
@@ -103,7 +103,7 @@ function moveScores(e0, e1, pl) {
   if (hit) afterSc = hit.score;
   else if (e1.terminal === 'mate') afterSc = { mate: 1, cp: MATE_CP };
   else if (e1.terminal === 'stalemate' || e1.terminal === 'insufficient') afterSc = { cp: 0 };
-  else afterSc = flipScore(e1.lines[0].score);
+  else { const s = e1.lines[0].score; afterSc = s.mate < 0 ? { ...flipScore(s), mate: 1 - s.mate } : flipScore(s); }   // counted from the root, like the root lines (3.18.3)
   return { best, second: L0.slice(1).find(l => exactLine(l, L0)) || null, isTop: best.pv[0] === pl.uci, afterSc, hit };
 }
 const playedLineUcis = (e0, e1, pl) => { const hit = e0.lines.find(l => l.pv[0] === pl.uci); return hit ? hit.pv : [pl.uci, ...((e1.lines[0] && e1.lines[0].pv) || [])]; };
@@ -132,7 +132,8 @@ function classifyPly(pl, e0, e1, ctx = {}) {
   const lostAnyway = rawSac >= 2 && nearBest ? unavoidableLoss(posBefore) : 0;
   // the opponent's defensive task after the move: a single saving reply?
   const o1 = e1.lines || [], oppOnly = o1.length >= 2 && scoreWin(o1[0].score) - scoreWin(o1[1].score) >= 20 && scoreWin(o1[0].score) <= 45;
-  const altMate = !!(second && second.score.mate != null && second.score.mate > 0 && best.score.mate != null && second.score.mate <= best.score.mate);
+  // another move mates at least as fast: the engine's own move (when this one is not it), or its second line (3.18.3)
+  const altMate = !!(best.score.mate > 0 && ((!isTop && afterSc.mate > 0 && best.score.mate <= afterSc.mate) || (second && second.score.mate > 0 && second.score.mate <= best.score.mate)));
   const r = classifyMove({ winBest, winAfter, isTop, winSecond, book, forced, sac: sacInfo.sac, sacStatic, pvDiff: sacInfo.diff,
     afterMate: afterSc.mate != null ? afterSc.mate : 0, altMate, prevLoss: ctx.prevLoss || 0, isRecapture, givesMate: pl.san.endsWith('#'), elo: ctx.elo != null ? ctx.elo : null,
     prevBefore: prev && prev.evBefore ? winK(me === 'w' ? prev.evBefore : flipScore(prev.evBefore)) : null,

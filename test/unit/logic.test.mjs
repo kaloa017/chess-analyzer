@@ -69,6 +69,15 @@ test('classification thresholds and brilliant rules', () => {
   assert.equal(C({ sac: 9, pvDiff: 2, winAfter: 70, winBest: 70, winSecond: 55, lostAnyway: 5 }).cls, 'brilliant', 'giving more than was lost anyway');
 });
 
+test('3.18.3: a piece taken back after an in-between check is a trade, and a slower mate counts from the root', () => {
+  // d4+ Kb4 Re3 Rxe5 a3+ Ka5 dxe5: the rook takes the knight and is taken back after the check (it was "Brilliant")
+  assert.equal(L.pvSacrifice('r1b5/p1pp3p/1p6/2k1N1r1/2P1R3/3P4/PP3PPP/2R3K1 w - - 1 18', ['d3d4', 'c5b4', 'e4e3', 'g5e5', 'a2a3', 'b4a5', 'd4e5']).sac, 0);
+  // the engine mates in 1; the played move lets the opponent be mated in 1 more: that is a mate in 2, not as fast
+  const s = L.moveScores({ lines: [{ score: { mate: 1 }, pv: ['e3f4'], depth: 16 }] }, { lines: [{ score: { mate: -1 }, pv: ['g6h5'], depth: 15 }] }, { uci: 'f6f5' });
+  assert.equal(s.afterSc.mate, 2);
+  assert.equal(L.moveScores({ lines: [{ score: { cp: 0 }, pv: ['e3f4'], depth: 16 }] }, { lines: [{ score: { mate: 3 }, pv: ['g6h5'], depth: 15 }] }, { uci: 'f6f5' }).afterSc.mate, -3);
+});
+
 test('sacrifices in an engine line: only material the judged move gives up counts (no even trades, no later sacrifices)', () => {
   // the Opera game before 12. O-O-O. In the engine line O-O-O Rd8 Rxd7 Rxd7 Rd1 Qb4 Bxf6 gxf6 Bxd7+ Kd8, White gives
   // the exchange and later trades bishop for knight on f6: gxf6 only takes back, so it is not a 3-point sacrifice
