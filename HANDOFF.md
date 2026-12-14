@@ -88,7 +88,7 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 74 unit, 74 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
+All unit and e2e tests must pass before pushing (currently 81 unit, 78 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
 
 While the e2e tests run, don't rebuild **and don't edit `src/`, `CHANGELOG.md` or `package.json`**: most tests read `chess-analyzer.html`, but v317's Android test builds its own copy from the sources in the middle of the run (`serveSite()`), so a half-finished edit there makes the page fail to start (a 30 s timeout in `openApp`).
 
@@ -144,6 +144,12 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 - **File pickers:** `<button data-file="inputId">` plus one document click handler (25-settings.js) opens the hidden `<input type=file>`. Don't wrap a hidden input in a `<label class="btn">`: it cannot be reached with Tab.
 - **Status line:** `#status` is not a live region. `setStatus(m, quiet)` announces `m` through `announce()` unless `quiet` (analysis progress, engine loading).
 - **Windows app (3.18.1):** single instance (`requestSingleInstanceLock`; a second launch focuses the window, since two copies would share the IndexedDB/localStorage files). `fetch-json` follows redirects only within https chess.com; `install-update` refuses non-https addresses. Not run in Electron yet: the electron binary was not installed on the PC.
+- **Chess.com page on phones (3.18.2):** `#ccBody` is the scroll area (profile card and controls scroll away, `.cctabs` is sticky). It used to be `#ccStats` alone, which Profile details (`.ccdetopen`) or a short screen squeezed to a few pixels.
+- **Activity calendar (3.18.2):** `renderFunCalendar()` takes no arguments: it filters `CCV.games` by time control and opponent for its own days (last 12 months or a year; years come from `CCV.archives`), not by the page's Period, and `ccLoadCalendarMonths()` fetches the months it shows that are missing (one at a time; `CCV.calTok`, `CCV.calLoading`, `CAL_FAILED`). It stays quiet while `ccLoadGames` runs; that redraw calls it again.
+- **Engine lines (3.18.2):** `analyse()` keeps one line per first move (the deeper one) and, if Stockfish's `bestmove` was failing high when a time cap stopped it, puts that lowerbound line first. Complete searches are unchanged.
+- **Play (3.18.2):** the bot is given `PL.startFen` plus `moves` (the game so far), so Stockfish sees repetitions. `plResume()` (end of `renderPlay()`, Edit → Cancel) finishes pending labels (`h.cgen`) and lets the bot move after `playPause()`. `#plCtl` has `max-height:max(140px, 100vh − 450px)` on phones.
+- **Puzzle history (3.18.2):** entries are `[time, rating, solved]`; older `[time, rating]` entries still count "solved" as "the rating went up".
+- **SAN reading (3.18.2):** `parseSan()` falls back to over-specified and long algebraic moves (Nge2, Ng1-f3, e2e4) when exactly one legal move fits.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`. (Exception that predates this note: the optional "Chess.com" sound theme streams from Chess.com's CDN; see §7.)
 
 ## 7. What to add next / make better (and how)
@@ -152,7 +158,11 @@ The in-app updater reads the latest release (old builds read `version.json`), as
 
 **Accessibility decisions for Kasper (audit of 14 Dec 2026, WCAG 2.2 AA):** (1) on short phone screens (landscape, 200–400 % zoom) some Review and Chess.com controls are cut off and cannot be scrolled to (styles.css ~798 and ~905). Fixing that means letting those panels scroll, against the no-scroll rule. (2) The classification icon symbols are low-contrast on their coloured discs. (3) In landscape "narrow" mode the board is taller than the screen. (4) The calendar and punch-card tips are mouse-only (`bindHeatTips`, 26-charts.js); they need a table equivalent or roving focus. Smaller: Review tabs could use a roving tabindex.
 
-**Unfinished audits:** four review subagents (accuracy, logic, UI, performance) were stopped by the usage limit on 14 Dec before they reported; nothing from them was used. Re-run them in a fresh session if wanted.
+**Audit leftovers (14 Dec 2026; the logic and UI audits' confirmed bugs were fixed in 3.18.2):**
+- Low: `parseFen` accepts impossible en passant squares (a pawn can then take its own piece; Stockfish ignores them), and a repetition counts an en passant capture that is illegal because of a pin.
+- Minor: `humanPick`'s comment says a seen mate is never thrown away, but Beginner skips mate-in-1 about 26 % of the time. "1. … e5" with a separate "…" token is rejected. Three-check, Atomic and Antichess PGNs are reviewed as standard chess. `ccByPeriod` buckets by UTC month while the rest uses local days. An HTTP 5xx does not fall back to the cached Chess.com copy.
+- Suspected: the Lichess id regex (10-store.js) accepts any 8-character path (`lichess.org/analysis`); `%clk` in daily games; a month cached right at month end may be incomplete; two analyses of the same game can overlap while the engine starts; changing the Puzzles source while a puzzle is being prepared.
+- Speed (measured by the perf audit; scripts in the session scratchpad are gone, numbers kept here): (1) Review steps force four layouts and a full Chart.js update each; batching scroll and strip work into one rAF, a ResizeObserver for the board width and a cursor-only chart path took a held arrow key on a 4×-throttled phone from 20 to 59 fps. (2) Library → Statistics re-parses every PGN on every visit (`23-collection.js` `loadLibraryHistory`; 0.6 s at 1×, about 3 s at 4× for 326 games): cache per game and yield. (3) Opening the Library reads every move row (`Store.moves()`), which the Games tab does not need. (4) Chart.js is evaluated during the page parse; injecting it on first use saved about 30 ms at 4×. (5) The 2.46 MB base64 engine could be stored compressed (deflate-raw, about 1.6 MB). (6) The eval bar animates height/width; transform would skip layout.
 
 Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* smoother. Ordered by value:
 

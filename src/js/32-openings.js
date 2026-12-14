@@ -28,7 +28,9 @@ async function renderOpeningsPage() {
   }
   $('opQ').value = OP.q; $('opSort').value = OP.sort;
   // your games, for the results (Library rows: { opening, white, black, result })
-  if (!OP.games) { OP.games = []; Store.allGames().then(gs => { OP.games = gs || []; if (S.view === 'openings') { renderOpList(); renderOpDetail(); } }).catch(() => {}); }
+  // read again every time (a game analysed or deleted since shows at once; 3.18.2), redrawn only when it changed
+  if (!OP.games) OP.games = [];
+  Store.allGames().then(gs => { gs = gs || []; const key = gs.map(g => [g.id, g.opening, g.result].join('|')).join(); if (key === OP.gamesKey) return; OP.gamesKey = key; OP.games = gs; if (S.view === 'openings') { renderOpList(); renderOpDetail(); } }).catch(() => {});
   renderOpList(); renderOpDetail();
 }
 // the end of a long line, where lines in a list differ: "… 5. Nc3 a6 6. Be3"

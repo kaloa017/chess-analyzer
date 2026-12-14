@@ -128,6 +128,7 @@ test('phones: the sheets take the focus and give it back, every page keeps a hea
     await p.waitForSelector('#pact [data-a="sheet"]', { state: 'visible' });
     await p.focus('#pact [data-a="sheet"]'); await p.keyboard.press('Enter');
     await p.waitForFunction(() => document.documentElement.classList.contains('sheet'));
+    await p.waitForTimeout(600);   // let the slide-up finish: axe reads the colours where the elements are
     assert.deepEqual(await p.evaluate(() => [document.activeElement.id, $('left').inert, $('right').getAttribute('role')]), ['sheetClose', true, 'dialog']);
     assert.deepEqual(await axeRun(), [], 'the analysis sheet');
     await p.keyboard.press('Escape');
@@ -139,6 +140,7 @@ test('phones: the sheets take the focus and give it back, every page keeps a hea
     await p.waitForSelector('#view-puzzles .vsheetbtn', { state: 'visible' });
     await p.focus('#view-puzzles .vsheetbtn'); await p.keyboard.press('Enter');
     await p.waitForFunction(() => $('puzzlesSheet').classList.contains('open'));
+    await p.waitForTimeout(600);
     assert.deepEqual(await p.evaluate(() => [document.activeElement.matches('#puzzlesSheet [data-close]'), document.querySelector('#view-puzzles .vsheetbtn').getAttribute('aria-expanded')]), [true, 'true']);
     assert.deepEqual(await axeRun(), [], 'the Puzzles sheet');
     await p.keyboard.press('Escape');

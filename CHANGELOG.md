@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.18.2
+**Fixes: scrolling the Chess.com profile on phones, the activity calendar, and bugs found in a code review**
+- **Chess.com profile on phones:** you can scroll it again. With "Profile details" open, or on a small phone, the statistics were squeezed into a strip a few pixels high. Now everything under the search box scrolls, and the statistics tabs stay at the top.
+- **Activity calendar (Fun statistics):** the calendar now counts every game on the days it shows, whatever Period the page is set to. With "Last month" selected it showed a year of squares but only last month's games. The months it needs are loaded when you open it.
+- **Security:** a game file or share link with a crafted rating tag could run code when the Report tab opened. Ratings are now always shown as plain text.
+- **Library:** a game where one side never moved (abandoned after 1. e4) no longer breaks the Games tab.
+- **Play:** the bot no longer gets stuck when you leave Play while it is thinking, or cancel Edit position on its turn. It now knows the moves played so far, so it no longer repeats the position three times (a draw) when it is winning. On small phones the bot settings scroll inside their card instead of pushing the "Moves & statistics" button under the bottom bar.
+- **Retry mistakes on phones:** the coach bubble shows whether your move was right, and a solved position offers Next instead of Skip.
+- **Keyboard:** Ctrl and Cmd shortcuts (like Ctrl+F) are left to the browser instead of flipping the board. Space on a focused button presses that button instead of starting autoplay.
+- **Puzzles:** keys no longer act behind an open dialog. The puzzle calendar counts solved puzzles correctly; an easy puzzle solved at a high rating used to count as failed.
+- **Openings:** searching by moves finds lines that start with a b-pawn move (1. b4, 1. b3), and "Your games" updates without a reload.
+- **Importing games:** games with over-specified moves (Nge2 where Ne2 is enough) or long notation (e2e4, Ng1-f3) are read instead of rejected, and so are positions without a castling field. Draws on time against insufficient material are described correctly. Daily games no longer show a made-up "time at the board".
+- **Engine lines:** when a search is stopped by its time limit (puzzle checks, slow phones), the lines no longer repeat a move or put another move ahead of the engine's own choice.
+
 ## 3.18.1
 **Fixes: no more white screen in the iPhone app, and better keyboard and screen-reader use**
 - **iPhone and web app: no more blank white screen.** On a slow or patchy connection the home-screen app waited for the whole page (4.4 MB) to download before it showed anything, and a short server hiccup was shown as a blank page. Now the app opens from its saved copy after at most 3 seconds and checks for a new version in the background. An unchanged page is no longer downloaded again on every start, so starts are quicker and use less data.

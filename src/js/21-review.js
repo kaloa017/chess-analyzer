@@ -205,7 +205,7 @@ function renderCoach() {
   const c = $('coach');
   if (!c) return;
   if (!S.game || !S.game.plies.length) { c.innerHTML = '<div class="cbody"><div class="ctitle">Welcome</div><p>Import a game to start: paste a PGN, upload a file, or pick a game from your Chess.com archive. Then step through the moves with the arrow keys, or play your own moves on the board.</p></div>'; return; }
-  if (S.retry) { renderRetryCoach(c); return; }
+  if (S.retry) { renderRetryCoach(c); renderPhoneReview(); return; }   // the phone bubble and bar show the retry feedback too
   if (inVar()) { renderVarCoach(c); return; }
   const pl = curPly();
   if (!pl) {
@@ -416,7 +416,7 @@ function renderReview() {
   const W = esc(h.White || 'White'), B = esc(h.Black || 'Black');
   const pa = (side, ph) => { const v = r.phaseAcc && r.phaseAcc[side][ph]; return v == null ? '–' : v.toFixed(1); };
   const grTxt = side => { const gg = !part && r.reliable && r.gameRating ? r.gameRating[side] : null; return gg ? `${gg.rating}` : '–'; };
-  const real = side => h[(side === 'w' ? 'White' : 'Black') + 'Elo'] || '–';
+  const real = side => esc(h[(side === 'w' ? 'White' : 'Black') + 'Elo'] || '–');   // escaped: tags come from files and share links
   const acpl = side => (r.elo && r.elo[side] ? r.elo[side].acpl.toFixed(0) : '–');
   const T = (label, f, hint = '') => `<tr><th scope="row">${label}${hint ? `<span class="rhint">${hint}</span>` : ''}</th><td class="n">${f('w')}</td><td class="n">${f('b')}</td></tr>`;
   const head = `<thead><tr><td></td><th scope="col" class="n" title="${W}"><span class="sw w"></span>${W}</th><th scope="col" class="n" title="${B}"><span class="sw b"></span>${B}</th></tr></thead>`;
@@ -514,7 +514,14 @@ function renderPhoneReview() {
   if (!isPhone() || !S.game || !S.game.plies.length) { c.innerHTML = ''; c._html = ''; a.innerHTML = ''; return; }
   const h = S.game.headers, n = S.game.plies.length;
   let ic = '<span class="pcav">♟</span>', head = '', body = '', ev = '';
-  if (S.retry) { ic = '<span class="pcav">↻</span>'; head = 'Retry'; body = 'Find a better move on the board.'; }
+  if (S.retry) {
+    const R = S.retry, f = R.feedback, i = R.list[R.k], rec = S.res && S.res.moves[i];
+    ic = '<span class="pcav">↻</span>'; head = 'Retry';
+    body = f && f.pending ? 'Checking your move…' : f && f.err ? esc(f.err) : f && f.ok ? '✓ ' + hiBest(f.text, f.best, moveCtx(i))
+      : f ? `✗ ${esc(f.san)} is ${/^[aeiou]/i.test(CLS[f.cls].label) ? 'an' : 'a'} ${CLS[f.cls].label.toLowerCase()}.${f.left != null && f.left !== Infinity ? ` ${f.left} attempt${f.left === 1 ? '' : 's'} left.` : ''}`
+        : 'Find a better move on the board.';
+    if (R.locked && !(f && f.ok) && rec) body = `The engine’s move: <b>${esc(rec.bestSan)}</b>.`;
+  }
   else if (inVar()) { ic = '<span class="pcav">⇄</span>'; head = esc(S.v.label || 'Exploring'); body = 'You are off the game line. Tap Back to game to return.'; }
   else if (!S.idx) {
     const acc = c2 => (S.res && S.res.accuracy && S.res.accuracy[c2] != null ? S.res.accuracy[c2].toFixed(1) : '…');
@@ -541,7 +548,7 @@ function renderPhoneReview() {
   // action bar
   const mv = S.idx && S.res ? S.res.moves[S.idx - 1] : null, bad = mv && BAD.includes(mv.cls) && !inVar() && !S.retry;
   const atEnd = !inVar() && S.idx >= n;
-  a.innerHTML = S.retry ? `<button class="pbtn" data-a="stop">Stop retry</button><button class="pbtn" data-a="hint">Hint</button><button class="pbtn green" data-a="skip">Skip ›</button>`
+  a.innerHTML = S.retry ? (S.retry.locked ? `<button class="pbtn" data-a="stop">Stop retry</button><button class="pbtn green" data-a="rnext">${S.retry.k >= S.retry.list.length - 1 ? 'Finish' : 'Next ›'}</button>` : `<button class="pbtn" data-a="stop">Stop retry</button><button class="pbtn" data-a="hint">Hint</button><button class="pbtn green" data-a="skip">Skip ›</button>`)
     : inVar() ? `<button class="pbtn" data-a="back">‹</button><button class="pbtn green wide" data-a="game">Back to game</button>`
     : `<button class="pbtn icon" data-a="sheet" aria-label="Analysis: moves, report, engine lines and tools" title="Moves, report, tools">☰</button><button class="pbtn icon" data-a="prev" aria-label="Previous move">‹</button>
       ${bad && mv.bestUci ? `<button class="pbtn" data-a="best">Best</button>${S.res.partial ? '' : '<button class="pbtn" data-a="retry">Retry</button>'}` : ''}
@@ -553,7 +560,8 @@ function renderPhoneReview() {
     else if (k === 'best') playBestAt(S.idx); else if (k === 'retry') startRetry(S.idx - 1);
     else if (k === 'report') { showTab('review'); phoneSheet(true); } else if (k === 'game') backToGame();
     else if (k === 'stop') stopRetry(); else if (k === 'hint') { const h2 = $('coach') && $('coach').querySelector('[data-rhint], #rHint'); if (h2) h2.click(); else showTab('explain'); }
-    else if (k === 'skip') { const s2 = $('coach') && $('coach').querySelector('#rSkip, [data-rskip]'); if (s2) s2.click(); else stopRetry(); }
+    else if (k === 'skip') { const s2 = $('coach') && $('coach').querySelector('#rSkip, [data-rskip]'); if (s2) s2.click(); else if ($('rNext')) $('rNext').click(); else stopRetry(); }
+    else if (k === 'rnext') { if ($('rNext')) $('rNext').click(); else stopRetry(); }
   });
 }
 /* Move strip under the board (phones): every move as a chip with its icon, the current one centred; tap to jump. */
@@ -729,7 +737,7 @@ function bindReviewUi() {
   document.querySelectorAll('#rtabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   $('tThreats').onchange = e => toggleThreats(e.target.checked);
   document.addEventListener('keydown', e => {
-    if (S.view !== 'review' || e.altKey || e.target.matches('input,textarea,select') || document.querySelector('dialog[open]')) return;
+    if (S.view !== 'review' || e.altKey || e.ctrlKey || e.metaKey || e.target.matches('input,textarea,select') || document.querySelector('dialog[open]')) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { RENDER.defer = e.repeat; try { step(e.key === 'ArrowLeft' ? -1 : 1); } finally { RENDER.defer = false; } }
     else if (e.key === 'Home' && !S.retry) goto(0); else if (e.key === 'End' && !S.retry) goto(1e9);
     else if (e.key === 'f' || e.key === 'F') { S.flip = !S.flip; renderAll(); }
@@ -739,7 +747,7 @@ function bindReviewUi() {
     else if (e.key === 'e' || e.key === 'E') { if (S.game && S.game.plies.length) showTab(S.tab === 'explain' ? 'moves' : 'explain'); }
     else if (e.key === 'd' || e.key === 'D') { if (S.game) announce(describePosition(curFen())); }
     else if (e.key === 'a' || e.key === 'A') { S.altArrows = !S.altArrows; renderLinesCard(); renderArrows(); toast(S.altArrows ? 'Engine arrows on (A)' : 'Engine arrows off (A)', '', 1200); }
-    else if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); }
+    else if (e.key === ' ' && !e.target.closest('button,a,summary,label,[role=tab],[role=button],[role=link]')) { e.preventDefault(); $('bPlay').click(); }
     else return;
   });
 }

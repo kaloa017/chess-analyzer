@@ -36,7 +36,12 @@ function parseSan(p, san) {
   // tolerate missing disambiguation / capture marks
   const loose = x => x.replace(/x/g, '');
   const cands = legal.filter(m => loose(clean(moveToSan(p, m, legal))) === loose(want));
-  return cands.length === 1 ? cands[0] : null;
+  if (cands.length === 1) return cands[0];
+  // over-specified or long algebraic moves from other programs: Nge2 where Ne2 is enough, Ng1e2, Ng1-f3, e2e4, e7e8Q
+  const x = /^([KQRBN])?([a-h])?([1-8])?[-x]?([a-h][1-8])([QRBN])?$/.exec(want);
+  if (!x || cands.length > 1) return null;
+  const hits = legal.filter(m => sqName(m.to) === x[4] && p.b[m.from].toUpperCase() === (x[1] || 'P') && (!x[2] || sqName(m.from)[0] === x[2]) && (!x[3] || sqName(m.from)[1] === x[3]) && (m.promo || '').toUpperCase() === (x[5] || ''));
+  return hits.length === 1 ? hits[0] : null;
 }
 function parseUci(p, u) {
   return legalMoves(p).find(m => uciOf(m) === u || (u.length === 4 && uciOf(m).slice(0, 4) === u && m.promo === 'q')) || null;

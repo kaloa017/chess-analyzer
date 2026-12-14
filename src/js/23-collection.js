@@ -254,7 +254,7 @@ function renderSavedGames(host) {
     <button class="btn ghost sm" id="gExport">Export collection</button><button type="button" class="btn ghost sm" data-file="gImport">Import…</button><input type="file" id="gImport" accept=".json,application/json" hidden></div>
     <table class="glist savedg"><thead><tr><th>Date</th><th>White</th><th>Black</th><th>Result</th><th>Opening</th><th>Accuracy</th><th>Source</th><th></th></tr></thead><tbody>${games.map(g => `<tr>
       <td>${esc(g.date || '–')}</td><td>${esc(g.white)}${g.whiteElo ? ` <span class="mute">${g.whiteElo}</span>` : ''}</td><td>${esc(g.black)}${g.blackElo ? ` <span class="mute">${g.blackElo}</span>` : ''}</td>
-      <td>${esc(g.result)}</td><td class="sm">${esc(g.opening || '')}</td><td class="sm">${g.acc && g.acc.w != null ? `${g.acc.w.toFixed(0)} / ${g.acc.b.toFixed(0)}` : '–'}</td><td class="sm">${esc(g.source)}</td>
+      <td>${esc(g.result)}</td><td class="sm">${esc(g.opening || '')}</td><td class="sm">${g.acc && (g.acc.w != null || g.acc.b != null) ? [g.acc.w, g.acc.b].map(v => (v != null ? v.toFixed(0) : '–')).join(' / ') : '–'}</td><td class="sm">${esc(g.source)}</td>
       <td class="nowrap"><button class="btn ghost xs" data-open="${esc(g.id)}">Open</button> <button class="btn ghost xs danger" data-del="${esc(g.id)}" title="Delete this game, its saved reviews and its moves">Delete</button></td></tr>`).join('')}</tbody></table>${few}`;
   const toCc = $('gToCc'); if (toCc) toCc.onclick = () => showView('chesscom');
   host.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openSaved(b.dataset.open, {}));

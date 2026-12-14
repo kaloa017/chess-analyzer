@@ -180,7 +180,7 @@ function searchOpenings(q, cat = openingCatalogue()) {
   const t = String(q || '').trim(); if (!t) return [];
   if (/^[A-E]\d{2}$/i.test(t)) return cat.lines.filter(l => l.eco === t.toUpperCase()).sort((a, b) => a.ucis.length - b.ucis.length);
   const toks = t.replace(/\d+\.(\.\.)?/g, ' ').split(/\s+/).filter(Boolean), pos = parseFen(START_FEN), pre = [];
-  for (const s of toks) { const m = parseSan(pos, s.replace(/^[kqrbn](?=[a-h1-8x])/, c => c.toUpperCase())); if (!m) { pre.length = 0; break; } pre.push(uciOf(m)); makeMove(pos, m); }
+  for (const s of toks) { const m = parseSan(pos, s) || parseSan(pos, s.replace(/^[kqrbn](?=[a-h1-8x])/, c => c.toUpperCase())); if (!m) { pre.length = 0; break; } pre.push(uciOf(m)); makeMove(pos, m); }
   if (pre.length) return cat.lines.filter(l => pre.every((u, i) => l.ucis[i] === u)).sort((a, b) => a.ucis.length - b.ucis.length || a.name.localeCompare(b.name));
   const words = foldText(t).split(/\s+/);
   return cat.lines.filter(l => { const n = foldText(l.name); return words.every(w => n.includes(w)); }).sort((a, b) => a.ucis.length - b.ucis.length || a.name.localeCompare(b.name));

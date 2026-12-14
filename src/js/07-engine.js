@@ -177,20 +177,25 @@ class UciEngine {
     const mpv = o.multipv || 3, cap = o.movetime || 25000, moves = o.moves || [];
     return this._run(job => new Promise((resolve, reject) => {
       if (this._dead) return reject(this._dead);
-      const lines = {}; let maxDepth = 0;
+      const lines = {}, lower = {}; let maxDepth = 0;
       const unwatch = this._watch(cap, reject);
       this.listener = txt => {
         if (txt === '__dead__') { unwatch(); this.listener = null; return reject(this._dead); }
-        if (txt.startsWith('info') && txt.includes(' score ') && txt.includes(' pv ') && !/lowerbound|upperbound/.test(txt)) {
+        if (txt.startsWith('info') && txt.includes(' score ') && txt.includes(' pv ') && !/upperbound/.test(txt)) {
           const d = txt.match(/ depth (\d+)/), sc = txt.match(/ score (cp|mate) (-?\d+)/), mp = txt.match(/ multipv (\d+)/), pv = txt.match(/ pv (.+)$/);
           if (d && sc && pv) {
             const idx = mp ? +mp[1] : 1;
-            lines[idx] = { score: sc[1] === 'cp' ? { cp: +sc[2] } : { mate: +sc[2] }, pv: pv[1].trim().split(/\s+/), depth: +d[1] };
-            maxDepth = Math.max(maxDepth, +d[1]);
+            const e = { score: sc[1] === 'cp' ? { cp: +sc[2] } : { mate: +sc[2] }, pv: pv[1].trim().split(/\s+/), depth: +d[1] };
+            if (/lowerbound/.test(txt)) lower[idx] = e; else { lines[idx] = e; maxDepth = Math.max(maxDepth, +d[1]); }
           }
         } else if (txt.startsWith('bestmove')) {
           unwatch(); this.listener = null;
-          const arr = Object.keys(lines).sort((a, b) => a - b).map(k => lines[k]);
+          // a search stopped mid-iteration (time cap) can leave a slot with the previous depth's line: one line per first
+          // move (the deeper one), and if the engine's own move was failing high when it stopped, that line comes first
+          const seen = new Map(), best = txt.split(/\s+/)[1];
+          for (const l of Object.keys(lines).sort((a, b) => a - b).map(k => lines[k])) { const o = seen.get(l.pv[0]); if (!o || l.depth > o.depth) seen.set(l.pv[0], l); }
+          const arr = [...seen.values()], hi = Object.values(lower).find(l => l.pv[0] === best);
+          if (arr.length && arr[0].pv[0] !== best && hi && hi.depth >= arr[0].depth) { const j = arr.findIndex(l => l.pv[0] === best); if (j >= 0) arr.splice(j, 1); arr.unshift(hi); }
           resolve({ lines: arr, depth: maxDepth, partial: !!(job.signal && job.signal.stop) });
         }
       };

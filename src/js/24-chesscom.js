@@ -517,7 +517,7 @@ function renderFunStats(gs) {
     <div class="sect">When you play</div><div id="funPunch"></div>
     <div class="grid2" style="margin-top:12px"><div><div class="sect" style="margin-top:0">Games by hour of the day</div><div id="funHours" class="chartbox"></div></div><div><div class="sect" style="margin-top:0">Games by weekday</div><div id="funDays" class="chartbox"></div></div></div>${ops}
     <div class="sect">Opponents by country</div><div id="ccCountries"></div>`;
-  renderFunCalendar(daily, acc);
+  renderFunCalendar();
   if (dsx) renderPunch(dsx.punch);
   renderCountries(gs); ccLoadCountries(gs);
   const stack = arr => [{ name: 'Wins', color: '#86b54f', values: arr.map(e => e.win) }, { name: 'Draws', color: '#9a988f', values: arr.map(e => e.draw) }, { name: 'Losses', color: '#d9594c', values: arr.map(e => e.loss) }];
@@ -525,13 +525,20 @@ function renderFunStats(gs) {
   barChart($('funDays'), { labels: WEEKDAYS.map(x => x.slice(0, 3)), stacks: stack(f.weekdays), h: 170, tipTitle: i => WEEKDAYS[i] });
 }
 /* The GitHub-style calendar of the Fun statistics: one square per day, coloured by the chosen measure, for the last 12
-   months or one calendar year. CCV.cal = { metric, range }. */
-function renderFunCalendar(daily, acc) {
+   months or one calendar year. CCV.cal = { metric, range }. It has its own period: it counts every game of the days it
+   shows (the time-control and opponent filters still apply), not only the games of the page's Period, and loads the
+   months it shows that were not loaded yet (3.18.2; it used to show 12 months of squares with only the Period's games). */
+const ccAppAcc = () => { const m = {}; for (const [u, r] of Object.entries(CCV.results)) if (r && r.acc != null) m[u] = r.acc; return m; };
+function renderFunCalendar() {
   const host = $('funCal'); if (!host) return;
   const cal = CCV.cal || (CCV.cal = { metric: 'games', range: 'last' });
-  const today = localDay(Date.now()).key, years = [...new Set([...daily.keys()].map(k => k.slice(0, 4)))].sort().reverse();
+  const today = localDay(Date.now()).key, years = [...new Set((CCV.archives || []).map(a => (/\/(\d{4})\/\d{2}$/.exec(a) || [])[1]).filter(Boolean))].sort().reverse();
   if (cal.range !== 'last' && !years.includes(cal.range)) cal.range = 'last';
   const from = cal.range === 'last' ? addDays(today, -364) : `${cal.range}-01-01`, to = cal.range === 'last' ? today : (`${cal.range}-12-31` < today ? `${cal.range}-12-31` : today);
+  // the games of these days (with a day to spare on each side: days are local, game times UTC)
+  const gs = ccFilter(CCV.games, CCV.user, { classes: CCV.classes, opponent: CCV.opp || null, from: dayKeyDate(from).getTime() - 864e5, to: dayKeyDate(to).getTime() + 2 * 864e5 });
+  const daily = ccDaily(gs, CCV.user), acc = ccAccuracyStats(gs, CCV.user, ccAppAcc(), 10);
+  ccLoadCalendarMonths(from, to);
   const inRange = [...daily.values()].filter(e => e.key >= from && e.key <= to);
   const hasTime = inRange.some(e => e.sec > 0), hasAcc = [...acc.perDay.keys()].some(k => k >= from && k <= to);
   const metrics = [['games', 'Games'], ['results', 'Results'], ['rating', 'Rating'], hasTime ? ['time', 'Time'] : null, hasAcc ? ['acc', 'Accuracy'] : null].filter(Boolean);
@@ -568,13 +575,35 @@ function renderFunCalendar(daily, acc) {
     : (() => { const ks = [...acc.perDay.keys()].filter(k => k >= from && k <= to), b = ks.reduce((a, k) => (a == null || dayAcc(k) > dayAcc(a) ? k : a), null); return `Average accuracy per day: 90+ darkest, below 70 lightest · ${ks.length} days with reviewed games${b ? ` · best day ${dayAcc(b).toFixed(1)} (${dk(b)})` : ''}`; })();
   const periodTxt = cal.range === 'last' ? 'the last 12 months' : cal.range;
   host.innerHTML = `<div class="calbar"><div class="seg" role="group" aria-label="Measure">${metrics.map(([k, l]) => `<button data-m="${k}" class="${k === M ? 'on' : ''}" aria-pressed="${k === M}">${l}</button>`).join('')}</div>
-      <label class="sm mute">Period <select id="funCalRange"><option value="last">Last 12 months</option>${years.map(y => `<option value="${y}"${y === cal.range ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
+      <label class="sm mute">Period <select id="funCalRange"><option value="last">Last 12 months</option>${years.map(y => `<option value="${y}"${y === cal.range ? ' selected' : ''}>${y}</option>`).join('')}</select></label>${CCV.calLoading ? `<span class="sm mute">${esc(CCV.calLoading)}</span>` : ''}</div>
     ${calendarHtml({ from, to, cell, label: `Calendar of ${periodTxt}: ${G} games on ${inRange.length} days. ${sum.replace(/<[^>]+>/g, '')}`, legend: M === 'results' || M === 'rating' ? 'diverge' : 'level', legendWords: M === 'rating' ? ['Lost rating', 'Gained'] : ['Bad day', 'Good day'] })}
     <p class="calsum">${sum}</p>`;
-  host.querySelectorAll('.seg button').forEach(b => b.onclick = () => { cal.metric = b.dataset.m; renderFunCalendar(daily, acc); });
+  host.querySelectorAll('.seg button').forEach(b => b.onclick = () => { cal.metric = b.dataset.m; renderFunCalendar(); });
   $('funCalRange').value = cal.range;
-  $('funCalRange').onchange = e => { cal.range = e.target.value; renderFunCalendar(daily, acc); };
+  $('funCalRange').onchange = e => { cal.range = e.target.value; renderFunCalendar(); };
   bindHeatTips(host, tip);
+}
+// load the months the calendar shows that the page's Period did not load (one at a time, redrawing as they come)
+const CAL_FAILED = new Set();
+async function ccLoadCalendarMonths(from, to) {
+  if (!CCV.archives || CCV.loadTok || CCV.calTok) return;   // the page's own loading redraws the calendar when it is done
+  const key = d => +d.slice(0, 4) * 100 + +d.slice(5, 7), a = key(from), b = key(to);
+  const months = CCV.archives.filter(u => { const m = /\/(\d{4})\/(\d{2})$/.exec(u), k = m ? +m[1] * 100 + +m[2] : 0; return k >= a && k <= b && !CCV.months.has(u) && !CAL_FAILED.has(u); }).reverse();
+  if (!months.length) return;
+  const tok = CCV.calTok = {}, user = CCV.user;
+  try {
+    for (let k = 0; k < months.length; k++) {
+      CCV.calLoading = `Loading ${months[k].split('/').slice(-2).join('-')} (${k + 1}/${months.length})…`; renderFunCalendar();
+      let gs;
+      try { gs = await ccClient.month(months[k]); } catch (e) { CAL_FAILED.add(months[k]); continue; }
+      if (CCV.calTok !== tok || CCV.user !== user) return;
+      const seen = new Set(CCV.games.map(g => g.url));
+      CCV.games.push(...gs.filter(g => !seen.has(g.url)));
+      CCV.months.add(months[k]);
+    }
+  } finally {
+    if (CCV.calTok === tok) { CCV.calTok = null; CCV.calLoading = null; if (CCV.user === user) renderFunCalendar(); }
+  }
 }
 // weekday × hour of the day (local time): how much you play, and how you score, at each hour of the week
 function renderPunch(punch) {

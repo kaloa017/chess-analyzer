@@ -849,6 +849,9 @@ details.manage .row{margin-top:8px}
 .vsheet,.vsheetbtn{display:none}
 html[data-w=phone] body:has(#view-puzzles:not([hidden])),html[data-w=phone] body:has(#view-play:not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
 html[data-w=phone] :is(#view-puzzles,#view-play):not([hidden]){height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:hidden;box-sizing:border-box;padding-top:8px;padding-bottom:8px}
+/* short phones: the controls scroll inside their card instead of pushing the panel button under the bottom bar (only
+   below ~570 px of free height does the cap bite; 3.18.2) */
+html[data-w=phone] #view-play #plCtl{max-height:max(140px,calc(var(--vh,100vh) - 450px));overflow-y:auto;overscroll-behavior:contain}
 html[data-w=phone] :is(#view-puzzles,#view-play) .pagehd{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}   /* hidden, but still the page's heading for screen readers */
 html[data-w=phone] :is(#view-puzzles,#view-play) .puzlay{display:flex;flex-direction:column;gap:8px}
 html[data-w=phone] :is(#view-puzzles,#view-play) .puzleft{width:var(--pzw);max-width:100%;margin:0 auto}
@@ -911,9 +914,9 @@ html[data-w=phone] #view-chesscom .pagehd>h2{position:absolute!important;width:1
 html[data-w=phone] #view-chesscom .pagehd{margin:0 0 8px}
 html[data-w=phone] #view-chesscom .pagehd .search{width:100%}
 html[data-w=phone] #view-chesscom>*{flex:none}
-html[data-w=phone] #view-chesscom #ccBody{flex:1;min-height:0;display:flex;flex-direction:column}
-html[data-w=phone] #view-chesscom #ccBody>*{flex:none}
-html[data-w=phone] #view-chesscom #ccStats{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:10px}
+/* everything under the search box scrolls as one (the profile card and controls scroll away, the stats tabs stick):
+   when only the stats scrolled, Profile details or a short screen left them a few pixels (3.18.2) */
+html[data-w=phone] #view-chesscom #ccBody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:10px}
 html[data-w=phone] #view-chesscom #ccStats .cctabs{position:sticky;top:0;z-index:3;background:var(--bg);margin:0 0 8px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
 html[data-w=phone] #view-chesscom #ccStats .cctabs::-webkit-scrollbar{display:none}
 html[data-w=phone] #view-chesscom #ccStats .cctabs button{flex:none}

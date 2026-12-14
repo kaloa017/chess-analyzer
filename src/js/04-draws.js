@@ -86,9 +86,9 @@ function gameEnd(game, positions, perpetual) {
     else if (st.claim) reason = st.claim;
     else if (/repetition/.test(term)) reason = 'threefold';
     else if (/50|fifty/.test(term)) reason = 'fifty';
+    else if (/timeout vs insufficient|time.*insufficient|time forfeit|timeout/.test(term)) reason = 'timeout-insufficient';   // before /insufficient/
     else if (/insufficient/.test(term)) reason = 'insufficient';
     else if (/stalemate/.test(term)) reason = 'stalemate';
-    else if (/timeout vs insufficient|time.*insufficient/.test(term)) reason = 'timeout-insufficient';
     else reason = 'agreement';
   } else if (/time/.test(term)) reason = 'time';
   else if (/resign/.test(term)) reason = 'resignation';

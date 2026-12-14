@@ -11,7 +11,7 @@ const DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]];
 const ORTH = [[1,0],[-1,0],[0,1],[0,-1]];
 
 function parseFen(fen) {
-  const [pl, tn, ca, ep, hm, fm] = fen.trim().split(/\s+/);
+  const [pl, tn, ca = '-', ep, hm, fm] = fen.trim().split(/\s+/);
   const b = new Array(64).fill('');
   pl.split('/').forEach((row, i) => {
     let f = 0;

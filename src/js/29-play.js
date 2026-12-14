@@ -132,7 +132,14 @@ function renderPlay() {
     if (!PL.pos) plNew();
     setTimeout(plDraw, 250);   // piece images may still be decoding
   }
-  plRenderAll();
+  plRenderAll(); plResume();
+}
+// carry on after a pause (Play left while the bot was thinking, Edit position → Cancel on its turn): unfinished move
+// labels are finished, and the bot moves if it is its turn (3.18.2; it used to wait for ever)
+function plResume() {
+  if (PL.edit || PL.over || PL.promo) return;
+  for (const h of PL.hist) if (h.pending && h.cgen !== PL.gen) plClassify(h);
+  if (PL.mode === 'bot' && !PL.thinking && PL.pos.turn !== PL.me) plBotMove();
 }
 function plRenderAll() { plCtl(); plCard(); plMovesList(); plStatsPanel(); plDraw(); fitSoon(); }
 function plNew(fen = PL.startFen) {
@@ -155,7 +162,7 @@ function plCtl() {
         <button class="btn ghost xs" id="plEdStart">Start position</button><button class="btn ghost xs" id="plEdClear">Empty board</button></div>
       <div class="row tight" style="margin-top:6px"><input type="text" id="plEdFen" spellcheck="false" placeholder="…or paste a FEN" style="flex:1"><button class="btn ghost xs" id="plEdLoad">Load FEN</button></div>
       <div class="sm" id="plEdMsg" style="margin-top:4px"></div>`;
-    $('plEdDone').onclick = plEditDone; $('plEdCancel').onclick = () => { PL.edit = null; plRenderAll(); };
+    $('plEdDone').onclick = plEditDone; $('plEdCancel').onclick = () => { PL.edit = null; plRenderAll(); plResume(); };
     $('plEdTurn').onchange = e => { PL.edit.turn = e.target.value; };
     $('plEdStart').onclick = () => { PL.edit = { ...parseFen(START_FEN), pick: PL.edit.pick }; plRenderAll(); };
     $('plEdClear').onclick = () => { const p = parseFen('8/8/8/8/8/8/8/8 w - - 0 1'); PL.edit = { ...p, pick: PL.edit.pick }; plDraw(); };
@@ -285,7 +292,7 @@ function plCheckOver() {
   }
 }
 async function plClassify(h) {
-  const gen = PL.gen;
+  const gen = h.cgen = PL.gen;
   try {
     const eng = await getEngine();
     const i = PL.hist.indexOf(h), prev = i > 0 ? PL.hist[i - 1] : null;
@@ -301,7 +308,7 @@ async function plClassify(h) {
   if (S.view === 'play') plRenderAll();
 }
 async function plBotMove() {
-  const gen = PL.gen, lv = BOT_LEVELS[PL.level - 1], fen = toFen(PL.pos);
+  const gen = PL.gen, lv = BOT_LEVELS[PL.level - 1], fen = toFen(PL.pos), start = PL.startFen, past = PL.hist.map(h => h.uci);
   PL.thinking = true; plCard();
   const t0 = Date.now();
   let uci = null;
@@ -312,10 +319,10 @@ async function plBotMove() {
       if (!PL.botP) PL.botP = createEngine(SET.engine, null, { settings: SET, threads: 2, hash: 64 }).then(e => (PL.bot = e), err => { PL.botP = null; throw err; });
       const bot = await PL.botP;
       if (lv.human) {
-        const r = await bot.analyse(fen, lv.depth, { multipv: Math.min(lv.mpv, legal.length), movetime: 1500 });
+        const r = await bot.analyse(start, lv.depth, { multipv: Math.min(lv.mpv, legal.length), movetime: 1500, moves: past });
         const moves = legal.map(m => { const p = parseFen(fen); makeMove(p, m); return { uci: uciOf(m), capture: !!m.cap, check: inCheck(p, p.turn) }; });
         uci = humanPick(r.lines, moves, lv);
-      } else uci = await bot.play(fen, lv.uci ? { elo: lv.uci, movetime: lv.ms } : { skill: lv.skill, depth: lv.depth, movetime: lv.ms || 1500 });
+      } else uci = await bot.play(start, { ...(lv.uci ? { elo: lv.uci, movetime: lv.ms } : { skill: lv.skill, depth: lv.depth, movetime: lv.ms || 1500 }), moves: past });
     }
   } catch (e) { if (gen === PL.gen) { PL.thinking = false; toast('The bot could not move: ' + e.message, 'err'); plCard(); } return; }
   const wait = Math.max(0, 450 - (Date.now() - t0));        // never answer instantly: it feels like a person thinking

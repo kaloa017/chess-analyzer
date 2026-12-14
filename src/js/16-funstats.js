@@ -18,6 +18,7 @@ function ccOpeningName(h) {
 }
 // seconds between StartTime and EndTime (UTC tags); null when the PGN has no usable times
 function pgnDuration(h) {
+  if (/^\d+\/\d+$/.test(h.TimeControl || '')) return null;   // daily chess: days per move, not a sitting
   const t = s => { const m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(s || ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null; };
   const a = t(h.StartTime), b = t(h.EndTime); if (a == null || b == null) return null;
   let d = b - a; if (d < 0) d += 86400;
@@ -264,10 +265,12 @@ function ccAccuracyStats(games, user, appAcc, minMoves = 10) {
 /* Puzzle attempts per local day, from the puzzle record's history ([time, rating after the attempt], oldest first):
    tries, solved (the rating went up) and the rating change that day. */
 function puzzleDays(hist, startRating = 800) {
-  const days = new Map(); let prev = startRating;
-  for (const [t, r] of hist || []) {
-    const k = localDay(t).key, e = days.get(k) || { key: k, n: 0, solved: 0, net: 0 };
-    e.n++; if (r > prev) e.solved++; e.net += r - prev; prev = r; days.set(k, e);
+  // solved: the flag stored since 3.18.2, else "the rating went up"; a history that does not begin near the start
+  // rating (trimmed, or from before the history was kept) starts from its own first rating, not with a fake gain
+  const days = new Map(), h0 = (hist || [])[0]; let prev = h0 && Math.abs(h0[1] - startRating) > 100 ? h0[1] : startRating;
+  for (const h of hist || []) {
+    const [t, r] = h, k = localDay(t).key, e = days.get(k) || { key: k, n: 0, solved: 0, net: 0 };
+    e.n++; if (h.length > 2 ? h[2] : r > prev) e.solved++; e.net += r - prev; prev = r; days.set(k, e);
   }
   return days;
 }

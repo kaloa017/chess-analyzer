@@ -334,16 +334,16 @@ function pzWrong(m) {
 function pzDelta(solved, factor = 1) {
   const st = pzStats(), d = Math.round(puzzleRatingDelta(st.rating, PZ.cur.diff, solved) * factor);
   st.rating = Math.max(100, st.rating + d);
-  pzHistPush(st);
+  pzHistPush(st, solved);
   return d;
 }
-// rating after every rated attempt: [time, rating], for the rating graphs (Puzzles page and your Chess.com profile)
-function pzHistPush(st) {
+// rating after every rated attempt: [time, rating, solved 1/0 (since 3.18.2)], for the rating graphs (Puzzles page and your Chess.com profile)
+function pzHistPush(st, solved) {
   if (!Array.isArray(st.hist)) st.hist = [];
-  st.hist.push([Date.now(), st.rating]);
+  st.hist.push([Date.now(), st.rating, solved ? 1 : 0]);
   if (st.hist.length > 4000) st.hist.splice(0, st.hist.length - 4000);
 }
-const pzHistory = () => { const st = pzStats(); return Array.isArray(st.hist) ? st.hist.filter(h => Array.isArray(h) && h.length === 2) : []; };
+const pzHistory = () => { const st = pzStats(); return Array.isArray(st.hist) ? st.hist.filter(h => Array.isArray(h) && h.length >= 2) : []; };
 function pzBump(solved) { const st = pzStats(), k = PZ.cur.diff, e = st.by[k] || [0, 0]; e[1]++; if (solved) e[0]++; st.by[k] = e; }
 function pzFail() {
   if (PZ.failed || PZ.state === 'done') return;
@@ -461,7 +461,7 @@ function renderPzCard() {
 
 /* ---------- keyboard: N / Enter = next (after solving), H = hint, S = show solution ---------- */
 document.addEventListener('keydown', e => {
-  if (S.view !== 'puzzles' || e.ctrlKey || e.metaKey || e.altKey || document.getElementById('dlg').open) return;
+  if (S.view !== 'puzzles' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
   const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
   const k = e.key.toLowerCase(), done = PZ.state === 'done' || PZ.state === 'shown';
   if ((k === 'n' || (k === 'enter' && t && t.tagName !== 'BUTTON')) && (done || !PZ.cur)) { e.preventDefault(); PZ.repeat = false; pzNext({}); }

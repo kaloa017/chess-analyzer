@@ -124,3 +124,15 @@ test('UCI watchdog: a search that never ends is stopped; an engine that ignores 
   assert.ok(e._dead, 'marked dead');
   await assert.rejects(e.analyse('fen', 10), /stopped responding/, 'later jobs fail at once');
 });
+
+test('UCI: a search stopped mid-iteration keeps one line per move, and the engine’s own move first when it was failing high', async () => {
+  const { e } = await mk([
+    'info depth 11 multipv 1 score cp 325 nodes 1 pv f1b5 c7c6',
+    'info depth 11 multipv 2 score cp 300 nodes 1 pv d1f3 e7e6',
+    'info depth 11 multipv 3 score cp 250 nodes 1 pv c2c3',
+    'info depth 12 multipv 1 score cp 346 lowerbound nodes 1 pv d1f3',
+    'info depth 12 multipv 2 score cp 310 nodes 1 pv f1b5 c7c6',
+    'bestmove d1f3']);
+  const r = await e.analyse('rnb1kb1r/ppp2pp1/7p/3P1q2/3PN3/8/PPP2PPP/R2QKBNR w KQkq - 1 8', 12, { multipv: 3 });
+  assert.deepEqual(J(r.lines.map(l => [l.pv[0], l.depth])), [['d1f3', 12], ['f1b5', 12], ['c2c3', 11]]);
+});

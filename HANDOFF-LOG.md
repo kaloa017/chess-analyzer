@@ -2,6 +2,21 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-14 (evening) · Claude Code (Opus 5.5), on Kasper's PC · 3.18.1 → 3.18.2
+
+Kasper: "Fix bug not being able to scroll on a profile page on phone", "The github date thing also seems to only account for the period like the graphs other than the period which is on the dates. Fix this", "Just resume whatever you did before" (the four audit subagents stopped by the usage limit).
+
+**Done (3.18.2):**
+- Chess.com profile on phones: `#ccBody` scrolls. Reproduced first: with Profile details open the stats area was 21 px tall at 390×844 and 10 px at 375×667.
+- Activity calendar: its own data and months (see HANDOFF.md §6). Before, with Period = Last month, it showed 12 months of squares with one month of games.
+- Logic audit (10 findings): fixed the draw reason on time vs insufficient material, bot game history, engine lines on a time cap, daily-game durations, the b-pawn openings search, the 2-field FEN crash, over-specified and long-algebraic SAN, and the puzzle calendar's solved count. Left: the two low en passant items and the minor ones (HANDOFF.md §7).
+- UI audit (8 findings): fixed all of them. That is the Elo-tag XSS in the Report (a share link could run script; in the desktop app it could reach `installUpdate`), the Library crash on a missing accuracy, the bot stuck after a pause, Retry on phones (feedback in the bubble, Next after solving), Ctrl/Cmd and Space in the Review shortcuts, stale "Your games" on Openings, the Play controls on small phones, and puzzle keys behind dialogs.
+- Perf audit: applied the one-line cut in `captureGain` (03-scoring.js). Values are identical; the worst case went from a 15 s main-thread block to 0.3 s. The rest is in the HANDOFF.md §7 backlog (Review step layouts, Library statistics, Chart.js on first use, compressed engine, eval bar).
+- Tests: `test/unit/fixes-3182.test.mjs` (6) plus one engine test; `test/e2e/v3182.test.mjs` (4).
+
+**Verified:** lint 0, unit 81/81, browser 78/78. One 3.18.1 axe check had run while the Puzzles sheet was still sliding in (blended colours); the test now waits for the slide.
+**Not verified:** real iPhone (Chromium phone viewports only), Electron.
+
 ## 2026-12-14 · Claude Code (Opus 5.5), on Kasper's PC · 3.18.0 → 3.18.1
 
 Kasper: "continue improving the project. Summon some sub agents if needed. Improve general quality and accuracy", then "why does my iOS web app just randomly being completely white and the app not working?"
