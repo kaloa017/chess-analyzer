@@ -121,7 +121,7 @@ const myNameSet = s => new Set(String(s.myNames || '').split(/[,;\n]+/).concat(s
 let _dbp = null;
 function openDb() {
   if (_dbp) return _dbp;
-  _dbp = new Promise((resolve, reject) => {
+  const mine = _dbp = new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('IndexedDB is not available in this browser'));
     const rq = indexedDB.open(DB_NAME, DB_VERSION);
     rq.onupgradeneeded = () => {
@@ -137,23 +137,34 @@ function openDb() {
       if (!db.objectStoreNames.contains('refs')) db.createObjectStore('refs', { keyPath: 'id' });          // v2: Accuracy lab reference games
       if (!db.objectStoreNames.contains('puzzles')) { const s = db.createObjectStore('puzzles', { keyPath: 'id' }); s.createIndex('src', 'src'); s.createIndex('diff', 'diff'); }   // v3: puzzles
     };
-    rq.onsuccess = () => { const db = rq.result; db.onversionchange = () => { db.close(); _dbp = null; }; resolve(db); };
+    // onclose: the browser closed the connection itself (iOS does this to a home-screen app in the background:
+    // "Connection to Indexed Database server lost"); the next use opens a new one instead of failing for good
+    rq.onsuccess = () => { const db = rq.result; db.onversionchange = () => { db.close(); _dbp = null; }; db.onclose = () => { if (_dbp === mine) _dbp = null; }; resolve(db); };
     rq.onerror = () => reject(rq.error || new Error('Could not open the database'));
     rq.onblocked = () => reject(new Error('The database is blocked by another open tab of this app'));
   });
-  _dbp.catch(() => { _dbp = null; });
-  return _dbp;
+  mine.catch(() => { if (_dbp === mine) _dbp = null; });
+  return mine;
 }
 const reqP = rq => new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); });
-async function withStore(names, mode, fn) {
-  const db = await openDb();
+async function withStore(names, mode, fn, again = false) {
+  const conn = openDb(), db = await conn;
+  const forget = () => { if (_dbp === conn) _dbp = null; };   // only this connection: a newer one may be open already
+  let t;
+  try { t = db.transaction(names, mode); } catch (e) {
+    // the connection was closed under us ("The database connection is closing"): open a new one and try once more
+    if (again || !e || e.name !== 'InvalidStateError') throw e;
+    forget(); try { db.close(); } catch (e2) { /* already closed */ }
+    return withStore(names, mode, fn, true);
+  }
+  // a lost connection fails the transaction with an UnknownError: forget it, so the next call reconnects
+  const lost = err => { if (err && err.name === 'UnknownError') forget(); return err; };
   return new Promise((resolve, reject) => {
-    const t = db.transaction(names, mode);
     let out;
     Promise.resolve(fn(...(Array.isArray(names) ? names : [names]).map(n => t.objectStore(n)))).then(v => { out = v; }, err => { try { t.abort(); } catch (e) { /* already done */ } reject(err); });
     t.oncomplete = () => resolve(out);
-    t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error || new Error('Transaction aborted'));
+    t.onerror = () => reject(lost(t.error));
+    t.onabort = () => reject(lost(t.error) || new Error('Transaction aborted'));
   });
 }
 

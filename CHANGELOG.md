@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.18.1
+**Fixes: no more white screen in the iPhone app, and better keyboard and screen-reader use**
+- **iPhone and web app: no more blank white screen.** On a slow or patchy connection the home-screen app waited for the whole page (4.4 MB) to download before it showed anything, and a short server hiccup was shown as a blank page. Now the app opens from its saved copy after at most 3 seconds and checks for a new version in the background. An unchanged page is no longer downloaded again on every start, so starts are quicker and use less data.
+- **Saved games after the app was in the background:** when iOS closed the app's storage while it was in the background, loading or saving games could fail until you restarted the app. The app now reconnects by itself.
+- **Windows app:** opening it a second time brings the open window to the front instead of starting a second copy, which could clash over your saved games. Update downloads and Chess.com requests only follow secure (https) addresses.
+- **Keyboard:** "Open .pgn file…", Library "Import…", and Settings "Restore from file…" and "Import…" can now be reached with Tab. In tab rows (Review, Library, Chess.com) the arrow keys move between tabs; after you click a tab with the mouse, they still step through the game. Focus no longer jumps back to the top of the page when a panel redraws (Play mode, Puzzles filters, Settings, Chess.com tabs and more). Filled buttons show a clear focus ring.
+- **Phones:** while the analysis sheet or the Puzzles and Play panel is open, keyboard and screen-reader focus stays inside it, and returns to the button that opened it when it closes.
+- **Screen readers:** errors when importing a game or looking up a Chess.com player are read out. Analysis progress is no longer read out at every step; the result is read once at the end. Every page has a heading on phones too. The move strip under the board says what each move was ("4. dxe5, Book"). Buttons you can turn on and off say whether they are on.
+- **Easier to see:** text boxes, drop-down lists and switches have clearer outlines.
+
 ## 3.18.0
 **Polish: fairer Brilliant labels, a tidier screen everywhere**
 - **Fewer false Brilliant moves.** A move was sometimes called Brilliant for a sacrifice that only comes later in the engine's line (a piece given up two moves on), or for an even trade (bishop for knight) after an earlier sacrifice. Now only the move that actually gives up the material can be Brilliant. In the Opera game, 10. Nxb5 or 12. O-O-O was sometimes Brilliant; now only 16. Qb8+ is. Saved reviews get the corrected labels on their own, without being analysed again.

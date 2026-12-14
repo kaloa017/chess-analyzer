@@ -123,7 +123,13 @@ ipcMain.handle('fetch-json', async (_e, url) => {
   if (!/^https:\/\/www\.chess\.com\/callback\/[\w\/.-]+(\?[\w=&.-]*)?$/.test(String(url))) return { ok: false, message: 'address not allowed' };
   return new Promise(resolve => {
     const get = (u, hops) => https.get(u, { headers: { 'User-Agent': 'chess-analyzer (desktop)', Accept: 'application/json' } }, res => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 3) { res.resume(); return get(new URL(res.headers.location, u).toString(), hops + 1); }
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 3) {
+        res.resume();
+        // follow redirects only within Chess.com: the allow-list above must not be bypassed by a redirect
+        const next = new URL(res.headers.location, u);
+        if (next.protocol !== 'https:' || !/(^|\.)chess\.com$/i.test(next.hostname)) return resolve({ ok: false, message: 'redirected away from Chess.com' });
+        return get(next.toString(), hops + 1);
+      }
       if (res.statusCode !== 200) { res.resume(); return resolve({ ok: false, message: 'HTTP ' + res.statusCode }); }
       let body = ''; res.setEncoding('utf8'); res.on('data', c => { body += c; if (body.length > 4e6) res.destroy(); });
       res.on('end', () => { try { resolve({ ok: true, data: JSON.parse(body) }); } catch (e) { resolve({ ok: false, message: 'not JSON' }); } });
@@ -133,7 +139,10 @@ ipcMain.handle('fetch-json', async (_e, url) => {
 });
 ipcMain.handle('reload-app', () => { if (win) win.loadFile(pageFile()); return true; });
 ipcMain.handle('install-update', async (_e, url, version, o = {}) => {
-  if (!/^https:\/\//.test(url) || !/\.html?(\?|$)/i.test(url)) { shell.openExternal(url); return { ok: false, message: 'Opened the download page in your browser.' }; }
+  url = String(url || '');
+  // only web addresses: shell.openExternal() on anything else (file:, a program, another protocol) could run it
+  if (!/^https:\/\//i.test(url)) return { ok: false, message: 'The update address must start with https://' };
+  if (!/\.html?(\?|$)/i.test(url)) { shell.openExternal(url); return { ok: false, message: 'Opened the download page in your browser.' }; }
   const tmp = path.join(app.getPath('temp'), 'chess-analyzer-update.html');
   try {
     await new Promise((resolve, reject) => {
@@ -185,5 +194,12 @@ ipcMain.handle('engine-install', async (e, how) => {
 ipcMain.handle('engine-uninstall', async () => { engines.stopAll(); await new Promise(r => setTimeout(r, 900)); try { fs.rmSync(engineDir(), { recursive: true, force: true }); return { ok: true }; } catch (err) { return { ok: false, message: err.message }; } });
 app.on('before-quit', () => engines.stopAll());
 
-app.whenReady().then(() => { Menu.setApplicationMenu(null); cleanup(updated()); open(); app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) open(); }); });
+// One window at a time: a second copy of the app would share the data folder, and Chromium keeps the database
+// (IndexedDB) and settings (localStorage) locked by the first one, so the second could not open or save games.
+// Starting the app again brings the open window to the front instead.
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => { if (!win || win.isDestroyed()) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
+  app.whenReady().then(() => { Menu.setApplicationMenu(null); cleanup(updated()); open(); app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) open(); }); });
+}
 app.on('window-all-closed', () => app.quit());

@@ -95,6 +95,9 @@ function openSettingsAt(id) {
 // a link to a settings section, for hints elsewhere in the app ("set your names in Settings → Library & accounts")
 const setLink = (id = 'general', text = 'Settings → Library & accounts') => `<button type="button" class="link" data-setgo="${id}">${esc(text)}</button>`;
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-setgo]'); if (b) { e.preventDefault(); openSettingsAt(b.dataset.setgo); } });
+// file pickers: a real button opens its hidden <input type=file> (a <label> around a hidden input cannot be reached with
+// the keyboard, WCAG 2.1.1; 3.18.1)
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button[data-file]'), input = b && $(b.dataset.file); if (input) input.click(); });
 const setItems = () => SETTINGS_SCHEMA.flatMap(g => g.items);
 
 function setControl(it) {
@@ -104,7 +107,7 @@ function setControl(it) {
   if (it.type === 'range') return `<div class="srow${dis ? ' dis' : ''}"><label for="${id}">${esc(it.label)}${hint}</label><span class="row tight"><input type="range" id="${id}" data-k="${it.k}" min="${it.min}" max="${it.max}" step="${it.step}" value="${v}"${dis}>${it.test ? `<button class="btn ghost xs" id="sndTest"${dis}>Test</button>` : ''}</span></div>`;
   if (it.type === 'select') return `<div class="srow"><label for="${id}">${esc(it.label)}${hint}</label><select id="${id}" data-k="${it.k}" data-num="${typeof DEFAULT_SETTINGS[it.k] === 'number' ? 1 : ''}">${(typeof it.opts === 'function' ? it.opts() : it.opts).map(([o, l]) => `<option value="${o}"${String(o) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
   if (it.type === 'text') return `<div class="srow"><label for="${id}">${esc(it.label)}${hint}</label><input type="text" id="${id}" data-k="${it.k}" value="${esc(v)}" placeholder="${esc(it.ph || '')}" spellcheck="false"></div>`;
-  if (it.type === 'board') return `<div class="srow"><span>${esc(it.label)}</span><span class="row tight">${Object.entries(BOARD_THEMES).map(([k, [light, dark, name]]) => `<button class="bsw${k === v ? ' on' : ''}" data-board="${k}" title="${esc(name)}" aria-label="${esc(name)} board"><i style="background:${light}"></i><i style="background:${dark}"></i></button>`).join('')}</span></div>`;
+  if (it.type === 'board') return `<div class="srow"><span>${esc(it.label)}</span><span class="row tight">${Object.entries(BOARD_THEMES).map(([k, [light, dark, name]]) => `<button class="bsw${k === v ? ' on' : ''}" aria-pressed="${k === v}" data-board="${k}" title="${esc(name)}" aria-label="${esc(name)} board"><i style="background:${light}"></i><i style="background:${dark}"></i></button>`).join('')}</span></div>`;
   if (it.type === 'engine') { const eff = ENGINE ? ENGINE.id : (v === 'stockfish' && !SET.engineChosen && engineAvailable('native') ? 'native' : v); return `<div class="srow col"><span>${esc(it.label)}</span>${Object.values(ENGINES).filter(e => e.id !== 'native' || hasNativeBridge()).map(e => {
     const ok = engineAvailable(e.id), st = e.id === 'stockfish' ? ENGINE_STATUS.stockfish : e.id === 'native' ? ENGINE_STATUS.native : true;
     const missing = e.id === 'native' && NATIVE_INFO && !NATIVE_INFO.available;
@@ -171,7 +174,7 @@ function fillSetExtras() {
   put('keys', `<table class="keys">${SET_SHORTCUTS.map(([k, d]) => `<tr><td>${k.split(' / ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(d)}</td></tr>`).join('')}</table>`);
   if ($('sb_data')) { $('sb_data').innerHTML = '<div id="setData" class="sm"><span class="spin"></span> Reading storage…</div>'; renderDataSettings(); }
   put('backup', `<p class="sm mute" style="margin-top:0">Settings only: your games, reviews and puzzles are not included (use <b>Data &amp; storage → Export</b> for those).</p>
-    <div class="row"><button class="btn ghost sm" id="setBackup">Download settings</button><label class="btn ghost sm">Restore from file…<input type="file" id="setRestore" accept=".json,application/json" hidden></label><button class="btn ghost sm danger" id="setReset">Reset everything to defaults</button><span id="setBackMsg" class="sm"></span></div>`);
+    <div class="row"><button class="btn ghost sm" id="setBackup">Download settings</button><button type="button" class="btn ghost sm" data-file="setRestore">Restore from file…</button><input type="file" id="setRestore" accept=".json,application/json" hidden><button class="btn ghost sm danger" id="setReset">Reset everything to defaults</button><span id="setBackMsg" class="sm"></span></div>`);
   put('install', installHtml());
   put('about', `<div class="srow col" style="border:0"><span><b>Version <span id="appVer">${esc(APP_VERSION)}</span></b> <span class="sm mute">${window.desktop ? '(desktop app)' : '(browser)'}</span></span>
     <span class="sm mute">Chess Analyzer runs completely on this device. Games, reviews and your collection are stored locally (IndexedDB); nothing is uploaded. Chess.com data is fetched from its public API only when you use the Chess.com page. Updating never touches your data: it lives in this app's local storage, not in the program file.</span>
@@ -233,7 +236,7 @@ function bindSetControls() {
     const it = setItems().find(x => x.k === k);
     const h = host.querySelector(`[data-hint="${k}"]`); if (h && it && it.hint) h.textContent = it.hint(v);
     host.querySelectorAll('[data-greset]').forEach(b => { const g = SETTINGS_SCHEMA.find(x => x.id === b.dataset.greset); b.disabled = !g.items.some(x => SET[x.k] !== DEFAULT_SETTINGS[x.k]); });
-    host.querySelectorAll('.preset').forEach(b => b.classList.toggle('on', Object.entries(SET_PRESETS[b.dataset.preset][1]).every(([a, c]) => SET[a] === c)));
+    host.querySelectorAll('.preset').forEach(b => { const on = Object.entries(SET_PRESETS[b.dataset.preset][1]).every(([a, c]) => SET[a] === c); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     if (setItems().some(x => x.dep === k)) { const y = window.scrollY; renderSetSections(); window.scrollTo(0, y); }
     if (S.game) renderAll(false);
   };
@@ -241,7 +244,7 @@ function bindSetControls() {
   host.querySelectorAll('input[type=range][data-k]').forEach(el => { el.oninput = () => commit(el.dataset.k, +el.value); });
   host.querySelectorAll('select[data-k]').forEach(el => el.onchange = () => commit(el.dataset.k, el.dataset.num ? +el.value : el.value));
   host.querySelectorAll('input[type=text][data-k]').forEach(el => el.onchange = () => commit(el.dataset.k, el.value.trim()));
-  host.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { commit('board', b.dataset.board); host.querySelectorAll('[data-board]').forEach(x => x.classList.toggle('on', x === b)); });
+  host.querySelectorAll('[data-board]').forEach(b => b.onclick = () => { commit('board', b.dataset.board); host.querySelectorAll('[data-board]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); });
   const reSec = () => { if (S.view !== 'settings') return; const y = window.scrollY; renderSetSections(); window.scrollTo(0, y); };
   if (hasNativeBridge() && !NATIVE_INFO) nativeInfo().then(reSec);
   host.querySelectorAll('[data-eng]').forEach(b => b.onclick = async e => {
@@ -310,7 +313,7 @@ async function renderDataSettings() {
     <tr><td>Cached Chess.com responses</td><td class="n">${c.http ?? '–'}</td><td><button class="btn ghost xs danger" data-clr="http">Clear</button></td></tr></table>
     <p>${kept === true ? '<b>Protected:</b> the browser keeps this data even when space runs low.' : kept === false ? `<b>Not protected:</b> the browser may delete this data when space runs low${/iPhone|iPad|Macintosh/.test(navigator.userAgent) && !window.desktop ? ' (Safari also does after 7 days without a visit, unless the app was added to the home screen)' : ''}. <button class="link" id="setPersist">Ask to keep it</button> · export a copy now and then.` : ''}</p>
     <p>Storage used: <b>${mb(u.usage)}</b>${u.quota ? ` of ${mb(u.quota)} available` : ''}. Since 3.2 the app keeps up to ${LIMITS.reviews.toLocaleString()} saved reviews and ${LIMITS.evals.toLocaleString()} cached engine evaluations (was 400 and 40,000), so storage grows further with big batches; the oldest entries are removed beyond that. Your games and move collection are never trimmed.</p>
-    <div class="row"><button class="btn ghost sm" id="setExport">Export games &amp; collection</button><label class="btn ghost sm">Import…<input type="file" id="setImport" accept=".json,application/json" hidden></label></div>
+    <div class="row"><button class="btn ghost sm" id="setExport">Export games &amp; collection</button><button type="button" class="btn ghost sm" data-file="setImport">Import…</button><input type="file" id="setImport" accept=".json,application/json" hidden></div>
     <h3 class="sect" id="privacyH">Privacy</h3>
     <div class="privacy" aria-labelledby="privacyH">
       <p><b>No account, no analytics, no tracking, no ads.</b> Everything you do here stays on this ${window.desktop ? 'computer' : 'device, in this browser'}: settings, games, reviews, puzzles, statistics and caches. The developer never receives any of it, and there is no server.</p>

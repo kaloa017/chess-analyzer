@@ -511,7 +511,7 @@ const PHRASE = { brilliant: 'is brilliant', great: 'is a great move', best: 'is 
 const isPhone = () => document.documentElement.dataset.w === 'phone';
 function renderPhoneReview() {
   const c = $('pcoach'), a = $('pact'); if (!c || !a) return;
-  if (!isPhone() || !S.game || !S.game.plies.length) { c.innerHTML = ''; a.innerHTML = ''; return; }
+  if (!isPhone() || !S.game || !S.game.plies.length) { c.innerHTML = ''; c._html = ''; a.innerHTML = ''; return; }
   const h = S.game.headers, n = S.game.plies.length;
   let ic = '<span class="pcav">♟</span>', head = '', body = '', ev = '';
   if (S.retry) { ic = '<span class="pcav">↻</span>'; head = 'Retry'; body = 'Find a better move on the board.'; }
@@ -534,7 +534,9 @@ function renderPhoneReview() {
   }
   const open = !!S.pcoachOpen;
   c.className = 'pcoach' + (open ? ' open' : '');
-  c.innerHTML = `<div class="pcic">${ic}</div><div class="pcbub"><div class="pchd"><span class="pcht">${head}</span>${ev}</div><div class="pcbd">${body}</div></div>`;
+  // the bubble is a live region: rewrite it only when it says something new, not on every analysis step
+  const coach = `<div class="pcic">${ic}</div><div class="pcbub"><div class="pchd"><span class="pcht">${head}</span>${ev}</div><div class="pcbd">${body}</div></div>`;
+  if (c._html !== coach) { c._html = coach; c.innerHTML = coach; }
   c.onclick = () => { S.pcoachOpen = !S.pcoachOpen; renderPhoneReview(); };
   // action bar
   const mv = S.idx && S.res ? S.res.moves[S.idx - 1] : null, bad = mv && BAD.includes(mv.cls) && !inVar() && !S.retry;
@@ -563,12 +565,12 @@ function renderStrip() {
   const key = [S.gid, S.game.plies.length, S.res ? S.res.moves.map(m => (m ? m.cls : '-')).join(',') : '', inkKey()].join('|');
   if (el.dataset.key !== key || el._game !== S.game) {
     el.dataset.key = key; el._game = S.game;
-    el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}">${pl.color === 'w' || j === 0 ? `<span class="no">${moveNum(pl.full, pl.color)}</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${curInk(CLS[m.cls].color)}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
+    el.innerHTML = S.game.plies.map((pl, j) => { const m = S.res && S.res.moves[j]; return `<button data-i="${j + 1}" aria-label="${moveNum(pl.full, pl.color)} ${esc(pl.san)}${m ? ', ' + CLS[m.cls].label : ''}">${pl.color === 'w' || j === 0 ? `<span class="no">${moveNum(pl.full, pl.color)}</span>` : ''}${m ? icon(m.cls) : ''}<span${m && GLYPH[m.cls] ? ` style="color:${curInk(CLS[m.cls].color)}"` : ''}>${esc(pl.san)}</span></button>`; }).join('');
     el.onclick = e => { const b = e.target.closest('button'); if (b) goto(+b.dataset.i); };
   }
-  const old = el.querySelector('.cur'); if (old) old.classList.remove('cur');
+  const old = el.querySelector('.cur'); if (old) { old.classList.remove('cur'); old.removeAttribute('aria-current'); }
   const cur = !inVar() && el.querySelector(`[data-i="${S.idx}"]`);
-  if (cur) { cur.classList.add('cur'); el.scrollLeft = cur.offsetLeft - el.clientWidth / 2 + cur.offsetWidth / 2; }
+  if (cur) { cur.classList.add('cur'); cur.setAttribute('aria-current', 'true'); el.scrollLeft = cur.offsetLeft - el.clientWidth / 2 + cur.offsetWidth / 2; }
   else if (!S.idx) el.scrollTo({ left: 0 });
 }
 const GLYPH = { brilliant: '!!', great: '!', inaccuracy: '?!', mistake: '?', miss: '×', blunder: '??' };

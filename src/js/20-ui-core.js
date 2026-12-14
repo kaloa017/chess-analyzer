@@ -129,11 +129,23 @@ function placePhoneParts(phone) {
   if (typeof drawGraph === 'function' && typeof S !== 'undefined' && S.game) try { drawGraph(); } catch (e) { /* drawn on next render */ }
 }
 // the analysis sheet on phones: tabs, move list, report, engine lines, tools, graph
+let SHEET_FROM = null;   // what had focus when the sheet opened
 function phoneSheet(open) {
   const root = document.documentElement;
   if (open && root.dataset.w !== 'phone') return;
+  const was = root.classList.contains('sheet'), right = $('right');
   root.classList.toggle('sheet', !!open);
   if ($('sheetBg')) $('sheetBg').hidden = !open;
+  // a dialog while open: the board behind it cannot be reached, focus goes in, and back to where it was on closing
+  // (WCAG 2.4.3; 3.18.1)
+  if ($('left')) $('left').inert = !!open;
+  if (right) { if (open) { right.setAttribute('role', 'dialog'); right.setAttribute('aria-modal', 'true'); } else { right.removeAttribute('role'); right.removeAttribute('aria-modal'); } }
+  if (open && !was) { SHEET_FROM = document.activeElement; if ($('sheetClose')) $('sheetClose').focus({ preventScroll: true }); }
+  else if (!open && was) {
+    const back = SHEET_FROM && SHEET_FROM.isConnected && SHEET_FROM !== document.body ? SHEET_FROM : document.querySelector('#pact [data-a="sheet"]');
+    SHEET_FROM = null;
+    if (back && (!document.activeElement || document.activeElement === document.body || (right && right.contains(document.activeElement)))) back.focus({ preventScroll: true });
+  }
   if (open && typeof drawGraph === 'function' && S.game) try { drawGraph(); } catch (e) { /* ignore */ }
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.documentElement.classList.contains('sheet') && !document.querySelector('dialog[open]')) { phoneSheet(false); e.stopPropagation(); } }, true);
@@ -164,8 +176,55 @@ function placeViewSheet(view) {
 }
 function viewSheet(view, open) {
   const V = VSHEETS[view]; if (!V) return;
+  const was = V.sheet.classList.contains('open');
   V.sheet.classList.toggle('open', !!open); V.bg.hidden = !open;
+  V.btn.setAttribute('aria-expanded', String(!!open));
+  // like a dialog: the page behind the sheet cannot be reached, focus goes into it and back to its button (WCAG 2.4.3)
+  for (const el of V.sheet.parentElement.children) if (el !== V.sheet && el !== V.bg) el.inert = !!open;
+  if (open && !was) V.sheet.querySelector('[data-close]').focus({ preventScroll: true });
+  else if (!open && was && (!document.activeElement || document.activeElement === document.body || V.sheet.contains(document.activeElement))) V.btn.focus({ preventScroll: true });
 }
+
+/* Tab lists: Left/Right/Home/End move to the next tab and open it (the WAI-ARIA tabs pattern). Not for a tab that was
+   clicked: after a click on a tab, the arrow keys still step through the game (3.18.1). (:focus-visible cannot tell:
+   a key press makes the focus visible before the handler runs.) */
+let TAB_CLICKED = null;
+document.addEventListener('pointerdown', e => { TAB_CLICKED = e.target.closest ? e.target.closest('[role=tab]') : null; }, true);
+document.addEventListener('focusin', e => { if (e.target !== TAB_CLICKED) TAB_CLICKED = null; });
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const tab = e.target.closest && e.target.closest('[role=tab]'), list = tab && tab.closest('[role=tablist]');
+  if (!list || tab === TAB_CLICKED) return;
+  const tabs = [...list.querySelectorAll('[role=tab]')].filter(t => !t.disabled && t.offsetParent !== null), i = tabs.indexOf(tab), n = tabs.length;
+  if (i < 0) return;
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (j !== i) { tabs[j].focus(); tabs[j].click(); }
+}, true);
+
+/* Keyboard focus survives a redraw: many panels are rebuilt with innerHTML, which used to drop the focus to the page
+   (back to the top for keyboard and screen-reader users). If the focused control is replaced by an equal one (same id;
+   or same tag, data-* attributes and text inside the same parent with an id), the new one gets the focus. Focus that
+   left on purpose (a click on the board, a hidden view) is not brought back. (WCAG 2.4.3; 3.18.1) */
+(() => {
+  if (typeof MutationObserver === 'undefined' || typeof CSS === 'undefined' || !CSS.escape) return;
+  let last = null;
+  const selector = el => {
+    if (el.id) return '#' + CSS.escape(el.id);
+    const host = el.parentElement && el.parentElement.closest('[id]');
+    return (host ? '#' + CSS.escape(host.id) + ' ' : '') + el.tagName.toLowerCase() + [...el.attributes].filter(a => a.name.startsWith('data-')).map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+  };
+  document.addEventListener('focusin', e => { last = e.target; });
+  document.addEventListener('focusout', e => { const el = e.target; if (!e.relatedTarget) setTimeout(() => { if (last === el && el.isConnected) last = null; }); });
+  new MutationObserver(() => {
+    if (!last || last.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+    const old = last; last = null;
+    let hits; try { hits = [...document.querySelectorAll(selector(old))]; } catch (err) { return; }
+    const text = old.textContent.trim(), keyed = old.id || [...old.attributes].some(a => a.name.startsWith('data-'));
+    const hit = hits.find(x => x.textContent.trim() === text) || (keyed ? hits[0] : null);
+    if (hit && !hit.closest('[hidden],[inert]')) hit.focus({ preventScroll: true });
+  }).observe(document.body || document.documentElement, { childList: true, subtree: true });
+})();
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return; for (const k in VSHEETS) if (VSHEETS[k].sheet.classList.contains('open')) { viewSheet(k, false); e.stopPropagation(); } }, true);
 
 // coordinate strips for the canvas boards (Puzzles, Play)

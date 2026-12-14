@@ -2,6 +2,25 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-14 · Claude Code (Opus 5.5), on Kasper's PC · 3.18.0 → 3.18.1
+
+Kasper: "continue improving the project. Summon some sub agents if needed. Improve general quality and accuracy", then "why does my iOS web app just randomly being completely white and the app not working?"
+
+**Diagnosis, iPhone white screen:** `web/sw.js` fetched the page network-first with `cache: 'no-store'` and no timeout, so every start downloaded all 4.4 MB before anything appeared. On a weak connection, or when iOS relaunches a home-screen app it evicted, that is a white screen until the download finishes or fails, and a 5xx from Pages was shown as the page itself. Second cause: when iOS closed the IndexedDB connection in the background, `openDb()` kept handing out the dead connection.
+
+**Done (3.18.1):**
+- sw.js: conditional request (304 when unchanged), the saved copy after 3 s or on error/5xx/offline, the cache rewritten only when the ETag changes, and `'./'` dropped from the install list (it was a second 4.4 MB download). Measured with a local server: the old worker took 15 s on a stuck page and showed a dead 503 page; the new one opened the app in about 3 s in both cases.
+- 10-store.js: reconnects after a closed or lost connection (one retry).
+- desktop/main.cjs: single instance; redirects only within https chess.com; install-update refuses non-https addresses.
+- Accessibility (from an audit subagent): file pickers as buttons; focus ring on filled buttons; `--field` border colour (3:1); aria-selected/aria-pressed and role=group on segmented controls; status messages (`#pgnMsg`, Chess.com errors, analysis results) announced while progress stays quiet; the coach bubble is rewritten only when it changes; phone page headings visually hidden instead of `display:none`; `.page` sections are `role=main`; move-strip labels and `aria-current`; phone sheets inert behind and handing focus back; tab-list arrow keys; a focus keeper for `innerHTML` redraws. See HANDOFF.md §6.
+- README refreshed (test counts, releasing, privacy, Openings).
+- New browser tests: `test/e2e/v3181.test.mjs` (5: web app start on a hanging/503/offline connection, database reconnect, keyboard, phone sheets/headings/axe, field borders).
+
+**Verified:** lint 0, unit 74/74, browser 74/74 (4.4 min), before the push.
+**Not verified:** a real iPhone (simulated in Chromium only); Electron (the binary is not installed here, and downloading it needs Kasper's OK).
+
+**Left:** the accessibility decisions and the unfinished audits listed at the top of HANDOFF.md §7.
+
 ## 2026-12-13 (night) · Claude Code (Opus 5.5), on Kasper's PC · 3.17.0 → 3.18.0
 
 Kasper: take over from the previous assistant, run the checks, then "look through the entire project again, and find ways to really polish the project. UI fixes, and much more… if you can't complete give a large list of things needed to be added".

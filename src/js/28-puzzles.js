@@ -68,10 +68,10 @@ function renderPzControls() {
   const st = pzStats(), el = $('puzCtl'); if (!el) return;
   const opts = (v) => Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}"${i + 1 === v ? ' selected' : ''}>${i + 1}</option>`).join('');
   el.innerHTML = `<div class="sect" style="margin-top:0">Where from</div>
-    <div class="seg wide" id="pzSrc">${Object.entries(PZ_SRC).map(([k, v]) => `<button data-v="${k}" class="${k === st.src ? 'on' : ''}" title="${esc(v[1])}">${v[0]}</button>`).join('')}</div>
+    <div class="seg wide" id="pzSrc" role="group" aria-label="Where the puzzles come from">${Object.entries(PZ_SRC).map(([k, v]) => `<button data-v="${k}" class="${k === st.src ? 'on' : ''}" aria-pressed="${k === st.src}" title="${esc(v[1])}">${v[0]}</button>`).join('')}</div>
     <div class="sect">Difficulty</div>
     <div class="row tight"><label class="sm">from <select id="pzMin" style="width:auto">${opts(st.min)}</select></label><label class="sm">to <select id="pzMax" style="width:auto">${opts(st.max)}</select></label>
-      <span class="pzlv">${PZ_LEVELS.map(([n, a, b]) => `<button class="chip lv${st.min === a && st.max === b ? ' on' : ''}" data-a="${a}" data-b="${b}" title="Levels ${a}–${b}">${n}</button>`).join('')}<button class="chip lv${st.min === 1 && st.max === 10 ? ' on' : ''}" data-a="1" data-b="10">Any</button></span></div>
+      <span class="pzlv" role="group" aria-label="Difficulty">${PZ_LEVELS.map(([n, a, b]) => `<button class="chip lv${st.min === a && st.max === b ? ' on' : ''}" aria-pressed="${st.min === a && st.max === b}" data-a="${a}" data-b="${b}" title="Levels ${a}–${b}">${n}</button>`).join('')}<button class="chip lv${st.min === 1 && st.max === 10 ? ' on' : ''}" aria-pressed="${st.min === 1 && st.max === 10}" data-a="1" data-b="10">Any</button></span></div>
     <p class="note" style="margin:6px 0 0">The 1–10 level is this app’s own estimate: how deep Stockfish must search before it settles on the move, how many moves you must find, and whether the first one gives something up. It is not a Chess.com or Lichess puzzle rating.</p>`;
   $('pzSrc').querySelectorAll('button').forEach(b => b.onclick = () => { st.src = b.dataset.v; pzSave(); renderPzControls(); pzNext({}); });
   pzDueCount().then(n => { const b = el.querySelector('#pzSrc [data-v="review"]'); if (b && n) b.insertAdjacentHTML('beforeend', ` <span class="due" title="${n} due now">${n}</span>`); });

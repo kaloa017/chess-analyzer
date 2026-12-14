@@ -5,7 +5,7 @@
    Move-quality colours keep their conventional meaning and are used only for move quality.
    ============================================================================================================ */
 :root{
-  --bg:#121315;--panel:#18191c;--panel2:#1e1f23;--raise:#25262b;--line:#2a2c31;--line2:#383a41;
+  --bg:#121315;--panel:#18191c;--panel2:#1e1f23;--raise:#25262b;--line:#2a2c31;--line2:#383a41;--field:#7d7e84;
   --text:#e7e5e0;--text2:#bdbbb5;--mute:#8b8d93;--faint:#85878e;
   --accent:#d4a24c;--accent2:#e8bd6a;--accent-ink:#1b1406;--accent-bg:rgba(212,162,76,.13);
   --good:#86b54f;--bad:#d9594c;--warn:#d9a33d;--info:#6d9fd1;
@@ -17,7 +17,7 @@
   --r:4px;--sq:min(calc(100vh - 290px),calc(100vw - 560px),720px);
 }
 html[data-theme=light]{
-  --bg:#f3f2ef;--panel:#fbfaf8;--panel2:#f0efeb;--raise:#e8e6e1;--line:#dedcd6;--line2:#cbc8c0;
+  --bg:#f3f2ef;--panel:#fbfaf8;--panel2:#f0efeb;--raise:#e8e6e1;--line:#dedcd6;--line2:#cbc8c0;--field:#7f7c74;
   --text:#1f2023;--text2:#3e3f44;--mute:#64666c;--faint:#6b6c71;
   --accent:#9f6b12;--accent2:#8c5f12;--accent-ink:#fff;--accent-bg:rgba(168,116,27,.12);
   --good:#397410;--bad:#ba382d;--warn:#885e0d;--info:#2f69a4;
@@ -71,8 +71,11 @@ html[data-tb="3"] #nav [data-view=calibration] .ns{display:inline}
 button.link{background:none;border:0;padding:0;color:var(--text);font-weight:500;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
 button.link:hover{color:var(--accent2)}
 .x{background:none;border:0;color:var(--mute);padding:0 4px;font-size:13px}.x:hover{color:var(--text)}
-textarea,input[type=text],input[type=number],input[type=date],select{width:100%;background:var(--input);color:var(--text);border:1px solid var(--line2);border-radius:var(--r);padding:6px 8px;font:inherit}
+textarea,input[type=text],input[type=number],input[type=date],select{width:100%;background:var(--input);color:var(--text);border:1px solid var(--field);border-radius:var(--r);padding:6px 8px;font:inherit}
 textarea:focus,input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+/* filled buttons are the accent colour themselves: their focus ring is the text colour, outside the button (WCAG 2.4.7) */
+.btn:not(.ghost):focus-visible,.pbtn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+/* field and switch borders: --field reaches 3:1 on every surface of its theme (WCAG 1.4.11; --line2 was 1.5:1) */
 textarea{height:210px;font-family:var(--font-num);font-size:12px}
 .row{display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap}
 .row.tight{margin:8px 0 0;gap:6px}
@@ -92,9 +95,9 @@ textarea{height:210px;font-family:var(--font-num);font-size:12px}
 .warnbox.info{border-left-color:var(--info);background:color-mix(in srgb,var(--info) 8%,transparent)}
 .tog{display:inline-flex;align-items:center;gap:7px;cursor:pointer;user-select:none;color:var(--text2)}
 .tog{position:relative}.tog input{position:absolute;left:0;top:50%;opacity:0;width:1px;height:1px;margin:0}
-.tog .sw{width:26px;height:14px;border-radius:7px;background:var(--line2);position:relative;flex:none;transition:background .15s}
+.tog .sw{width:26px;height:14px;border-radius:7px;background:var(--line2);box-shadow:inset 0 0 0 1px var(--field);position:relative;flex:none;transition:background .15s}
 .tog .sw::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--text);transition:transform .15s}
-.tog input:checked+.sw{background:var(--accent)}.tog input:checked+.sw::after{transform:translateX(12px);background:var(--accent-ink)}
+.tog input:checked+.sw{background:var(--accent);box-shadow:none}.tog input:checked+.sw::after{transform:translateX(12px);background:var(--accent-ink)}
 .tog input:focus-visible+.sw{outline:2px solid var(--accent);outline-offset:2px}
 .tog.dis{opacity:.45}
 .tabs{display:flex;border-bottom:1px solid var(--line)}
@@ -310,7 +313,6 @@ main.review{display:grid;grid-template-columns:auto var(--sidew,440px);gap:22px;
 .mtx{min-width:0;font-size:12.5px}.mtx .mhd{display:flex;align-items:center;gap:4px;margin-bottom:2px}
 .mtx .ex{color:var(--text2);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #colMore,#ccMoreGames{margin:10px 0}
-.filebtn{position:relative;overflow:hidden}
 /* chess.com */
 .pcard{display:flex;gap:14px;align-items:center;padding:10px 12px;background:var(--panel);border:1px solid var(--line);margin-bottom:14px}
 .avatar{width:56px;height:56px;object-fit:cover;flex:none;border:1px solid var(--line)}
@@ -659,7 +661,7 @@ html[data-w=phone] .side .tabblock{min-height:0}
 html[data-w=phone] #evaltxt{font-size:8px;letter-spacing:-.06em;white-space:nowrap;overflow:hidden}
 /* ---- phones: Chess.com app look (dark theme): warm brown-greys, white text, green call-to-action ---- */
 html[data-w=phone]:not([data-theme=light]){
-  --bg:#312e2b;--panel:#262522;--panel2:#2b2926;--raise:#3c3a37;--line:#3c3a37;--line2:#4b4845;
+  --bg:#312e2b;--panel:#262522;--panel2:#2b2926;--raise:#3c3a37;--line:#3c3a37;--line2:#4b4845;--field:#8d8a86;
   --text:#ffffff;--text2:#dedcd9;--mute:#a5a4a2;--faint:#989693;
   /* red text (Delete, losses) on these lighter warm greys: #d9594c reached only 3.5:1; this is 5.5:1 on --bg, 4.6:1 on --raise */
   --bad:#ff7f70;
@@ -671,6 +673,7 @@ html[data-w=phone] .pcoach,html[data-w=phone] .pact{display:flex}
 .pcoach .pcic .ico{width:28px;height:28px;font-size:14px;margin:0}
 .pcoach .pcav{font-size:20px;color:var(--text)}
 .pcoach .pcbub{position:relative;flex:1;min-width:0;background:#fff;color:#312e2b;border-radius:8px;padding:7px 10px 8px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.pcoach .mvref:focus-visible{outline:2px solid #312e2b;outline-offset:-2px}   /* the bubble is white in both themes */
 .pcoach .pcbub::before{content:'';position:absolute;left:-6px;top:14px;border:6px solid transparent;border-left:0;border-right-color:#fff}
 .pcoach .pchd{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;line-height:1.25}
 .pcoach .pcev{margin-left:auto;flex:none;font-family:var(--font-num);font-size:12px;font-weight:700;padding:2px 6px;border-radius:3px}
@@ -846,7 +849,7 @@ details.manage .row{margin-top:8px}
 .vsheet,.vsheetbtn{display:none}
 html[data-w=phone] body:has(#view-puzzles:not([hidden])),html[data-w=phone] body:has(#view-play:not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
 html[data-w=phone] :is(#view-puzzles,#view-play):not([hidden]){height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:hidden;box-sizing:border-box;padding-top:8px;padding-bottom:8px}
-html[data-w=phone] :is(#view-puzzles,#view-play) .pagehd{display:none}
+html[data-w=phone] :is(#view-puzzles,#view-play) .pagehd{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}   /* hidden, but still the page's heading for screen readers */
 html[data-w=phone] :is(#view-puzzles,#view-play) .puzlay{display:flex;flex-direction:column;gap:8px}
 html[data-w=phone] :is(#view-puzzles,#view-play) .puzleft{width:var(--pzw);max-width:100%;margin:0 auto}
 html[data-w=phone] :is(#view-puzzles,#view-play) .puzright{display:flex;flex-direction:column;gap:8px}
@@ -904,7 +907,7 @@ html[data-w=phone] #view-chesscom .ccctl .chips{display:flex;flex-wrap:nowrap;ga
 html[data-w=phone] #view-chesscom #ccLoadMsg{display:none}
 html[data-w=phone] body:has(#view-chesscom:not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
 html[data-w=phone] #view-chesscom:not([hidden]){display:flex;flex-direction:column;height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:hidden;box-sizing:border-box;padding-bottom:0}
-html[data-w=phone] #view-chesscom .pagehd>h2{display:none}
+html[data-w=phone] #view-chesscom .pagehd>h2{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 html[data-w=phone] #view-chesscom .pagehd{margin:0 0 8px}
 html[data-w=phone] #view-chesscom .pagehd .search{width:100%}
 html[data-w=phone] #view-chesscom>*{flex:none}
@@ -1118,7 +1121,7 @@ html[data-w=phone] dialog{max-height:calc(var(--vh,100vh) - var(--sat) - var(--s
 @media (max-width:820px){.oplay{grid-template-columns:1fr}}
 html[data-w=phone] body:has(#view-openings:not([hidden])){padding-bottom:0;height:var(--vh,100vh);overflow:hidden}
 html[data-w=phone] #view-openings:not([hidden]){display:flex;flex-direction:column;height:calc(var(--vh,100vh) - 50px - var(--sat) - 56px - var(--sab));overflow:hidden;box-sizing:border-box;padding-top:8px;padding-bottom:8px}
-html[data-w=phone] #view-openings .pagehd{display:none}
+html[data-w=phone] #view-openings .pagehd{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 html[data-w=phone] #view-openings .opbar{gap:6px;margin-bottom:8px}
 html[data-w=phone] #view-openings .opq{flex:1 1 0;min-width:0}
 html[data-w=phone] #view-openings .opbar>label.sm{display:flex;align-items:center;gap:6px;order:2}

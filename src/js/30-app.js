@@ -1,7 +1,9 @@
 /* App shell: engine lifecycle, views, importing, opening games (saved review reuse or progressive analysis with
    cancel), re-analysis, share links and PDF export. */
 let ENGINE = null, ENGINE_P = null;
-function setStatus(m) { const el = $('status'); if (el) { el.textContent = m; el.title = m; } }
+// the status line is not a live region (it changes with every analysis step): results and errors are announced,
+// progress (quiet) is not (3.18.1)
+function setStatus(m, quiet) { const el = $('status'); if (el) { el.textContent = m; el.title = m; } if (!quiet && typeof announce === 'function') announce(m); }
 async function getEngine() {
   // an engine that crashed or stopped answering is replaced by a fresh one instead of failing every request after it
   if (ENGINE && ENGINE._dead) {
@@ -10,7 +12,7 @@ async function getEngine() {
     ENGINE = null; ENGINE_P = null; setStatus(`The engine stopped (${why}); starting it again…`);
   }
   if (ENGINE) return ENGINE;
-  if (!ENGINE_P) ENGINE_P = createEngine(SET.engine, setStatus, { settings: SET }).then(e => { ENGINE = e; setStatus(`${e.name} ready.`); return e; }, err => { ENGINE_P = null; throw err; });
+  if (!ENGINE_P) ENGINE_P = createEngine(SET.engine, m => setStatus(m, true), { settings: SET }).then(e => { ENGINE = e; setStatus(`${e.name} ready.`, true); return e; }, err => { ENGINE_P = null; throw err; });
   return ENGINE_P;
 }
 function resetEngine() {
@@ -238,7 +240,7 @@ async function runAnalysis(game, pgn, gid, eng, cfg, key) {
   try {
     const res = await analyseGame(game, eng, cfg, {
       signal: sig, store: EvalStore,
-      onProgress: p => { if (RUN === run) { renderRunBar(p); setStatus(p.label); } },
+      onProgress: p => { if (RUN === run) { renderRunBar(p); setStatus(p.label, true); } },
       onPartial: r => { if (RUN === run && S.gid === gid) { S.res = r; renderAll(false); } },
     });
     if (RUN !== run || S.gid !== gid) return;

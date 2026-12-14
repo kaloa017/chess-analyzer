@@ -243,7 +243,7 @@ async function ccOpen(user, o = {}) {
     if (prevState) Object.assign(CCV, { profile: prevState.profile });
     CCV.err = e.status === 404 ? `No Chess.com player named “${user}” was found.` : e.message;
     CCV.errExtra = (o.knownHtml || '') + (CCV.profile ? '<p><button class="btn ghost sm" id="ccErrBack">← Back</button></p>' : '');
-    renderCcPage();
+    renderCcPage(); announce(CCV.err);
   }
 }
 // Chess.com puzzle rating history (unofficial chart address; kept for the session per player)

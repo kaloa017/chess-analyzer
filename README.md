@@ -8,7 +8,7 @@ Paste a game, get move-by-move coaching, accuracy, a game rating, puzzles from y
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 ![Engine](https://img.shields.io/badge/engine-Stockfish%2019%20Lite%20(WASM)-green)
 ![Offline](https://img.shields.io/badge/works-100%25%20offline-brightgreen)
-![Tests](https://img.shields.io/badge/tests-51%20unit%20%2B%2032%20browser-success)
+![Tests](https://img.shields.io/badge/tests-74%20unit%20%2B%2069%20browser-success)
 
 <img src="docs/screenshots/review.png" alt="Game review: board, coach explanation, engine lines and move list" width="900">
 
@@ -42,6 +42,10 @@ Game-review tools are great, but they live on someone else's server, hide the go
 - **Free play** where every move is labelled live by Stockfish (Best, Inaccuracy, Blunder…), a **position editor** (any position, or a FEN), hints and undo.
 - **Play the bot** at 10 levels (≈ 400 to 3000+), running locally, with a chosen opening or your own repertoire; statistics per session, all time and per bot level.
 
+### Openings
+- An **Openings page** with all 3,865 named lines of the Lichess opening database: search by name, ECO code or moves, step through a line, see the book moves and your own record with it.
+- **Learn this line**: play your side of an opening from memory, with hints after a wrong try; or practise it against the bot.
+
 ### Puzzles
 - **Review mistakes**: your own mistakes come back on a spaced-repetition schedule until you get them right.
 - Three more sources: **randomly generated**, **from your own games**, or **from any analysed game**. Difficulty **1-10**, an Elo-style puzzle rating, hints, streaks and statistics.
@@ -70,7 +74,7 @@ Open **https://kaloa017.github.io/chess-analyzer/** in Safari (iPhone) or Chrome
 
 ### Windows app (`.exe`)
 Download `ChessAnalyzer.exe` from the release page. It is a portable, self-contained app: no installer, nothing else needed. Windows SmartScreen may warn about an unsigned app ("More info → Run anyway").
-Your data lives in `%APPDATA%\Chess Analyzer` and survives updates.
+Your data lives in `%APPDATA%\chess-analyzer` and survives updates.
 
 ### From source
 ```bash
@@ -99,11 +103,7 @@ The app **checks GitHub for a newer release every time it starts** (Settings →
 | `npm run calibrate:analyse`, `calibrate:evaluate` | re-fit and report the accuracy model |
 
 ### Releasing
-Bump `version` in `package.json`, then push a tag:
-```bash
-git tag v3.2.0 && git push origin v3.2.0
-```
-The **Release** workflow builds `chess-analyzer.html` and the Windows `.exe` and attaches both to a GitHub release (which is what the in-app updater reads).
+Bump `version` in `package.json`, `package-lock.json` and `version.json`, add a section at the top of `CHANGELOG.md` (the app shows it as *What's new*), and push to `main`. The **Release** workflow sees the new version and builds `chess-analyzer.html` and the Windows `.exe` and attaches both to a GitHub release (which is what the in-app updater reads).
 
 ## How it works
 
@@ -126,10 +126,10 @@ Three independent systems:
 Honest caveat: results from a short, shallow engine search differ from Chess.com's. Use depth 16+ for review-quality numbers; the accuracy numbers are close to Chess.com's, not identical.
 
 ## Privacy
-No accounts, no analytics, no server. The only network requests are the ones you trigger: the Chess.com public API on the Chess.com page, the optional update check, and Chess.com's move sounds if you pick the *Chess.com* sound set (the default *Wood* set is built in).
+No accounts, no analytics, no server. The only network requests are the ones you trigger: the Chess.com public API on the Chess.com page, Lichess when you import a Lichess game link, the optional update check (GitHub), the one-time Stockfish download in the Windows app if you ask for it, and Chess.com's move sounds if you pick the *Chess.com* sound set (the default *Wood* set is built in).
 
 ## Contributing
-Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Good first areas: more puzzle themes, translations, a mobile/PWA install, more accuracy calibration data.
+Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Good first areas: more puzzle themes, translations, more accuracy calibration data.
 
 ## License and credits
 Released under the **GNU GPL v3 or later** ([LICENSE](LICENSE)), because the single-file build bundles Stockfish, which is GPL-3.0. Third-party components and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

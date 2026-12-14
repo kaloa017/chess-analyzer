@@ -74,7 +74,7 @@ function colFiltered(ignoreCls = false) {
 }
 function renderCollection() {
   const host = $('colBody');
-  document.querySelectorAll('#coltabs button').forEach(b => b.classList.toggle('on', b.dataset.ctab === C.tab));
+  document.querySelectorAll('#coltabs button').forEach(b => { b.classList.toggle('on', b.dataset.ctab === C.tab); b.setAttribute('aria-selected', String(b.dataset.ctab === C.tab)); });
   if (!C.rows) return;
   if (!C.games.size) {
     host.innerHTML = '<div class="empty big"><div class="emoji">🏆</div><b>Your collection is empty.</b><p>Every game you analyse is added here automatically — each brilliant move, blunder and everything in between, counted once per game.</p><button class="btn" id="colImport">Import a game</button></div>';
@@ -251,7 +251,7 @@ function renderSavedGames(host) {
   // with only a game or two the page looks empty: say what the Library grows into and how to fill it quickly
   const few = games.length < 3 ? `<p class="note libhint">Every game you analyse is kept here. With more games, <b>Statistics</b>, <b>Openings</b> and <b>Catalogue</b> show your accuracy over time, the openings you play and where your moves tend to go wrong. To add many at once, open a profile on the <button type="button" class="link" id="gToCc">Chess.com page</button> and use “Analyse games”.</p>` : '';
   host.innerHTML = `<div class="row"><span class="note" style="margin:0">${nOf(games.length, 'saved game')}. Each game is stored once; re-analysing updates it.</span><span class="sp" style="flex:1"></span>
-    <button class="btn ghost sm" id="gExport">Export collection</button><label class="btn ghost sm filebtn">Import…<input type="file" id="gImport" accept=".json,application/json" hidden></label></div>
+    <button class="btn ghost sm" id="gExport">Export collection</button><button type="button" class="btn ghost sm" data-file="gImport">Import…</button><input type="file" id="gImport" accept=".json,application/json" hidden></div>
     <table class="glist savedg"><thead><tr><th>Date</th><th>White</th><th>Black</th><th>Result</th><th>Opening</th><th>Accuracy</th><th>Source</th><th></th></tr></thead><tbody>${games.map(g => `<tr>
       <td>${esc(g.date || '–')}</td><td>${esc(g.white)}${g.whiteElo ? ` <span class="mute">${g.whiteElo}</span>` : ''}</td><td>${esc(g.black)}${g.blackElo ? ` <span class="mute">${g.blackElo}</span>` : ''}</td>
       <td>${esc(g.result)}</td><td class="sm">${esc(g.opening || '')}</td><td class="sm">${g.acc && g.acc.w != null ? `${g.acc.w.toFixed(0)} / ${g.acc.b.toFixed(0)}` : '–'}</td><td class="sm">${esc(g.source)}</td>
@@ -327,7 +327,7 @@ function renderOpenings(host) {
     : who && !inLib(who) ? colNoneFor(who)
     : `<div class="warnbox info">No analysed games ${who ? `of <b>${esc(who)}</b>` : 'of yours'} as ${sideName} in the library yet.</div>`;
   host.innerHTML = `${colAcctBar()}<div class="otlay">
-    <div class="otleft"><div class="seg" id="otCol"><button data-c="w" class="${OT.color === 'w' ? 'on' : ''}">As White</button><button data-c="b" class="${OT.color === 'b' ? 'on' : ''}">As Black</button></div>
+    <div class="otleft"><div class="seg" id="otCol" role="group" aria-label="Colour"><button data-c="w" class="${OT.color === 'w' ? 'on' : ''}" aria-pressed="${OT.color === 'w'}">As White</button><button data-c="b" class="${OT.color === 'b' ? 'on' : ''}" aria-pressed="${OT.color === 'b'}">As Black</button></div>
       <canvas id="otBoard" width="480" height="480"></canvas>
       <div class="sm" style="margin-top:6px">${name ? `<b>${esc(name)}</b>` : `<span class="mute">${OT.path.length ? 'Out of the opening book' : 'Starting position'}</span>`}</div></div>
     <div class="otright">${noTree || `
