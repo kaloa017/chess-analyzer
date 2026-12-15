@@ -124,7 +124,7 @@ function drawingMoves(p, counts) {
     const q = clonePos(p); makeMove(q, m);
     let kind = null;
     if (canRepeat && (counts.get(posKey(q)) || 0) + 1 >= 3) kind = 'threefold';
-    else if ((oppFew || m.cap) && !inCheck(q) && !legalMoves(q).length) kind = 'stalemate';
+    else if ((oppFew || m.cap) && !inCheck(q) && !hasLegalMove(q)) kind = 'stalemate';
     else if (lowMat && m.cap && insufficientMaterial(q)) kind = 'insufficient';
     if (kind) out.push({ m, kind });
   }

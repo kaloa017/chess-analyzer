@@ -54,7 +54,7 @@ async function evalPosition(engine, fen, depth, o = {}) {
     if (evalFits(s, depth, multipv)) { cachePut(key, s); return s; }
   }
   const pos = parseFen(fen);
-  if (!legalMoves(pos).length) {
+  if (!hasLegalMove(pos)) {
     const res = { terminal: inCheck(pos) ? 'mate' : 'stalemate', depth: 99, mpv: 99, lines: [{ score: inCheck(pos) ? { mate: 0, cp: -MATE_CP } : { cp: 0 }, pv: [] }] };
     cachePut(key, res); return res;
   }
@@ -318,10 +318,13 @@ async function analyseGame(game, engine, cfg = {}, hooks = {}) {
   if (stopped()) throw abortError();
   const res = summarise(game, ev, evDepth, ctx, { partial: false, depth, quick, engine, deep: verified ? deep : null, verified, deepened, budgetHit });
   if (cfg.explain) {
+    // a pause for the page about every 30 ms, by time rather than every 6 moves: some moves take far longer to explain
+    // than others (6 of them once held a slow phone for 0.3 s; 3.18.6)
+    let t1 = Date.now();
     for (let i = 0; i < n; i++) {
       if (stopped()) throw abortError();
       ensureExplanation(res, game, i);
-      if (i % 6 === 5) { progress('explain', i + 1, n, 0.98 + 0.02 * (i + 1) / n, 'Writing explanations'); await sleep0(); }
+      if (Date.now() - t1 > 30) { progress('explain', i + 1, n, 0.98 + 0.02 * (i + 1) / n, 'Writing explanations'); await sleep0(); t1 = Date.now(); }
     }
   }
   res.ms = Date.now() - t0;
@@ -442,11 +445,11 @@ async function evaluateUserMove(engine, fen, uci, o = {}) {
    would do. Only reported when it actually gains something (≥ 8% winning chances or material in the engine line). */
 async function threatSearch(engine, fen, o = {}) {
   const pos = parseFen(fen);
-  if (inCheck(pos) || !legalMoves(pos).length) return null;
+  if (inCheck(pos) || !hasLegalMove(pos)) return null;
   const me = pos.turn, opp = OPP(me);
   const np = clonePos(pos); np.turn = opp; np.ep = -1;
   if (inCheck(np, me)) return null;
-  if (!legalMoves(np).length) return null;
+  if (!hasLegalMove(np)) return null;
   const nfen = toFen(np), depth = Math.max(8, (o.depth || 14) - 4);
   const base = o.base || await evalPosition(engine, fen, depth, { signal: o.signal, priority: 4, multipv: 3, store: o.store });
   const thr = await evalPosition(engine, nfen, depth, { signal: o.signal, priority: 4, multipv: 2, store: o.store });

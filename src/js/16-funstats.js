@@ -43,6 +43,19 @@ function pgnFacts(g) {
 const gameFullMoves = g => { const f = pgnFacts(g); if (f.full == null) f.full = g.pgn ? pgnFullMoves(g.pgn) : 0; return f.full; };
 // moves made by one side (white: the odd plies, black: the even ones; a set-up position is not considered)
 const gamePlayerMoves = (g, side) => { const f = pgnFacts(g); if (f.plies == null) f.plies = g.pgn ? pgnPlies(g.pgn) : 0; return side === 'white' ? Math.ceil(f.plies / 2) : Math.floor(f.plies / 2); };
+// has everything the statistics read from this game's PGN been worked out already?
+const pgnFactsReady = g => { const f = PGN_FACTS.get(g); return !!f && f.pgn === g.pgn && f.full != null && f.plies != null; };
+/* Work out every game's PGN facts ahead of drawing, a slice of about 30 ms at a time with pause() in between (the first
+   Fun statistics visit with a 10,000-game archive held a slowed-down phone for 0.7 s doing this in one go; 3.18.6).
+   Resolves false, early, once stale() says the drawing it was for is gone. */
+async function warmPgnFacts(games, stale, pause) {
+  let t = Date.now();
+  for (const g of games) {
+    if (!pgnFactsReady(g)) { gameFullMoves(g); gamePlayerMoves(g, 'white'); }
+    if (Date.now() - t > 30) { await pause(); if (stale()) return false; t = Date.now(); }
+  }
+  return !stale();
+}
 
 function ccFunStats(games, user) {
   const recs = games.map(g => ({ g, o: ccOutcome(g, user) })).filter(x => x.o && (x.g.rules || 'chess') === 'chess').sort((a, b) => a.g.end_time - b.g.end_time);

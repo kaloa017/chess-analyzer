@@ -261,7 +261,7 @@ class MiniEngine {
     const stand = this._eval(p);
     if (d <= 0 || stand >= beta) return stand;
     if (stand > alpha) alpha = stand;
-    for (const m of this._order(legalMoves(p).filter(x => x.cap || x.promo))) {
+    for (const m of this._order(pseudoMoves(p).filter(x => (x.cap || x.promo) && isLegal(p, x)))) {
       const u = makeMove(p, m); const sc = -this._q(p, -beta, -alpha, d - 1); undoMove(p, m, u);
       if (sc >= beta) return sc;
       if (sc > alpha) alpha = sc;

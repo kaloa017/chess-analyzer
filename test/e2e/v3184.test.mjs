@@ -68,13 +68,13 @@ test('the Library opens on Games without reading the moves, and reads nothing ag
     await waitAnalysed(p);
     await p.waitForFunction(async () => (await Store.allGames()).length === 1);
     await p.evaluate(() => {
-      window.__reads = { moves: 0, allGames: 0, allReviews: 0 };
+      window.__reads = { moves: 0, allGames: 0, allReviews: 0, reviewIndex: 0 };
       for (const k of Object.keys(window.__reads)) { const f = Store[k]; Store[k] = (...a) => { window.__reads[k]++; return f(...a); }; }
     });
     const reads = () => p.evaluate(() => ({ ...window.__reads }));
     await p.evaluate(() => showView('collection'));
     await p.waitForSelector('#colBody table.savedg');
-    assert.deepEqual(await reads(), { moves: 0, allGames: 1, allReviews: 0 }, 'Games needs only the game list');
+    assert.deepEqual(await reads(), { moves: 0, allGames: 1, allReviews: 0, reviewIndex: 0 }, 'Games needs only the game list');
     const visit = async () => {
       await p.click('#coltabs [data-ctab="moves"]'); await p.waitForSelector('#colList .mcard, #colList .empty');
       await p.click('#coltabs [data-ctab="stats"]'); await p.waitForSelector('#libAcc canvas, #libAcc .empty');
@@ -83,7 +83,8 @@ test('the Library opens on Games without reading the moves, and reads nothing ag
     await visit();
     const first = await reads();
     assert.equal(first.moves, 1, 'the moves are read once, for the Catalogue');
-    assert.equal(first.allReviews, 1, 'the reviews are read once, for Statistics');
+    assert.equal(first.reviewIndex, 1, 'the reviews are listed once, for Statistics');
+    assert.equal(first.allReviews, 0, 'and not read all at once (since 3.18.6 only the ones needed are read)');
     await p.evaluate(() => showView('review'));
     await p.evaluate(() => showView('collection'));
     await visit();

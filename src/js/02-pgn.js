@@ -1,5 +1,6 @@
 /* SAN generation/parsing and PGN reading (needs chess.js) */
-function moveToSan(p, m, legal) {
+// a move's SAN without its check or mate mark; legal = the position's legal moves, if known already
+function sanBody(p, m, legal) {
   const t = m.piece.toUpperCase();
   let s;
   if (m.flag === 'k') s = 'O-O';
@@ -8,7 +9,9 @@ function moveToSan(p, m, legal) {
     s = '';
     if (t !== 'P') {
       s += t;
-      const others = (legal || legalMoves(p)).filter(o => o.from !== m.from && o.piece === m.piece && o.to === m.to);
+      // other pieces of the same kind that can go to the same square (only those are checked for legality; 3.18.6)
+      const others = legal ? legal.filter(o => o.from !== m.from && o.piece === m.piece && o.to === m.to)
+        : pseudoMoves(p).filter(o => o.from !== m.from && o.piece === m.piece && o.to === m.to && isLegal(p, o));
       if (others.length) {
         const sameFile = others.some(o => (o.from & 7) === (m.from & 7));
         const sameRank = others.some(o => (o.from >> 3) === (m.from >> 3));
@@ -21,21 +24,25 @@ function moveToSan(p, m, legal) {
     s += sqName(m.to);
     if (m.promo) s += '=' + m.promo.toUpperCase();
   }
+  return s;
+}
+function moveToSan(p, m, legal) {
+  let s = sanBody(p, m, legal);
   const u = makeMove(p, m);
-  if (inCheck(p)) s += legalMoves(p).length ? '+' : '#';
+  if (inCheck(p)) s += hasLegalMove(p) ? '+' : '#';
   undoMove(p, m, u);
   return s;
 }
 const uciOf = m => sqName(m.from) + sqName(m.to) + m.promo;
-function parseSan(p, san) {
+function parseSan(p, san, legal = legalMoves(p)) {
   // also tolerate promotions written without "=" or in lower case (a8Q, a8=q), as some older tools export them
   const clean = x => x.replace(/[+#!?]/g, '').replace(/0/g, 'O').replace('e.p.', '').replace(/=/g, '').replace(/([18])([qrbn])$/, (_, r, q) => r + q.toUpperCase());
   const want = clean(san);
-  const legal = legalMoves(p);
-  for (const m of legal) if (clean(moveToSan(p, m, legal)) === want) return m;
+  // clean() drops the check / mate mark, so it is not worked out for every legal move (3.18.6)
+  for (const m of legal) if (clean(sanBody(p, m, legal)) === want) return m;
   // tolerate missing disambiguation / capture marks
   const loose = x => x.replace(/x/g, '');
-  const cands = legal.filter(m => loose(clean(moveToSan(p, m, legal))) === loose(want));
+  const cands = legal.filter(m => loose(clean(sanBody(p, m, legal))) === loose(want));
   if (cands.length === 1) return cands[0];
   // over-specified or long algebraic moves from other programs: Nge2 where Ne2 is enough, Ng1e2, Ng1-f3, e2e4, e7e8Q
   const x = /^([KQRBN])?([a-h])?([1-8])?[-x]?([a-h][1-8])([QRBN])?$/.exec(want);
@@ -44,7 +51,12 @@ function parseSan(p, san) {
   return hits.length === 1 ? hits[0] : null;
 }
 function parseUci(p, u) {
-  return legalMoves(p).find(m => uciOf(m) === u || (u.length === 4 && uciOf(m).slice(0, 4) === u && m.promo === 'q')) || null;
+  // only the piece on the from-square is looked at, and at most one of its moves matches (a pawn reaching the last rank
+  // always promotes), so only that one is checked for legality (3.18.6)
+  const from = sqFrom(u.slice(0, 2));
+  if (!(from >= 0 && from < 64) || !p.b[from] || colorOf(p.b[from]) !== p.turn) return null;
+  const m = genFrom(p, from, []).find(x => uciOf(x) === u || (u.length === 4 && uciOf(x).slice(0, 4) === u && x.promo === 'q'));
+  return m && isLegal(p, m) ? m : null;
 }
 
 /* Split a multi-game PGN. A new game starts at a tag section that follows movetext (not only at [Event], which
@@ -123,7 +135,7 @@ function parsePgn(text) {
     if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) { result = tok; break; }
     const legal = legalMoves(pos);
     if (/^(--|Z0|null)$/i.test(tok)) { error = `A null move ("${tok}", a pass used in analysis) cannot be reviewed; the game stops at ply ${plies.length + 1}`; break; }
-    const m = parseSan(pos, tok);
+    const m = parseSan(pos, tok, legal);
     if (!m) { error = `Could not read move "${tok}" at ply ${plies.length + 1}`; break; }
     const fenBefore = toFen(pos);
     const san = moveToSan(pos, m, legal);

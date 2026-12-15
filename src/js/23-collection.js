@@ -200,35 +200,60 @@ function drawTrend(rows) {
    mixes two scales in one chart. One record per game; the daily view averages a day's games, the per-game view keeps
    every game at its timestamp (UTCDate/UTCTime tags; games with only a date are placed at 12:00 UTC). */
 async function loadLibraryHistory() {
-  const gen = C.gen, reviews = await Store.allReviews().catch(() => []);
-  const latest = new Map();
-  for (const r of reviews) if (r.data && r.data.moves && (!latest.has(r.gid) || latest.get(r.gid).saved < r.saved)) latest.set(r.gid, r);
-  const model = SET.accuracyModel, out = [];
-  let t0 = performance.now();
-  for (const [gid, rv] of latest) {
-    const g = C.games.get(gid); if (!g) continue;
-    // a game's numbers are kept while its review, the model and the saved game stay the same, so later visits parse
-    // nothing; the first one lets a slow phone paint every ~40 ms (326 games took 0.6 s in one go; 3.18.4)
-    const key = [rv.saved, model, g.pgn.length, g.date || ''].join('|'), memo = HIST_MEMO.get(gid);
-    if (memo && memo.key === key) { if (memo.rec) out.push({ ...memo.rec, g }); continue; }
-    if (performance.now() - t0 > 40) { await yieldTask(); t0 = performance.now(); }
-    let acc = null, facts = null;
-    try {
-      const game = parsePgn(g.pgn);
-      if (game.plies.length === rv.data.moves.length) {
-        const f = rv.data.features || accuracyFeatures(game, rv.data);
-        const sc = scoreAccuracy(f, model); acc = { w: sc.w, b: sc.b };
-        const res = { ...rv.data, accuracy: acc };
-        try { facts = { w: slimFacts(gameFacts(game, res, 'w')), b: slimFacts(gameFacts(game, res, 'b')) }; } catch (e) { facts = null; }
-      }
-    } catch (e) { acc = null; }
-    if (!acc) { HIST_MEMO.set(gid, { key, rec: null }); continue; }
-    const ts = pgnTimestamp(headerTags(g.pgn)) || (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') ? { t: Date.UTC(+g.date.slice(0, 4), +g.date.slice(5, 7) - 1, +g.date.slice(8, 10), 12), exact: false } : null);
-    const rec = { gid, acc, facts, t: ts ? ts.t : null, exact: !!(ts && ts.exact), day: g.date || null };
-    HIST_MEMO.set(gid, { key, rec });
-    out.push({ ...rec, g });
+  const gen = C.gen, model = SET.accuracyModel, out = [];
+  // which reviews each game has: keys and save times only (reading every review in one go held a slow phone for
+  // 0.35 s with 326 games). A game's numbers are kept while its reviews, the model and the saved game stay the same, so
+  // a later visit reads only the reviews that are new or changed, a few at a time (3.18.6).
+  const byGid = new Map();
+  for (const r of await Store.reviewIndex().catch(() => [])) {
+    if (!C.games.has(r.gid)) continue;
+    if (!byGid.has(r.gid)) byGid.set(r.gid, []);
+    byGid.get(r.gid).push(r);
   }
+  const todo = [];
+  for (const [gid, revs] of byGid) {
+    const g = C.games.get(gid);
+    revs.sort((a, b) => b.saved - a.saved);
+    const key = [revs.map(r => r.key + '@' + r.saved).join(','), model, g.pgn.length, g.date || ''].join('|'), memo = HIST_MEMO.get(gid);
+    if (memo && memo.key === key) { if (memo.rec) out.push({ ...memo.rec, g }); continue; }
+    todo.push({ gid, g, revs, key });
+  }
+  // the first visit lets a slow phone paint every ~40 ms (326 games took 0.6 s in one go; 3.18.4)
+  let t0 = performance.now();
+  for (let i = 0; i < todo.length; i += 16) {
+    const part = todo.slice(i, i + 16), got = await Store.reviewsByKey(part.map(x => x.revs[0].key)).catch(() => []);
+    for (let j = 0; j < part.length; j++) {
+      const { gid, g, revs, key } = part[j];
+      // the newest review with moves: an incomplete one falls back to the next older
+      let rv = got[j];
+      for (let k = 1; (!rv || !rv.data || !rv.data.moves) && k < revs.length; k++) rv = await Store.getReview(revs[k].key).catch(() => null);
+      if (!rv || !rv.data || !rv.data.moves) { HIST_MEMO.set(gid, { key, rec: null }); continue; }
+      if (performance.now() - t0 > 40) { await yieldTask(); t0 = performance.now(); }
+      const rec = libHistRecord(gid, g, rv, model);
+      HIST_MEMO.set(gid, { key, rec });
+      if (rec) out.push({ ...rec, g });
+    }
+  }
+  // the order of the saved reviews' keys, as when they were read all at once (games of the same day keep their order)
+  const ord = r => r.gid + '|';
+  out.sort((a, b) => (ord(a) < ord(b) ? -1 : ord(a) > ord(b) ? 1 : 0));
   if (gen === C.gen) C.hist = { model, rows: out };
+}
+// one game's accuracy, facts and time for the Library statistics, from its saved review (null if they do not fit)
+function libHistRecord(gid, g, rv, model) {
+  let acc = null, facts = null;
+  try {
+    const game = parsePgn(g.pgn);
+    if (game.plies.length === rv.data.moves.length) {
+      const f = rv.data.features || accuracyFeatures(game, rv.data);
+      const sc = scoreAccuracy(f, model); acc = { w: sc.w, b: sc.b };
+      const res = { ...rv.data, accuracy: acc };
+      try { facts = { w: slimFacts(gameFacts(game, res, 'w')), b: slimFacts(gameFacts(game, res, 'b')) }; } catch (e) { facts = null; }
+    }
+  } catch (e) { acc = null; }
+  if (!acc) return null;
+  const ts = pgnTimestamp(headerTags(g.pgn)) || (/^\d{4}-\d{2}-\d{2}$/.test(g.date || '') ? { t: Date.UTC(+g.date.slice(0, 4), +g.date.slice(5, 7) - 1, +g.date.slice(8, 10), 12), exact: false } : null);
+  return { gid, acc, facts, t: ts ? ts.t : null, exact: !!(ts && ts.exact), day: g.date || null };
 }
 async function renderLibraryStats(host) {
   if (!C.hist || C.hist.model !== SET.accuracyModel) { host.innerHTML = '<div class="empty"><span class="spin"></span> Computing statistics…</div>'; await loadLibraryHistory(); if (C.tab !== 'stats' || !C.hist) return; }
@@ -257,8 +282,8 @@ async function renderLibraryStats(host) {
     ${useMine ? `<div class="panel"><div class="panelhd">Insights<span class="sp"></span><span class="mute sm">from ${who ? esc(who) + '’s' : 'your'} analysed games</span></div><div class="body" id="libIns"></div></div>` : ''}
     ${useMine ? '' : `<div class="warnbox info">Set your player names in ${setLink()} to see your own accuracy and results instead of White and Black.</div>`}
     <div class="panel"><div class="panelhd">Accuracy over time<span class="sp"></span><span class="mute sm">daily average</span></div>
-      <div class="body"><div id="libAcc" class="chartbox"></div></div></div>
-    ${useMine ? '<div class="panel"><div class="panelhd">Results per month</div><div class="body"><div id="libRes" class="chartbox"></div></div></div>' : ''}`;
+      <div class="body"><div id="libAcc" class="chartbox"><div class="chartwrap" style="height:250px"></div></div></div></div>
+    ${useMine ? '<div class="panel"><div class="panelhd">Results per month</div><div class="body"><div id="libRes" class="chartbox"><div class="chartwrap" style="height:200px"></div></div></div></div>' : ''}`;
   bindAcctBar(host);
   libFun(rows, useMine, mySide);
   if (useMine && $('libIns')) {
@@ -266,9 +291,17 @@ async function renderLibraryStats(host) {
     const list = libraryInsights(items), sym = { g: '✓', b: '!', w: '⚠', n: 'i' };
     $('libIns').innerHTML = list.length ? `<div class="insights">${list.map(x => `<div class="insight"><i class="${x.tone}">${sym[x.tone]}</i><span><b>${esc(x.b)}</b> ${esc(x.text)}</span></div>`).join('')}</div>` : '<div class="sm mute">Analyse a few more games to get insights (most need at least 3–15 games).</div>';
   }
-  timeChart($('libAcc'), { series: tsSeries, daily, h: 250, yHardMax: 100, yFmt: v => Math.round(v), legend: true, empty: 'No analysed games with a date yet.',
+  // the charts come after the numbers have been painted, Chart.js's set-up and each chart in a task of its own: together
+  // they held a slow phone for a third of a second (3.18.6)
+  const accEl = $('libAcc'), resEl = $('libRes'), gone = () => !accEl.isConnected || C.tab !== 'stats';
+  await yieldTask(); if (gone()) return;
+  chartOk();
+  await yieldTask(); if (gone()) return;
+  timeChart(accEl, { series: tsSeries, daily, h: 250, yHardMax: 100, yFmt: v => Math.round(v), legend: true, empty: 'No analysed games with a date yet.',
     tip: (p, s) => [`${s.name}: ${p.y.toFixed(1)}`] });
-  if (useMine) barChart($('libRes'), { labels: months.map(m => `${MONTHS[+m.key.slice(5) - 1]} ${m.key.slice(2, 4)}`), h: 200, stacks: [{ name: 'Wins', color: '#86b54f', values: months.map(m => m.win) }, { name: 'Draws', color: '#9a988f', values: months.map(m => m.draw) }, { name: 'Losses', color: '#d9594c', values: months.map(m => m.loss) }] });
+  if (!useMine || !resEl) return;
+  await yieldTask(); if (gone()) return;
+  barChart(resEl, { labels: months.map(m => `${MONTHS[+m.key.slice(5) - 1]} ${m.key.slice(2, 4)}`), h: 200, stacks: [{ name: 'Wins', color: '#86b54f', values: months.map(m => m.win) }, { name: 'Draws', color: '#9a988f', values: months.map(m => m.draw) }, { name: 'Losses', color: '#d9594c', values: months.map(m => m.loss) }] });
 }
 // a few extra numbers from the saved games and the move catalogue
 function libFun(rows, useMine, mySide) {

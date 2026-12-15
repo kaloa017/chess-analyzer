@@ -2,6 +2,48 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-15 · Claude Code (Opus 5.5), on Kasper's PC · 3.18.5 → 3.18.6
+
+Kasper: "Yes, continue" (to: go after the remaining 0.3–0.7 s pauses).
+
+**Hover question:** mid-way he asked whether the move hover had been removed. It has not. These all behave as in 3.17 to 3.18.5, checked side by side on desktop and with a phone tap:
+- previews on moves named in the text;
+- the engine-line arrows;
+- the graph tooltip;
+- the move-list highlight.
+
+Moves inside a suggested line and the move-list rows never had preview pop-ups. He has not said yet which hover he meant (asked by phone notification).
+
+**Measured** (Edge headless, phone 390×844, CPU 4× slower; the longest task):
+
+| Flow | 3.18.5 | 3.18.6 |
+|---|---|---|
+| Library → Statistics, 326 games, first visit | 0.46 s; ready after 3.8–4.4 s | 0.12 s; ready after 2.4 s |
+| Chess.com Ratings & stats, 10,722 games | 0.62 s | 0.09 s |
+| Fun statistics, first visit | 0.98 s | 0.15 s |
+| Fun statistics, later visit | 0.27 s | 0.12 s |
+| Loading All time | 0.15 s | 0.13 s |
+| End of an analysis, 240-ply melee (desktop 4×, depth 8) | 39 long tasks after the last pass, longest 0.36 s | 2 (0.12 and 0.14 s) |
+
+In Node at 1× over the 326 saved games: parsing went from 685 to 348 ms, relabelling from 4.3 to 1.3 s, and explanations from 19.9 to 4.5 s.
+
+**Done (3.18.6):** see HANDOFF.md §6 "Statistics without long pauses".
+- Library statistics list the reviews and read only the ones needed.
+- Faster move helpers (legality checked only where needed), with identical results.
+- Charts: each in a task of its own. Big charts and Reduce motion skip the entrance animation.
+- Fun statistics are worked out in steps, and the panel keeps its cards while months load. An intermediate build flashed a spinner on every redraw while loading; that was fixed before the release.
+
+**Verified:**
+- Lint 0, unit 85/85, browser 87/87.
+- New tests:
+  - `test/unit/speed-3186.test.mjs`: the new move helpers against the 3.18.5 versions on about 3,500 positions, and PGN facts in slices.
+  - `test/e2e/v3186.test.mjs`: 4 tests, all of which fail on the 3.18.5 build.
+- Changed tests:
+  - v3184: Statistics now lists the reviews instead of reading them all.
+  - v3185 and app: they wait for the cards and charts, which now come a task later.
+- The "Reading the games…" state and the cards pass axe on desktop and phone.
+- Only simulated: no real iPhone or Android. The changes are plain JavaScript with no platform-specific parts.
+
 ## 2026-12-14 (late night) · Claude Code (Opus 5.5), on Kasper's PC · 3.18.4 → 3.18.5
 
 Continuing "do as far as you possibly can": the areas the speed audit had not measured.

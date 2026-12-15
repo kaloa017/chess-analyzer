@@ -94,6 +94,10 @@ function renderCcLoadMsg() {
    open freeze a slowed-down phone for 40 s with a 10,000-game archive (3.18.5). The page is drawn in full when
    loading ends. CC_DRAWN: when the page was last drawn (any tab, any reason) and how long that took. */
 const CC_DRAWN = { at: 0, ms: 0 };
+// drawing done a task later (the charts, the lower part of Fun statistics) counts in the drawing time too, so the redraws
+// while months load keep to the same share of the time (3.18.6)
+function ccSpent(s) { const e = performance.now(); CC_DRAWN.ms += e - s; CC_DRAWN.at = e; }
+function ccTimed(f) { const s = performance.now(); try { return f(); } finally { ccSpent(s); } }
 function ccLoadProgress() {
   const host = $('ccStats');
   if (host && host.childElementCount && (CCV.tab === 'fun' || CCV.tab === 'stats') && performance.now() - CC_DRAWN.at < Math.max(1000, 4 * CC_DRAWN.ms)) renderCcLoadMsg();
@@ -121,11 +125,11 @@ function drawCcStats() {
     </div>
 `;
   const ratingHtml = `<div class="panel"><div class="panelhd">Rating history<span class="sp"></span>${CCV.pz && CCV.pz.user === CCV.user && (CCV.pz.pts.length || CCV.pz.loading) ? `<label class="chipchk" title="Your Chess.com puzzle rating"><input type="checkbox" id="ccShowPz" ${CCV.showPz !== false ? 'checked' : ''}><i style="background:${CC_COLORS.puzzles}"></i>puzzles${CCV.pz.loading ? ' <span class="spin"></span>' : ''}</label>` : ''}<span class="mute sm">rating after the last game of each day</span></div>
-      <div class="body"><div id="chRating" class="chartbox"></div><p class="note" style="margin-top:4px">One point per day: the rating after that day’s last game. Chess.com has no rating-history endpoint, so this is built from the loaded games.${CCV.pz && CCV.pz.user === CCV.user && CCV.pz.err ? ` <span id="ccPzNote">Puzzle rating not shown: ${esc(CCV.pz.err)}${/web page|not reachable|fetch/i.test(CCV.pz.err) && !(window.desktop && window.desktop.fetchJson) ? ' (it works in the desktop app)' : ''}. <a href="https://www.chess.com/member/${encodeURIComponent(CCV.user)}/stats/puzzles" target="_blank" rel="noreferrer">Puzzle graph on Chess.com ↗</a></span>` : ''}</p></div></div>
+      <div class="body"><div id="chRating" class="chartbox"><div class="chartwrap" style="height:250px"></div></div><p class="note" style="margin-top:4px">One point per day: the rating after that day’s last game. Chess.com has no rating-history endpoint, so this is built from the loaded games.${CCV.pz && CCV.pz.user === CCV.user && CCV.pz.err ? ` <span id="ccPzNote">Puzzle rating not shown: ${esc(CCV.pz.err)}${/web page|not reachable|fetch/i.test(CCV.pz.err) && !(window.desktop && window.desktop.fetchJson) ? ' (it works in the desktop app)' : ''}. <a href="https://www.chess.com/member/${encodeURIComponent(CCV.user)}/stats/puzzles" target="_blank" rel="noreferrer">Puzzle graph on Chess.com ↗</a></span>` : ''}</p></div></div>
     <div class="grid2">
       <div class="panel"><div class="panelhd">Accuracy<span class="sp"></span><span class="mute sm">daily average</span></div>
-        <div class="body"><div id="chAcc" class="chartbox"></div><p class="note" style="margin-top:4px">Chess.com’s figure appears for games reviewed on Chess.com; “This app” for games analysed here (Analyse games below).</p></div></div>
-      <div class="panel"><div class="panelhd">Results per month</div><div class="body"><div id="chPeriod" class="chartbox"></div>
+        <div class="body"><div id="chAcc" class="chartbox"><div class="chartwrap" style="height:220px"></div></div><p class="note" style="margin-top:4px">Chess.com’s figure appears for games reviewed on Chess.com; “This app” for games analysed here (Analyse games below).</p></div></div>
+      <div class="panel"><div class="panelhd">Results per month</div><div class="body"><div id="chPeriod" class="chartbox"><div class="chartwrap" style="height:200px"></div></div>
         <div class="sect" style="margin-top:8px">How games ended</div><div class="sm">${Object.entries(rec.how).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => { const [r, h] = k.split(':'); return `<span class="chip ${r === 'win' ? 'okc' : r === 'loss' ? 'bad' : ''}">${r} by ${esc(h)} · ${v}</span>`; }).join(' ')}</div></div></div>
     </div>
 `;
@@ -136,7 +140,11 @@ function drawCcStats() {
     <aside class="ccside">${ccSideSummary(gs, rec)}
       <div class="panel"><div class="panelhd">Analyse several games</div><div class="body" id="ccBatchBox"></div></div>
       <div class="panel"><div class="panelhd">Most played</div><div class="body" id="ccTopOpp"></div></div></aside></div>`;
+  // Fun statistics keep what they show while a redraw works them out again (months loading, a filter change): the old
+  // box goes back in place of the new empty one (3.18.6)
+  const keepFun = tab === 'fun' && $('ccFun') && $('ccFun').dataset.user === CCV.user ? $('ccFun') : null;
   host.innerHTML = tabBar + ({ games: gamesHtml, stats: statsHtml + ratingHtml, fun: funHtml, opp: oppHtml })[tab];
+  if (keepFun && $('ccFun')) $('ccFun').replaceWith(keepFun);
   host.querySelectorAll('[data-cct]').forEach(b => b.onclick = () => { CCV.tab = b.dataset.cct; renderCcStats(); });
   if (tab === 'stats') drawCcCharts(gs);
   if (tab === 'fun') renderFunStats(gs);
@@ -158,10 +166,23 @@ function drawCcStats() {
 }
 /* Charts of the Chess.com page. Rating: daily = last rating of each day (all games of the day kept in the tooltip),
    per game = every game at its end time. Accuracy: daily mean or per game; Chess.com's own accuracy and this app's. */
+let CC_CHART_JOB = 0;
 function drawCcCharts(gs) {
-  if (!$('chRating')) return;
-  const user = CCV.user, cls = CC_CLASSES.filter(c => CCV.classes.has(c));
+  const box = $('chRating'); if (!box) return;
+  const job = ++CC_CHART_JOB, user = CCV.user, cls = CC_CLASSES.filter(c => CCV.classes.has(c));
   const recs = gs.map(g => ({ g, o: ccOutcome(g, user) })).filter(x => x.o);
+  // each chart is drawn in a task of its own, after the tab has been painted (the boxes already have their height): the
+  // first chart of a visit also sets Chart.js up, and the three in one go held a slow phone for up to 0.6 s (3.18.6)
+  (async () => {
+    for (const draw of [() => ccRatingChart(recs, cls), () => ccAccChart(recs), () => ccPeriodChart(gs, user)]) {
+      await yieldTask();
+      if (job !== CC_CHART_JOB || $('chRating') !== box) return;
+      ccTimed(draw);
+    }
+  })().catch(e => console.warn('charts', e));
+}
+function ccRatingChart(recs, cls) {
+  const user = CCV.user;
   const ratingSeries = cls.map(c => {
     const pts = recs.filter(x => x.g.time_class === c && x.o.rating != null && (x.g.rules || 'chess') === 'chess').map(x => ({ t: x.g.end_time * 1000, y: x.o.rating, res: x.o.res, opp: x.o.opp, oppR: x.o.oppRating }));
     const data = dailySeries(pts, 'last');
@@ -175,6 +196,8 @@ function drawCcCharts(gs) {
   }
   timeChart($('chRating'), { series: ratingSeries, daily: true, h: 250, empty: 'No rated games in this selection.', yFmt: v => Math.round(v), legend: ratingSeries.length > 1,
     tip: (p, s) => [`${s.name}: ${p.y}`] });
+}
+function ccAccChart(recs) {
   const accPts = (getter) => recs.map(x => ({ t: x.g.end_time * 1000, y: getter(x), opp: x.o.opp, res: x.o.res })).filter(p => p.y != null);
   const accSeries = [
     { name: 'Chess.com', color: '#86b54f', points: accPts(x => (x.g.accuracies && x.g.accuracies[x.o.side] != null ? x.g.accuracies[x.o.side] : null)) },
@@ -182,6 +205,8 @@ function drawCcCharts(gs) {
   ].map(s => ({ ...s, points: dailySeries(s.points, 'mean') })).filter(s => s.points.length);
   timeChart($('chAcc'), { series: accSeries, daily: true, h: 220, yHardMax: 100, empty: 'No accuracies yet: open games in Chess.com’s Game Review, or analyse games here.', yFmt: v => Math.round(v),
     tip: (p, s) => [`${s.name}: ${p.y.toFixed(1)}`], legend: true });
+}
+function ccPeriodChart(gs, user) {
   const per = ccByPeriod(gs, user);
   barChart($('chPeriod'), { labels: per.map(e => { const [y, m] = e.period.split('-'); return `${MONTHS[+m - 1]} ${y.slice(2)}`; }), h: 200,
     stacks: [{ name: 'Wins', color: '#86b54f', values: per.map(e => e.win) }, { name: 'Draws', color: '#9a988f', values: per.map(e => e.draw) }, { name: 'Losses', color: '#d9594c', values: per.map(e => e.loss) }],
@@ -487,10 +512,37 @@ function agoText(ms) {
   if (s < 90) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago';
   if (s < 86400 * 60) return Math.round(s / 86400) + ' days ago'; return Math.round(s / 86400 / 30.4) + ' months ago';
 }
+/* Fun statistics are worked out in steps, a task each, so a big archive does not hold the page (10,000 games held a slow
+   phone for 1 s in one go): the PGN facts (length, duration, opening) of the games not read yet, for the period and the
+   activity calendar, a slice at a time; the statistics; the day and accuracy numbers; the cards with the calendar; last
+   the countries and the two bar charts. Meanwhile the box keeps what it showed, marked aria-busy, so redraws while
+   months load do not flicker; an empty box shows a spinner while the games are read. A newer drawing ends an older
+   one (3.18.6). */
+let FUN_JOB = 0;
 function renderFunStats(gs) {
   const host = $('ccFun'); if (!host) return;
-  const f = ccFunStats(gs, CCV.user);
-  if (!f) { host.innerHTML = '<div class="empty sm">No games to look at yet.</div>'; return; }
+  const job = ++FUN_JOB, all = gs.concat(funCalendarGames().gs), cold = !all.every(pgnFactsReady);
+  const stale = () => job !== FUN_JOB || $('ccFun') !== host, next = () => yieldTask().then(() => !stale());
+  host.setAttribute('aria-busy', 'true');
+  if (cold && !host.childElementCount) host.innerHTML = '<div class="empty sm"><span class="spin"></span> Reading the games…</div>';
+  (async () => {
+    if (cold && !(await warmPgnFacts(all, stale, yieldTask))) return;
+    if (await next()) await drawFunStats(gs, next);
+  })().catch(e => console.warn('fun statistics', e));
+}
+async function drawFunStats(gs, next) {
+  const host = $('ccFun'); if (!host) return;
+  const f = ccTimed(() => ccFunStats(gs, CCV.user));
+  if (!f) { host.innerHTML = '<div class="empty sm">No games to look at yet.</div>'; host.removeAttribute('aria-busy'); return; }
+  if (!(await next())) return;
+  // days, sessions and accuracy (ccDayStats / dayStreaks / ccAccuracyStats)
+  const [dsx, ds, acc] = ccTimed(() => {
+    const daily = ccDaily(gs, CCV.user), appAcc = {};
+    for (const [u, r] of Object.entries(CCV.results)) if (r && r.acc != null) appAcc[u] = r.acc;
+    return [ccDayStats(gs, CCV.user), dayStreaks([...daily.keys()]), ccAccuracyStats(gs, CCV.user, appAcc, 10)];
+  });
+  if (!(await next())) return;
+  let t0 = performance.now();
   const pc = v => (v == null ? '–' : Math.round(v * 100) + '%');
   const d = ms => fmtDate(ms), hour = h => `${String(h).padStart(2, '0')}:00`;
   const card = (k, v, s, tip) => `<div class="fun"${tip ? ` title="${esc(tip)}"` : ''}><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s || ''}</div></div>`;
@@ -499,10 +551,7 @@ function renderFunStats(gs) {
   cards.push(card('Longest losing streak', st.loss.n || '–', st.loss.n ? `${d(st.loss.from)} – ${d(st.loss.to)}` : ''));
   cards.push(card('Longest unbeaten run', st.unbeaten.n || '–', st.unbeaten.n ? 'wins and draws' : ''));
   cards.push(card('Right now', st.current.n ? `${st.current.n} ${st.current.type === 'win' ? 'win' : st.current.type === 'loss' ? 'loss' : 'draw'}${st.current.n > 1 ? (st.current.type === 'loss' ? 'es' : 's') : ''}` : '–', 'in a row'));
-  // days, sessions and accuracy (ccDayStats / dayStreaks / ccAccuracyStats)
-  const daily = ccDaily(gs, CCV.user), dsx = ccDayStats(gs, CCV.user), ds = dayStreaks([...daily.keys()]);
-  const appAcc = {}; for (const [u, r] of Object.entries(CCV.results)) if (r && r.acc != null) appAcc[u] = r.acc;
-  const acc = ccAccuracyStats(gs, CCV.user, appAcc, 10), dk = k => fmtDate(dayKeyDate(k).getTime());
+  const dk = k => fmtDate(dayKeyDate(k).getTime());
   cards.push(card('Longest daily streak', ds.longest.n ? `${ds.longest.n} day${ds.longest.n > 1 ? 's' : ''}` : '–', ds.longest.n > 1 ? `${dk(ds.longest.from)} – ${dk(ds.longest.to)}` : 'playing every day in a row'));
   cards.push(card('Current daily streak', `${ds.current} day${ds.current === 1 ? '' : 's'}`, ds.current ? 'keep it going: play today' : ds.last ? `last played ${dk(ds.last)}` : ''));
   if (ds.longestBreak) cards.push(card('Longest break', `${ds.longestBreak.n} days`, `${dk(ds.longestBreak.from)} – ${dk(ds.longestBreak.to)}`));
@@ -539,28 +588,40 @@ function renderFunStats(gs) {
   host.innerHTML = `<div class="sect" style="margin-top:0">Activity</div><div id="funCal"></div>
     <div class="funs" style="margin-top:12px">${cards.join('')}</div>
     <div class="sect">When you play</div><div id="funPunch"></div>
-    <div class="grid2" style="margin-top:12px"><div><div class="sect" style="margin-top:0">Games by hour of the day</div><div id="funHours" class="chartbox"></div></div><div><div class="sect" style="margin-top:0">Games by weekday</div><div id="funDays" class="chartbox"></div></div></div>${ops}
+    <div class="grid2" style="margin-top:12px"><div><div class="sect" style="margin-top:0">Games by hour of the day</div><div id="funHours" class="chartbox"><div class="chartwrap" style="height:170px"></div></div></div><div><div class="sect" style="margin-top:0">Games by weekday</div><div id="funDays" class="chartbox"><div class="chartwrap" style="height:170px"></div></div></div></div>${ops}
     <div class="sect">Opponents by country</div><div id="ccCountries"></div>`;
+  host.dataset.user = CCV.user;
   renderFunCalendar();
   if (dsx) renderPunch(dsx.punch);
+  ccSpent(t0);
+  // the countries and the two bar charts, lower down (their boxes already have their height)
+  if (!(await next())) return;
+  t0 = performance.now();
   renderCountries(gs); ccLoadCountries(gs);
   const stack = arr => [{ name: 'Wins', color: '#86b54f', values: arr.map(e => e.win) }, { name: 'Draws', color: '#9a988f', values: arr.map(e => e.draw) }, { name: 'Losses', color: '#d9594c', values: arr.map(e => e.loss) }];
   barChart($('funHours'), { labels: f.hours.map((_, i) => String(i).padStart(2, '0')), stacks: stack(f.hours), h: 170, tipTitle: i => `${hour(i)}–${String((i + 1) % 24).padStart(2, '0')}:00` });
   barChart($('funDays'), { labels: WEEKDAYS.map(x => x.slice(0, 3)), stacks: stack(f.weekdays), h: 170, tipTitle: i => WEEKDAYS[i] });
+  ccSpent(t0);
+  host.removeAttribute('aria-busy');
 }
 /* The GitHub-style calendar of the Fun statistics: one square per day, coloured by the chosen measure, for the last 12
    months or one calendar year. CCV.cal = { metric, range }. It has its own period: it counts every game of the days it
    shows (the time-control and opponent filters still apply), not only the games of the page's Period, and loads the
    months it shows that were not loaded yet (3.18.2; it used to show 12 months of squares with only the Period's games). */
 const ccAppAcc = () => { const m = {}; for (const [u, r] of Object.entries(CCV.results)) if (r && r.acc != null) m[u] = r.acc; return m; };
-function renderFunCalendar() {
-  const host = $('funCal'); if (!host) return;
+// the calendar's days and the games it counts: every game of those days, with a day to spare on each side (days are
+// local, game times UTC); the time-control and opponent filters still apply
+function funCalendarGames() {
   const cal = CCV.cal || (CCV.cal = { metric: 'games', range: 'last' });
   const today = localDay(Date.now()).key, years = [...new Set((CCV.archives || []).map(a => (/\/(\d{4})\/\d{2}$/.exec(a) || [])[1]).filter(Boolean))].sort().reverse();
   if (cal.range !== 'last' && !years.includes(cal.range)) cal.range = 'last';
   const from = cal.range === 'last' ? addDays(today, -364) : `${cal.range}-01-01`, to = cal.range === 'last' ? today : (`${cal.range}-12-31` < today ? `${cal.range}-12-31` : today);
-  // the games of these days (with a day to spare on each side: days are local, game times UTC)
   const gs = ccFilter(CCV.games, CCV.user, { classes: CCV.classes, opponent: CCV.opp || null, from: dayKeyDate(from).getTime() - 864e5, to: dayKeyDate(to).getTime() + 2 * 864e5 });
+  return { cal, today, years, from, to, gs };
+}
+function renderFunCalendar() {
+  const host = $('funCal'); if (!host) return;
+  const { cal, years, from, to, gs } = funCalendarGames();
   const daily = ccDaily(gs, CCV.user), acc = ccAccuracyStats(gs, CCV.user, ccAppAcc(), 10);
   ccLoadCalendarMonths(from, to);
   const inRange = [...daily.values()].filter(e => e.key >= from && e.key <= to);

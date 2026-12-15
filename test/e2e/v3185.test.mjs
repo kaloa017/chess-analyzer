@@ -66,7 +66,9 @@ test('loading All time with Fun statistics open: redrawn about once a second, no
     });
     await p.selectOption('#ccRange', 'all');
     await p.waitForFunction(n => !CCV.loading && CCV.games.length === n, total, { timeout: 120000 });
-    await p.waitForFunction(n => { const h = document.querySelector('#ccStats .panelhd'); return !!(h && document.querySelector('#ccFun') && h.textContent.includes(`from the ${n} games`)); }, total, { timeout: 30000 });
+    // (since 3.18.6 the cards follow the header a moment later: they are worked out in steps, and the box is aria-busy
+    // until the last step is done)
+    await p.waitForFunction(n => { const h = document.querySelector('#ccStats .panelhd'); return !!(h && document.querySelector('#ccFun:not([aria-busy]) .fun') && h.textContent.includes(`from the ${n} games`)); }, total, { timeout: 30000 });
     const r = await p.evaluate(() => ({ draws: window.__draws, ms: performance.now() - window.__t0, lines: [...window.__lines] }));
     const loaded = byMonth.size - before;
     assert.ok(loaded >= 30, `months loaded: ${loaded}`);
@@ -76,6 +78,7 @@ test('loading All time with Fun statistics open: redrawn about once a second, no
     // drawn again from what each game's PGN gave the first time: the same cards
     const cards = await p.evaluate(() => [...document.querySelectorAll('#ccFun .fun')].map(e => e.textContent).join('\n'));
     await p.click('[data-cct="games"]'); await p.click('[data-cct="fun"]');
+    await p.waitForSelector('#ccFun:not([aria-busy]) .fun');
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('#ccFun .fun')].map(e => e.textContent).join('\n')), cards);
     assert.deepEqual(p.errors, []);
   } finally { await browser.close(); }

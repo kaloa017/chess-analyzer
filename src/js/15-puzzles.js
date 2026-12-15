@@ -278,7 +278,7 @@ function puzzleAccepts(puz, i, fen, uci) {
     const pos = parseFen(fen), m = parseUci(pos, uci);
     if (!m) return false;
     makeMove(pos, m);
-    if (inCheck(pos, pos.turn) && !legalMoves(pos).length) return true;
+    if (inCheck(pos, pos.turn) && !hasLegalMove(pos)) return true;
     return i + 1 < puz.sol.length && puz.sol.length - i <= 5 ? 'ask' : false;
   }
   return false;

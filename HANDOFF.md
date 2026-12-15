@@ -88,7 +88,7 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 83 unit, 83 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
+All unit and e2e tests must pass before pushing (currently 85 unit, 87 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
 
 While the e2e tests run, don't rebuild **and don't edit `src/`, `CHANGELOG.md` or `package.json`**: most tests read `chess-analyzer.html`, but v317's Android test builds its own copy from the sources in the middle of the run (`serveSite()`), so a half-finished edit there makes the page fail to start (a 30 s timeout in `openApp`).
 
@@ -168,6 +168,25 @@ The in-app updater reads the latest release (old builds read `version.json`), as
   - `pgnFullMoves` takes the numbers with `match()` instead of `matchAll`. `pgnPlies` counts tokens without `split`/`filter`. Both were checked equal to the old code on 6,000 PGNs, odd ones included.
   - While months load (`ccLoadGames`), `ccLoadProgress()` redraws Fun statistics and Ratings & stats only after max(1 s, 4 × the last draw). Every `renderCcStats()` records when it drew and how long it took (`CC_DRAWN`). The loading line (`renderCcLoadMsg`) moves on every month, and only its text (`.cclt`) changes, so the Stop button keeps its focus.
   - Phones hide the loading line and its Stop button (since 3.11.1).
+- **Statistics without long pauses (3.18.6):**
+  - Library statistics never read every review. `Store.reviewIndex()` (10-store.js) lists `{ key, gid, saved }` with a key cursor on the `saved` index, and `Store.reviewsByKey(keys)` reads a few at a time. `loadLibraryHistory` (23-collection.js) reads only the games whose memo key changed: every review key with its save time, the model, the PGN length and the date. When the newest review has no moves, it falls back to older ones with `Store.getReview`. The rows keep the old order (by `gid + '|'`). `libHistRecord` holds the per-game work.
+  - Move helpers (01-chess.js):
+    - `genFrom(p, sq, out)` generates one square's pseudo-legal moves; `pseudoMoves` loops over it.
+    - `isLegal(p, m)`, `legalCaptures(p)` and `hasLegalMove(p)` check only the moves needed. Use them instead of `legalMoves(p).filter(...)` or `.length`.
+    - `sanBody` (02-pgn.js) is SAN without the check mark. `parseSan(p, san, legal)` takes the legal list once per position. `parseUci` generates moves only from its from-square.
+    - `seeGain` (05-explain.js) returns 0 at once when nothing attacks the square.
+    - Checked identical to 3.18.5 on 326 saved games and 16,712 positions: parsed games, labels, accuracy, features, explanations. `test/unit/speed-3186.test.mjs` compares them with the 3.18.5 versions, which it keeps.
+  - The analysis's explanation pass (08-analysis.js) yields every 30 ms.
+  - Charts (26-charts.js): `baseOptions` has no animation when `!motionOK()` (Reduce motion). `timeChart` with more than 400 points is drawn without the entrance animation: Chart.js animates every point, which cost 0.3 s per chart at 4×.
+  - Each chart gets a task of its own, and its box has a `.chartwrap` placeholder of the chart's height, so nothing jumps:
+    - Ratings & stats: `drawCcCharts` → `ccRatingChart`, `ccAccChart`, `ccPeriodChart`. `CC_CHART_JOB` ends an older drawing.
+    - Library statistics: `chartOk()` first, then each chart.
+  - Fun statistics (24-chesscom.js):
+    - `renderFunStats` first reads the PGN facts of games that do not have them yet (`warmPgnFacts`, 16-funstats.js; 30 ms slices). It shows "Reading the games…" only when the box is empty.
+    - `drawFunStats(gs, next)` then works in steps: the statistics, the day and accuracy numbers, the cards with the calendar, then the countries and bar charts. `FUN_JOB` ends an older drawing.
+    - `#ccFun` is `aria-busy` until the last step. `drawCcStats` puts the old `#ccFun` box (same `data-user`) back in place of the new empty one, so redraws while months load keep the cards on screen.
+    - Tests wait for `#ccFun:not([aria-busy]) .fun`.
+  - `ccTimed` / `ccSpent` add drawing done in later tasks to `CC_DRAWN`, so the redraw throttle while months load (max(1 s, 4 × the drawing time)) still counts all of it.
 - **Text on chips (3.18.4):** `.chip` sits on `--panel2`, which is lighter than the panel in dark themes. Coloured chip text uses `chipInk('--bad')` (19-motion.js) inline, like `curInkVar`. The red loss chip was 4.30:1 in the dark theme; axe only caught it when the scanned move had lost win %, so it came and went.
 - **SAN reading (3.18.2):** `parseSan()` falls back to over-specified and long algebraic moves (Nge2, Ng1-f3, e2e4) when exactly one legal move fits.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`. (Exception that predates this note: the optional "Chess.com" sound theme streams from Chess.com's CDN; see §7.)
@@ -195,21 +214,21 @@ The in-app updater reads the latest release (old builds read `version.json`), as
   - **Book includes trap lines:** Fool's mate 2. g4 is Book. Chess.com's behaviour here is unknown. One option is to end the book run at a move losing 10 % or more.
   - **Brilliant text names the wrong piece:** it names the piece the engine line takes, which is often not the real offer (Kasparov 25. Re7+ says "a piece"; Byrne–Fischer 17…Be6 is really a queen offer). No cheap fix.
   - **Smaller items:** Kasparov 24. Rxd4 is only Best, because the line declines it and 2 points is below the threshold of 3 at 2812. The Opera game's 15. Bxd7+ is a Mistake at depth 12 only. Great appears about once per game; Chess.com's rate is unknown.
-- Speed, still open after 3.18.5 (the perf audit's measured fixes are in, see §6):
-  - The analysis's final labelling pass (`summarise`, 08-analysis.js) runs as one task: up to ~0.3 s at 1× and 0.4 s on a 4×-slowed phone, on a 240-ply tactical melee. It is synchronous and also publishes partial results, so yielding there needs care.
-  - Statistics' remaining 0.33 s pause (4× phone) is mostly reading every review in one `getAll`. Saving each game's accuracy and facts with its review would avoid both that read and the parsing.
-  - Chess.com with a 10,000-game archive (4× phone):
-    - Fun statistics' first visit still pauses 0.7 s: the statistics are worked out in one go, and splitting the work needs the pure functions in 16-funstats.js to work in steps.
-    - Ratings & stats pauses 0.43 s, drawing about 2,000 daily points per series.
+- Speed after 3.18.6: no task over 0.16 s is left in the measured flows (4×-slowed phone; see §6 and HANDOFF-LOG.md). Smaller items:
+  - Library statistics' first visit reads the move rows for the extra numbers (`colRows`, one ~0.12 s task at 4×).
+  - Fun statistics with 10,000 games still do about 0.5 s of work at 4× on the first visit, in steps of at most 0.15 s.
+  - The analysis's final pass (`summarise`) still runs as one task, now at most ~0.14 s at 4× on a 240-ply melee (the explanation pass yields).
   - Measured in 3.18.5 and fine:
     - memory after opening 30 saved games (the heap stays about 6 MB);
     - typing in the Openings search (about 0.13 s per redraw at 4×);
     - `fitLayout` (0.5 ms at 4×, no long tasks when the phone turns);
     - start-up with a 326-game library (+20 ms).
-  - The audit's scripts are in the 14 Dec session scratchpad (`audit/perf`; gone after a cleanup):
+  - The audit's scripts are in the 14–15 Dec session scratchpad (`audit/perf`; gone after a cleanup):
     - `startup.mjs`, `review.mjs`, `library.mjs`;
-    - `libphase.mjs`, which assigns long tasks by start time;
-    - `funbench.mjs` and `funbench2.mjs`, with a mocked 10,722-game Chess.com archive;
+    - `libphase.mjs` and `statphase.mjs`, which assign long tasks by start time; `libsplit.mjs` times the functions of the final Statistics task;
+    - `funbench.mjs` and `funbench2.mjs`, with a mocked 10,722-game Chess.com archive; `funsplit.mjs` times functions per tab;
+    - `chartanim.mjs` (a big chart with and without animation);
+    - `dumpreviews.mjs` (the 326 saved reviews to JSON) and `equiv.mjs` in the scratchpad root (3.18.5 logic against the new, game by game);
     - `memgrow.mjs`, `opbench.mjs`, `fitbench.mjs`, `startlib.mjs`.
 
 Kasper's own wish: **a smoother UI**. He likes how it looks; it should *feel* smoother. Ordered by value:

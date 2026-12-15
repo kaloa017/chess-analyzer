@@ -140,8 +140,10 @@ const isDefended = (p, sq) => attacked(p, sq, colorOf(p.b[sq]));
 // Best net material the side to move wins by capturing on `sq` (with all recaptures). Always >= 0.
 function seeGain(p, sq, depth = 8) {
   if (depth <= 0) return 0;
+  // nothing of the side to move attacks sq, so it has no capture there: the last step of every exchange (3.18.6)
+  if (!attacked(p, sq, p.turn)) return 0;
   let best = 0;
-  const caps = legalMoves(p).filter(m => m.to === sq && m.cap).sort((a, b) => pv(a.piece) - pv(b.piece));
+  const caps = pseudoMoves(p).filter(m => m.to === sq && m.cap && isLegal(p, m)).sort((a, b) => pv(a.piece) - pv(b.piece));
   for (const m of caps) {
     const u = makeMove(p, m);
     const g = pv(m.cap) + (m.promo ? 8 : 0) - seeGain(p, sq, depth - 1);

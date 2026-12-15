@@ -184,6 +184,21 @@ const Store = {
   reviewsFor: gid => withStore('reviews', 'readonly', s => reqP(s.index('gid').getAll(gid))),
   allReviews: () => withStore('reviews', 'readonly', s => reqP(s.getAll())),
   reviewKeys: () => withStore('reviews', 'readonly', s => reqP(s.getAllKeys())),
+  /* Which reviews there are and when each was saved, without reading them: [{ key, gid, saved }], oldest first (a key
+     cursor on the 'saved' index). A game id never contains '|' (cc:…, li:…, h:…), so it is the key up to the first '|'.
+     The Library statistics then read only the reviews they have not seen yet (3.18.6). */
+  reviewIndex: () => withStore('reviews', 'readonly', s => new Promise((res, rej) => {
+    const out = [], c = s.index('saved').openKeyCursor();
+    c.onsuccess = () => {
+      const cur = c.result; if (!cur) { res(out); return; }
+      const k = String(cur.primaryKey), i = k.indexOf('|');
+      out.push({ key: cur.primaryKey, gid: i >= 0 ? k.slice(0, i) : k, saved: cur.key });
+      cur.continue();
+    };
+    c.onerror = () => rej(c.error);
+  })),
+  // several reviews by key in one transaction (undefined where one is gone)
+  reviewsByKey: keys => withStore('reviews', 'readonly', s => Promise.all(keys.map(k => reqP(s.get(k))))),
   delReview: key => withStore('reviews', 'readwrite', s => { s.delete(key); }),
   /* Save an analysed game: one game row, one review per configuration, and its catalogue rows (replacing older ones). */
   async saveAnalysis(pgn, game, res, configKey) {

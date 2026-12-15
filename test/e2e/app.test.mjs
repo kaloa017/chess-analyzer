@@ -284,6 +284,7 @@ test('Chess.com: profile, ratings, charts, opponents, invalid and unknown userna
     assert.equal((await p.locator('#ccGames tbody tr >> nth=0 >> td.num').innerText()).trim(), '7', 'the games list shows the number of moves');
     assert.ok(await p.locator('.ccside').count(), 'the Games tab has the side column');
     await p.click('[data-cct="stats"]');
+    await p.waitForSelector('#chPeriod canvas');      // each chart in a task of its own since 3.18.6
     assert.equal(await p.locator('#chRating canvas').count(), 1);
     assert.ok(await p.evaluate(() => document.getElementById('chRating')._chart.data.datasets.reduce((a, d) => a + d.data.length, 0)) >= 2);
     assert.equal(await p.locator('#chPeriod canvas').count(), 1);
@@ -291,7 +292,7 @@ test('Chess.com: profile, ratings, charts, opponents, invalid and unknown userna
     await p.waitForFunction(() => document.getElementById('chRating')._chart?.data.datasets.some(d => d.label === 'Puzzles'));
     assert.match(await p.locator('#ccPzCard').innerText(), /1834/);
     await p.uncheck('#ccShowPz');
-    assert.equal(await p.evaluate(() => document.getElementById('chRating')._chart.data.datasets.some(d => d.label === 'Puzzles')), false);
+    await p.waitForFunction(() => document.getElementById('chRating')._chart?.data.datasets.every(d => d.label !== 'Puzzles'));
     await p.check('#ccShowPz');
     await p.uncheck('[data-cls="bullet"]');
     await p.click('[data-cct="games"]');
@@ -311,6 +312,7 @@ test('Chess.com: profile, ratings, charts, opponents, invalid and unknown userna
     await p.click('[data-cct="fun"]');
     await p.waitForSelector('#ccFun .fun');
     assert.ok(await p.locator('#ccFun .fun').count() >= 6, 'fun statistics are shown');
+    await p.waitForSelector('#funHours canvas');      // drawn a task after the cards since 3.18.6
     assert.equal(await p.locator('#funHours canvas').count(), 1);
     // opponents by country: rivalOne is Norwegian (2 games), the others have no profile (404)
     await p.waitForFunction(() => /1 country/.test(document.getElementById('ccCountries').textContent) && !document.querySelector('#ccCountries .spin'));

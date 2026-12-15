@@ -14,6 +14,12 @@ function pawnAttackSet(p, c) {
   }
   return out;
 }
+// does a pawn of colour c attack sq? (the same as pawnAttackSet(p, c).has(sq), without building the whole set; 3.18.6)
+function pawnAttacks(p, sq, c) {
+  const pc = PAWN_OF(c), r = (sq >> 3) - (c === 'w' ? 1 : -1), f = sq & 7;
+  if (r < 0 || r > 7) return false;
+  return (f > 0 && p.b[r * 8 + f - 1] === pc) || (f < 7 && p.b[r * 8 + f + 1] === pc);
+}
 // Could a pawn of colour c ever attack sq (a c-pawn on an adjacent file that can still advance to it)?
 function pawnCanReach(p, sq, c) {
   const f = sq & 7, r = sq >> 3, pc = PAWN_OF(c);
@@ -27,7 +33,7 @@ function pawnCanReach(p, sq, c) {
 function isOutpost(p, sq, c) {
   const rr = relRank(sq, c);
   if (rr < 3 || rr > 5) return false;
-  return pawnAttackSet(p, c).has(sq) && !pawnCanReach(p, sq, OPP(c));
+  return pawnAttacks(p, sq, c) && !pawnCanReach(p, sq, OPP(c));
 }
 // A hole: a square on our 3rd/4th rank (centre or near our king) that our pawns can no longer cover.
 function holesOf(p, c) {

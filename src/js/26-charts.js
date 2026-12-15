@@ -61,7 +61,8 @@ function calendarTicks(min, max, utc, maxTicks = 7) {
 /* ---------- common options ---------- */
 function baseOptions(t, o) {
   return {
-    responsive: true, maintainAspectRatio: false, animation: { duration: 500, easing: 'easeOutQuart' }, normalized: true, parsing: false,
+    // no entrance animation with Reduce motion (Settings, or the device asking for it), like every other animation (3.18.6)
+    responsive: true, maintainAspectRatio: false, animation: motionOK() ? { duration: 500, easing: 'easeOutQuart' } : false, normalized: true, parsing: false,
     interaction: { mode: o.interaction || 'nearest', intersect: false, axis: 'x' },
     plugins: {
       legend: { display: !!o.legend, position: 'top', align: 'end', labels: { color: t.text2 || t.mute, boxWidth: 8, boxHeight: 8, usePointStyle: true, pointStyle: 'circle', padding: 14, font: { family: t.font, size: 12 } } },
@@ -100,6 +101,9 @@ function timeChart(el, o) {
   const pad = Math.max((max - min) * 0.02, o.daily ? 864e5 * 0.6 : 3600e3 * 6);
   min -= pad; max += pad;
   const opts = baseOptions(t, { legend: o.legend ?? o.series.length > 1, interaction: 'nearest' });   // nearest on x: only series with a point that day
+  // a big chart is drawn without the entrance animation: Chart.js animates every point on its own, which held a slow
+  // phone for 0.3 s per chart with six years of daily points, and kept it busy for the half second after (3.18.6)
+  if (pts.length > 400) opts.animation = false;
   opts.scales.x = { type: 'linear', min, max, grid: { display: false }, border: { color: t.line }, ticks: { color: t.mute, font: { family: t.font, size: 11 }, maxRotation: 0, autoSkip: false, callback: v => (el._tickLabels && el._tickLabels.get(v)) || '' },
     afterBuildTicks: ax => { const tk = calendarTicks(ax.min, ax.max, utc, Math.max(3, Math.floor(el.clientWidth / 95))); el._tickLabels = new Map(tk.map(k => [k.value, k.label])); ax.ticks = tk.map(k => ({ value: k.value })); } };
   if (o.yMin != null) opts.scales.y.suggestedMin = o.yMin;

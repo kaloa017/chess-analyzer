@@ -90,7 +90,7 @@ const pv = c => (c ? PVAL[c.toUpperCase()] : 0);
 function captureGain(pos, depth = 6) {
   if (depth <= 0) return 0;
   let best = 0;
-  const caps = legalMoves(pos).filter(m => m.cap).sort((a, b) => pv(b.cap) - pv(a.cap) || pv(a.piece) - pv(b.piece));
+  const caps = legalCaptures(pos).sort((a, b) => pv(b.cap) - pv(a.cap) || pv(a.piece) - pv(b.piece));
   for (const m of caps) {
     const v = pv(m.cap) + (m.promo ? 8 : 0);
     // the reply gains >= 0, so this capture cannot beat best: skipping it changes no value (a 240-ply melee went from a

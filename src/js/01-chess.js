@@ -90,55 +90,58 @@ const kingSq = (p, c) => p.b.indexOf(c === 'w' ? 'K' : 'k');
 const inCheck = (p, c = p.turn) => attacked(p, kingSq(p, c), c === 'w' ? 'b' : 'w');
 
 function pseudoMoves(p) {
-  const out = [], b = p.b, me = p.turn, opp = me === 'w' ? 'b' : 'w';
-  const add = (from, to, piece, cap, extra) => out.push({ from, to, piece, cap: cap || '', promo: '', flag: '', ...extra });
-  for (let s = 0; s < 64; s++) {
-    const pc = b[s];
-    if (!pc || colorOf(pc) !== me) continue;
-    const t = pc.toUpperCase(), r = s >> 3, f = s & 7;
-    if (t === 'P') {
-      const dir = me === 'w' ? 1 : -1, start = me === 'w' ? 1 : 6, last = me === 'w' ? 7 : 0;
-      const pushP = (to, cap, flag) => {
-        if ((to >> 3) === last) for (const pr of 'qrbn') add(s, to, pc, cap, { promo: pr, flag });
-        else add(s, to, pc, cap, { flag });
-      };
-      const one = s + dir * 8;
-      if (!b[one]) {
-        pushP(one, '', '');
-        if (r === start && !b[one + dir * 8]) add(s, one + dir * 8, pc, '', { flag: 'd' });
+  const out = [], b = p.b, me = p.turn;
+  for (let s = 0; s < 64; s++) if (b[s] && colorOf(b[s]) === me) genFrom(p, s, out);
+  return out;
+}
+/* The pseudo-legal moves of the side to move's piece on square s, appended to out in the order pseudoMoves gives them.
+   (The move objects are built without an object spread, which made generating moves about a third cheaper; 3.18.6.) */
+function genFrom(p, s, out) {
+  const b = p.b, me = p.turn, opp = me === 'w' ? 'b' : 'w', pc = b[s];
+  const add = (from, to, piece, cap, promo = '', flag = '') => out.push({ from, to, piece, cap: cap || '', promo, flag });
+  const t = pc.toUpperCase(), r = s >> 3, f = s & 7;
+  if (t === 'P') {
+    const dir = me === 'w' ? 1 : -1, start = me === 'w' ? 1 : 6, last = me === 'w' ? 7 : 0;
+    const pushP = (to, cap, flag) => {
+      if ((to >> 3) === last) for (const pr of 'qrbn') add(s, to, pc, cap, pr, flag);
+      else add(s, to, pc, cap, '', flag);
+    };
+    const one = s + dir * 8;
+    if (!b[one]) {
+      pushP(one, '', '');
+      if (r === start && !b[one + dir * 8]) add(s, one + dir * 8, pc, '', '', 'd');
+    }
+    for (const df of [-1, 1]) {
+      const nf = f + df; if (nf < 0 || nf > 7) continue;
+      const to = one + df;
+      if (b[to] && colorOf(b[to]) === opp) pushP(to, b[to], '');
+      else if (to === p.ep) add(s, to, pc, me === 'w' ? 'p' : 'P', '', 'e');
+    }
+  } else if (t === 'N' || t === 'K') {
+    for (const [df, dr] of (t === 'N' ? KN : KG)) {
+      const nf = f + df, nr = r + dr; if (nf < 0 || nf > 7 || nr < 0 || nr > 7) continue;
+      const to = nr * 8 + nf;
+      if (!b[to] || colorOf(b[to]) === opp) add(s, to, pc, b[to]);
+    }
+    if (t === 'K') {
+      const row = me === 'w' ? 0 : 7;
+      if (s === row * 8 + 4 && !inCheck(p, me)) {
+        const ks = me === 'w' ? 'K' : 'k', qs = me === 'w' ? 'Q' : 'q', rk = me === 'w' ? 'R' : 'r';
+        if (p.castle[ks] && b[row * 8 + 7] === rk && !b[row * 8 + 5] && !b[row * 8 + 6] &&
+          !attacked(p, row * 8 + 5, opp) && !attacked(p, row * 8 + 6, opp)) add(s, row * 8 + 6, pc, '', '', 'k');
+        if (p.castle[qs] && b[row * 8] === rk && !b[row * 8 + 1] && !b[row * 8 + 2] && !b[row * 8 + 3] &&
+          !attacked(p, row * 8 + 3, opp) && !attacked(p, row * 8 + 2, opp)) add(s, row * 8 + 2, pc, '', '', 'q');
       }
-      for (const df of [-1, 1]) {
-        const nf = f + df; if (nf < 0 || nf > 7) continue;
-        const to = one + df;
-        if (b[to] && colorOf(b[to]) === opp) pushP(to, b[to], '');
-        else if (to === p.ep) add(s, to, pc, me === 'w' ? 'p' : 'P', { flag: 'e' });
-      }
-    } else if (t === 'N' || t === 'K') {
-      for (const [df, dr] of (t === 'N' ? KN : KG)) {
-        const nf = f + df, nr = r + dr; if (nf < 0 || nf > 7 || nr < 0 || nr > 7) continue;
+    }
+  } else {
+    const dirs = t === 'B' ? DIAG : t === 'R' ? ORTH : DIAG.concat(ORTH);
+    for (const [df, dr] of dirs) {
+      let nf = f + df, nr = r + dr;
+      while (nf >= 0 && nf < 8 && nr >= 0 && nr < 8) {
         const to = nr * 8 + nf;
-        if (!b[to] || colorOf(b[to]) === opp) add(s, to, pc, b[to]);
-      }
-      if (t === 'K') {
-        const row = me === 'w' ? 0 : 7;
-        if (s === row * 8 + 4 && !inCheck(p, me)) {
-          const ks = me === 'w' ? 'K' : 'k', qs = me === 'w' ? 'Q' : 'q', rk = me === 'w' ? 'R' : 'r';
-          if (p.castle[ks] && b[row * 8 + 7] === rk && !b[row * 8 + 5] && !b[row * 8 + 6] &&
-            !attacked(p, row * 8 + 5, opp) && !attacked(p, row * 8 + 6, opp)) add(s, row * 8 + 6, pc, '', { flag: 'k' });
-          if (p.castle[qs] && b[row * 8] === rk && !b[row * 8 + 1] && !b[row * 8 + 2] && !b[row * 8 + 3] &&
-            !attacked(p, row * 8 + 3, opp) && !attacked(p, row * 8 + 2, opp)) add(s, row * 8 + 2, pc, '', { flag: 'q' });
-        }
-      }
-    } else {
-      const dirs = t === 'B' ? DIAG : t === 'R' ? ORTH : DIAG.concat(ORTH);
-      for (const [df, dr] of dirs) {
-        let nf = f + df, nr = r + dr;
-        while (nf >= 0 && nf < 8 && nr >= 0 && nr < 8) {
-          const to = nr * 8 + nf;
-          if (b[to]) { if (colorOf(b[to]) === opp) add(s, to, pc, b[to]); break; }
-          add(s, to, pc, '');
-          nf += df; nr += dr;
-        }
+        if (b[to]) { if (colorOf(b[to]) === opp) add(s, to, pc, b[to]); break; }
+        add(s, to, pc, '');
+        nf += df; nr += dr;
       }
     }
   }
@@ -169,15 +172,21 @@ function undoMove(p, m, u) {
   if (m.flag === 'q') { b[m.to - 2] = b[m.to + 1]; b[m.to + 1] = ''; }
   p.castle = u.castle; p.ep = u.ep; p.half = u.half; p.full = u.full; p.turn = me;
 }
+// a pseudo-legal move is legal when it leaves the mover's own king safe
+function isLegal(p, m) {
+  const me = p.turn, u = makeMove(p, m), ok = !inCheck(p, me);
+  undoMove(p, m, u);
+  return ok;
+}
 function legalMoves(p) {
-  const res = [], me = p.turn;
-  for (const m of pseudoMoves(p)) {
-    const u = makeMove(p, m);
-    if (!inCheck(p, me)) res.push(m);
-    undoMove(p, m, u);
-  }
+  const res = [];
+  for (const m of pseudoMoves(p)) if (isLegal(p, m)) res.push(m);
   return res;
 }
+/* Cheaper answers to narrower questions, each the same as filtering legalMoves(p) (same moves, same order): only the
+   moves asked about are checked for legality, which made labelling and explaining moves several times faster (3.18.6). */
+const legalCaptures = p => pseudoMoves(p).filter(m => m.cap && isLegal(p, m));
+const hasLegalMove = p => pseudoMoves(p).some(m => isLegal(p, m));
 function perft(p, d) {
   if (!d) return 1;
   let n = 0;

@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.18.6
+**No more pauses in the statistics**
+- **Library → Statistics** no longer freezes when it opens. It used to read every saved review at once and draw both charts in one go. Now it reads only the reviews it needs, a few at a time, and shows the numbers first and each chart just after. With 326 saved games on a slowed-down test phone, the longest pause went from 0.46 s to 0.12 s, and the tab is ready after 2.4 s instead of about 4 s.
+- **Chess.com statistics with a big archive** (10,000 games, same test phone):
+  - **Ratings & stats:** the longest pause went from 0.62 s to 0.09 s. Each chart is drawn on its own, and charts with many points skip the grow-in animation, which was most of the work.
+  - **Fun statistics:** the longest pause went from 1.0 s to 0.15 s the first time, and from 0.27 s to 0.12 s after that. The games are read in small slices (with a "Reading the games…" note), then the statistics are worked out step by step. While more months load, the cards stay on screen until the new numbers are ready.
+- **End of an analysis:** writing the explanations and labels no longer holds the page. On a long tactical game (240 half-moves) on a slowed-down computer, 39 pauses (the longest 0.36 s) became 2 short ones (0.14 s). Reading games and checking exchanges is 2 to 4 times faster. Move labels, accuracy and explanations are exactly the same as before (checked on 326 saved games).
+- **Reduce motion** (Settings) now also turns off the charts' grow-in animation.
+
 ## 3.18.5
 **Chess.com statistics with a big game archive**
 - **Loading "All time" with Fun statistics open** no longer freezes the page. Every loaded month used to redraw every statistic: with a 10,000-game archive on a slowed-down test phone, the page was frozen for about 40 seconds. Now the longest pause is about half a second. While months load, Fun statistics and Ratings & stats update about once a second, and they are drawn in full when loading ends.
