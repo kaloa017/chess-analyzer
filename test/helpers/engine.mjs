@@ -1,14 +1,16 @@
 // Runs the bundled Stockfish 19 Lite build under Node and wraps it in the app's own UciEngine class,
 // so tests and benchmarks exercise exactly the same engine protocol code as the browser.
 import { createRequire } from 'node:module';
-import { mkdirSync, copyFileSync, existsSync, statSync } from 'node:fs';
+import { mkdirSync, copyFileSync, existsSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ROOT } from './load.mjs';
 
 export async function nodeStockfish(L) {
-  const dir = join(tmpdir(), 'chess-analyzer-sf19');
-  mkdirSync(dir, { recursive: true });
+  // one folder per process: test files run in parallel, and two copying into one shared file failed on Windows with
+  // EBUSY (the 3.18.6 release run); it is removed when the process ends
+  const dir = join(tmpdir(), `chess-analyzer-sf19-${process.pid}`);
+  if (!existsSync(dir)) { mkdirSync(dir, { recursive: true }); process.once('exit', () => { try { rmSync(dir, { recursive: true, force: true }); } catch (e) { /* still in use */ } }); }
   const js = join(ROOT, 'src', 'assets', 'stockfish-19-lite.js'), wasm = join(ROOT, 'src', 'assets', 'stockfish-19-lite.wasm');
   const tjs = join(dir, 'sf.cjs'), twasm = join(dir, 'sf.wasm');
   // the loader asks for sf.wasm on first use and stockfish.wasm for later instances
