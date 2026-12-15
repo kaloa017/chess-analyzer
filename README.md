@@ -1,137 +1,265 @@
 <div align="center">
 
-# ♟ Chess Analyzer
+<img src="web/icon.svg" alt="" width="84" height="84">
 
-**A free, offline, Chess.com-style game review that lives in a single file.**
-Paste a game, get move-by-move coaching, accuracy, a game rating, puzzles from your own mistakes, and a library of everything you have ever analysed. Nothing is uploaded, ever.
+# Chess Analyzer
 
-[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
-![Engine](https://img.shields.io/badge/engine-Stockfish%2019%20Lite%20(WASM)-green)
-![Offline](https://img.shields.io/badge/works-100%25%20offline-brightgreen)
-![Tests](https://img.shields.io/badge/tests-74%20unit%20%2B%2069%20browser-success)
+**Game Review, puzzles, openings and a sparring bot that run entirely on your own device.**<br>
+Stockfish 19 in the browser · accuracy calibrated against Chess.com · no account, no server, no upload.
 
-<img src="docs/screenshots/review.png" alt="Game review: board, coach explanation, engine lines and move list" width="900">
+[![Latest release](https://img.shields.io/github/v/release/kaloa017/chess-analyzer?label=release&color=d9a441)](https://github.com/kaloa017/chess-analyzer/releases/latest)
+[![CI](https://github.com/kaloa017/chess-analyzer/actions/workflows/ci.yml/badge.svg)](https://github.com/kaloa017/chess-analyzer/actions/workflows/ci.yml)
+[![Web app](https://github.com/kaloa017/chess-analyzer/actions/workflows/pages.yml/badge.svg)](https://kaloa017.github.io/chess-analyzer/)
+[![Accessibility: WCAG 2.2 AA](https://img.shields.io/badge/accessibility-WCAG%202.2%20AA-6f42c1)](docs/ACCESSIBILITY.md)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+
+[**Open the web app**](https://kaloa017.github.io/chess-analyzer/) &nbsp;·&nbsp;
+[**Download for Windows**](https://github.com/kaloa017/chess-analyzer/releases/latest/download/ChessAnalyzer.exe) &nbsp;·&nbsp;
+[Single HTML file](https://github.com/kaloa017/chess-analyzer/releases/latest/download/chess-analyzer.html) &nbsp;·&nbsp;
+[What's new](CHANGELOG.md)
+
+<br>
+
+<img src="docs/screenshots/review.png" alt="Game Review: the board with its evaluation bar and graph, the scoreboard with accuracy per player, engine lines, and the classified move list" width="920">
 
 </div>
 
----
+<br>
 
-## Why
+## Contents
 
-Game-review tools are great, but they live on someone else's server, hide the good parts behind a subscription, and treat your games as their data. Chess Analyzer runs the engine **inside your browser**, stores everything **on your computer**, and is a **single `.html` file** you can keep on a USB stick, email to a friend, or wrap into a Windows `.exe`.
+- [Highlights](#highlights)
+- [Screenshots](#screenshots)
+- [Get started](#get-started)
+- [Features](#features)
+- [How accurate is it?](#how-accurate-is-it)
+- [Privacy](#privacy)
+- [Accessibility](#accessibility)
+- [Architecture](#architecture)
+- [Development](#development)
+- [License and credits](#license-and-credits)
+
+## Highlights
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+**A full Game Review**<br>
+Every move classified (Brilliant to Blunder) and explained in plain English, with the better move, engine lines, threats and a "retry your mistakes" mode.
+
+</td>
+<td width="33%" valign="top">
+
+**Accuracy you can trust**<br>
+A model fitted to Chess.com's own Game Review scores: on games it never saw, 97 % of scores land within 10 points ([report](calibration/REPORT.md)).
+
+</td>
+<td width="33%" valign="top">
+
+**Private by design**<br>
+The engine runs on your device and your games stay in its storage. No sign-up, no analytics, no server of its own.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Learn from your games**<br>
+Your mistakes come back as puzzles on a spaced-repetition schedule, next to generated puzzles and an opening trainer.
+
+</td>
+<td valign="top">
+
+**Your statistics**<br>
+A library of every analysed game, accuracy trends and insights, plus a Chess.com profile page with ratings, activity calendars and fun statistics.
+
+</td>
+<td valign="top">
+
+**Runs everywhere**<br>
+Install it as an app on iPhone or Android, run the portable Windows app, or open one HTML file in any modern browser. It works offline.
+
+</td>
+</tr>
+</table>
+
+## Screenshots
+
+<div align="center">
+<img src="docs/screenshots/explanation.png" alt="The Explanation tab: the coach explains a mistake and names the better move" width="452">
+<img src="docs/screenshots/puzzles.png" alt="Puzzles: a position from one of your own mistakes, with a hint" width="452">
+<img src="docs/screenshots/openings.png" alt="Openings: the catalogue of named lines with the moves of the selected line" width="452">
+<img src="docs/screenshots/play.png" alt="Play: a game against the bot, with every move labelled as it is played" width="452">
+<br>
+<img src="docs/screenshots/phone-review.png" alt="Game Review on a phone" width="220">
+<img src="docs/screenshots/phone-puzzles.png" alt="Puzzles on a phone" width="220">
+<img src="docs/screenshots/phone-play.png" alt="Play on a phone" width="220">
+</div>
+
+## Get started
+
+| Where | How |
+|---|---|
+| **iPhone / iPad** | Open [kaloa017.github.io/chess-analyzer](https://kaloa017.github.io/chess-analyzer/) in Safari, then *Share → Add to Home Screen*. It runs full screen and offline after the first visit. |
+| **Android** | Open the same address in Chrome and choose *Install app* (or *Add to Home screen*). |
+| **Windows** | Download [`ChessAnalyzer.exe`](https://github.com/kaloa017/chess-analyzer/releases/latest/download/ChessAnalyzer.exe). It is portable: no installer, nothing else to set up. SmartScreen may warn about an unsigned app (*More info → Run anyway*). |
+| **Any browser** | Download [`chess-analyzer.html`](https://github.com/kaloa017/chess-analyzer/releases/latest/download/chess-analyzer.html) and open it in Chrome, Edge, Firefox or Safari. That one file is the whole app. |
+
+Then press **Import game**: paste a PGN or a Chess.com or Lichess game link, or pick one of your recent Chess.com games. The first labels appear within seconds and the deeper pass refines them.
 
 ## Features
 
-### Review
-- **Stockfish 19 Lite (WebAssembly)**, bundled in the file; two-pass analysis (a quick pass shows labels in seconds, the deep pass refines them).
-- **Move labels** in the style of Chess.com's *Classification V2*: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder, with plain-English explanations ("*c6 protects the pawn on b7, which was under attack*") and the **correct move highlighted in green bold italics**.
-- **Accuracy** per player with a **CAPS2-style model fitted against real Chess.com accuracies** (cross-validated, see [`calibration/REPORT.md`](calibration/REPORT.md)), plus a **Game Rating** estimate.
-- A **compact move list** — one move per line (*Nf5 · Blunder · −0.52*) — with the explanation of the current move in its own tab (<kbd>E</kbd>), insights underneath, and foldable engine lines, scoreboard and report sections.
-- **Insights** for each game (unconverted wins, turning point, time trouble, quick errors, strongest/weakest phase…) and across your games.
-- Live engine lines (top 3), threat arrows, evaluation bar and graph, keyboard-driven navigation, flip board, drag-and-drop to try your own moves, **"Retry mistakes"** mode.
-- **Time spent per move** (from the clock tags in the PGN) next to every move.
-- Opening recognition (Lichess chess-openings database), PDF export, share links that carry only the moves.
+<details open>
+<summary><b>Game Review</b></summary>
 
-### Library, Chess.com & statistics
-- **Library** of every analysed game with a *move quality per day* chart, filters, and statistics: blunders per 100 moves, most played opening, most accurate game, insights (trend, colour, time control, phases, conversion, time trouble, best/worst openings)… An **Openings** tree of your games with your score and weak spots. Switch to **any account's moves** with one click (recently viewed profiles are offered).
-- **Batch analysis** of hundreds of games, picked by number and period (from/to dates, older months are downloaded automatically), with an estimate before you start and the **time left** while it runs; it learns how fast your computer is.
-- **Chess.com profile page** (public API): ratings graph, your **puzzle rating** (card + line in the rating graph), recent games to open and analyse, **last online in your own timezone**, and a **Fun statistics** panel (streaks, favourite hours and weekdays, time at the board, upsets, peaks, finishes…).
-- A **Back button** (also <kbd>Alt</kbd>+<kbd>←</kbd> and the mouse back button) that returns to exactly where you were, including the game, move and scroll position.
+- **Stockfish 19 Lite** (WebAssembly), built into the app. A quick pass labels the game in seconds, then a deeper pass refines every move.
+- **Move classification** in the style of Chess.com's Classification V2: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss and Blunder.
+- **Explanations in plain English** for each move ("*c6 protects the pawn on b7, which was under attack*"), with the better move named. Moves in the text show a small board preview when you point at them.
+- **Accuracy** for both players, a **game rating** estimate, and a report with turning points, time trouble and the strongest and weakest phase.
+- **Engine lines** (top three, with arrows on hover), threat arrows, an evaluation bar and a clickable evaluation graph.
+- **Retry mistakes:** replay the positions where you went wrong and find the better move.
+- **Time per move** from the clock data in the PGN, opening names from the Lichess opening database, PDF export, and share links that carry only the moves.
 
-### Play
-- **Free play** where every move is labelled live by Stockfish (Best, Inaccuracy, Blunder…), a **position editor** (any position, or a FEN), hints and undo.
-- **Play the bot** at 10 levels (≈ 400 to 3000+), running locally, with a chosen opening or your own repertoire; statistics per session, all time and per bot level.
+</details>
 
-### Openings
-- An **Openings page** with all 3,865 named lines of the Lichess opening database: search by name, ECO code or moves, step through a line, see the book moves and your own record with it.
-- **Learn this line**: play your side of an opening from memory, with hints after a wrong try; or practise it against the bot.
+<details>
+<summary><b>Library and statistics</b></summary>
 
-### Puzzles
-- **Review mistakes**: your own mistakes come back on a spaced-repetition schedule until you get them right.
-- Three more sources: **randomly generated**, **from your own games**, or **from any analysed game**. Difficulty **1-10**, an Elo-style puzzle rating, hints, streaks and statistics.
-- Every puzzle is verified with the engine (a unique, clearly winning solution; mate-in-N handled), and a pre-generated pool ships inside the app.
-- Difficulty is this app's own estimate (how deep the engine has to look and how clear the win is), **not** a Chess.com/Lichess puzzle rating.
+- Every analysed game is kept on your device, with filters, search and an **opening tree** of your games showing your score and weak spots.
+- **Statistics** over all your games: accuracy over time, results per month, blunders per 100 moves and insights (trends, colour, time control, game phases, converting won positions, time trouble).
+- **Batch analysis** of hundreds of games at once, with an estimate up front and the time left while it runs.
 
-### Made to be configured
-- **Fits any window**: board and panels are measured from the real window size, with automatic interface scaling on big screens and proper tablet/phone layouts.
-- A searchable **Settings** page: engine depth & quick presets, themes and accent colours, interface size, density, text size, board size, sounds, animation, reduced motion, puzzle behaviour, accuracy model, start page, settings backup/restore.
-- Everything works from the keyboard (see Settings → Keyboard shortcuts).
+</details>
 
-<div align="center">
-<img src="docs/screenshots/puzzles.png" alt="Puzzles" width="440"> <img src="docs/screenshots/library.png" alt="Library" width="440">
-<img src="docs/screenshots/settings.png" alt="Settings" width="890">
-</div>
+<details>
+<summary><b>Chess.com profiles</b></summary>
 
-## Quick start
+- Any player's public profile: ratings and their history, puzzle rating, recent games to open and review, and "last online" in your own time zone.
+- **Activity calendars** in the style of GitHub's contribution graph, a weekday-by-hour chart, and **fun statistics**: streaks, sessions, your luckiest hour, upsets, peaks, nemeses and how your games end.
+- Large archives load month by month in the background, without freezing the page.
 
-### On a phone
-Open **https://kaloa017.github.io/chess-analyzer/** in Safari (iPhone) or Chrome (Android) and choose *Add to Home Screen*. It runs full-screen, offline after the first visit, with Stockfish on the phone itself.
+</details>
 
-### Just use it
-1. Download **`chess-analyzer.html`** from the [latest release](../../releases/latest).
-2. Open it in Chrome, Edge, Brave or Firefox. That is the whole installation.
-3. Click **Import game**, paste a PGN (or pick a game from a Chess.com archive), and wait a few seconds.
+<details>
+<summary><b>Puzzles</b></summary>
 
-### Windows app (`.exe`)
-Download `ChessAnalyzer.exe` from the release page. It is a portable, self-contained app: no installer, nothing else needed. Windows SmartScreen may warn about an unsigned app ("More info → Run anyway").
-Your data lives in `%APPDATA%\chess-analyzer` and survives updates.
+- **Your own mistakes** return on a spaced-repetition schedule until you solve them.
+- Puzzles from your games, from any analysed game, or **generated** on the spot, with difficulty from 1 to 10, hints, streaks and a puzzle rating.
+- Every puzzle is verified by the engine: one clearly winning solution, with mates handled correctly. A pool of pre-generated puzzles ships with the app.
 
-### From source
+</details>
+
+<details>
+<summary><b>Play and openings</b></summary>
+
+- **Play the bot** at ten levels, from about 400 to over 3000, with every move labelled live. Start from a chosen opening, your own repertoire or any position.
+- **Free play and a position editor** with hints and take-backs.
+- **Openings catalogue** with all 3,865 named lines of the Lichess opening database: search by name, ECO code or moves, see your own record with each line, and **learn a line** by playing it from memory.
+
+</details>
+
+<details>
+<summary><b>Built to fit</b></summary>
+
+- Layouts for desktop, tablet and phone, measured from the real window. On phones the page itself never scrolls, only lists and panels do.
+- Light and dark themes, accent colours, interface size, density, text size, board size, sounds, animations and reduced motion.
+- Fully usable from the keyboard (*Settings → Keyboard shortcuts*), with a **Back** button that returns to exactly where you were.
+- Checks for updates on start (and asks first). Your games and settings are never touched by an update.
+
+</details>
+
+## How accurate is it?
+
+Chess.com does not publish how its accuracy (CAPS2) is calculated, so Chess Analyzer fits its own model to Chess.com's numbers. The reference set is 65 real Chess.com games with Chess.com's Game Review accuracy for both players. The model was fitted on 50 of them with cross-validation; the remaining 15 games (30 player scores) were set aside and never used for fitting or choosing the model.
+
+| On the held-out games | Result |
+|---|---|
+| Mean absolute error | **4.2 points** |
+| Correlation with Chess.com (Pearson r) | **0.966** |
+| Within 5 points of Chess.com | 63 % |
+| Within 10 points of Chess.com | **97 %** |
+
+For comparison, the published Lichess accuracy formula is off by 10.2 points on average on the same games. The full method, every candidate model and their numbers are in [`calibration/REPORT.md`](calibration/REPORT.md).
+
+> [!NOTE]
+> This is an independent approximation, not Chess.com's code. Numbers from a short, shallow search differ more; use depth 16 or more for review-quality results.
+
+## Privacy
+
+There are no accounts, no analytics and no server of its own. The app only goes online when you ask it to:
+
+- the Chess.com public API, when you open a profile or import a Chess.com game;
+- Lichess, when you import a Lichess game link;
+- GitHub, for the update check (can be turned off);
+- the optional native Stockfish download in the Windows app, and Chess.com's move sounds if you choose that sound set.
+
+Everything else, including the engine, your library, puzzles and settings, stays on your device.
+
+## Accessibility
+
+Chess Analyzer aims for **WCAG 2.2 level AA** on desktop and on phones. Every page is checked with [axe-core](https://github.com/dequelabs/axe-core) in both themes and at desktop and phone sizes as part of the automated tests. The board, move list, dialogs and charts are usable with a keyboard and a screen reader, colour is never the only signal, and *Reduce motion* turns off animations. Details and known limits are in [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md).
+
+## Architecture
+
+The app is plain JavaScript with no framework and no runtime dependencies from the network. The build concatenates the sources and embeds the engine, chart library, opening database and assets into **one self-contained HTML file**, which is also what the Windows app and the website serve.
+
+```mermaid
+flowchart LR
+  A[PGN or game link] --> B[Parse and replay]
+  B --> C[Quick pass<br>every position]
+  C --> D[Deep pass<br>Stockfish 19 WASM<br>in a Web Worker]
+  D --> E[Per-move features]
+  E --> F[Accuracy model]
+  E --> G[Move classification]
+  G --> H[Explanations]
+  F --> I[Review]
+  G --> I
+  H --> I
+  I --> J[(Library<br>IndexedDB)]
+```
+
+Accuracy is computed from model-independent per-move features, so a saved game can be re-scored with another model instantly, without running the engine again.
+
+| Path | Contents |
+|---|---|
+| `src/js/00–09` | chess rules, PGN, scoring, draws, explanations, openings, engine wrapper, analysis pipeline, accuracy models |
+| `src/js/10–18` | storage (IndexedDB), Chess.com and Lichess, PDF, share links, puzzles, statistics |
+| `src/js/19–33` | interface: board, Review, Library, Chess.com page, charts, settings, Puzzles, Play, Openings |
+| `src/styles.css`, `src/index.html` | styles and page shell |
+| `calibration/` | reference games, cached engine features and the calibration report |
+| `desktop/`, `web/` | the Windows app (Electron) and the installable web app (manifest, service worker, icons) |
+| `test/` | unit tests (Node) and browser tests (Playwright) |
+
+## Development
+
+Requires **Node.js 20 or newer** (CI uses 22) and, for the browser tests, Chrome, Edge, Brave or Chromium.
+
 ```bash
 git clone https://github.com/kaloa017/chess-analyzer.git
 cd chess-analyzer
-npm install
-npm run build          # writes chess-analyzer.html
+npm ci
+npm run build        # writes chess-analyzer.html
 ```
-
-## Updating
-The app **checks GitHub for a newer release every time it starts** (Settings → About & updates; on by default, source `kaloa017/chess-analyzer`) and **asks first**: a dialog shows what changed, with *Download and install*, *Not now*, *Skip this version* and *Stop checking*. The desktop app then downloads the new `chess-analyzer.html`, swaps it in, deletes the old download and reloads. After an update, *What's new* is shown once. The browser version shows a download link instead (a web page cannot replace its own file). You can also press *Check for updates* or use *Update from file…*. Updating never touches your games, reviews, collection, puzzles or settings: they are stored in the browser/app storage, not in the program file.
-
-## Build, test, package
 
 | Command | What it does |
 |---|---|
-| `npm run build` | `src/` → single-file `chess-analyzer.html` |
-| `npm test` | unit tests (rules, PGN, scoring, puzzles, stats, real Stockfish under Node) |
-| `npm run test:e2e` | browser tests with Playwright against Chrome/Edge/Brave (clicks, drags, imports, back button, layouts at many sizes…) |
-| `npm run desktop` | run the desktop (Electron) window |
-| `npm run exe` / `build-exe.bat` | build the portable Windows `.exe` into `dist/` (build on Windows) |
-| `npm run puzzles` | grow the pre-generated puzzle pool (`src/data/puzzles-seed.json`) |
-| `npm run sounds` | download Chess.com's default sound theme for offline use (not redistributed in this repo) |
-| `python3 tools/sounds/synth.py` | regenerate the built-in *Wood* sound set (needs numpy, scipy, ffmpeg) |
-| `npm run calibrate:collect` | collect more reference games from Chess.com for the accuracy model |
-| `npm run calibrate:analyse`, `calibrate:evaluate` | re-fit and report the accuracy model |
+| `npm run build` | build the single-file app `chess-analyzer.html` |
+| `npm run serve` | serve it like the website, with the installable web app, on `localhost:4173` |
+| `npm run lint` | lint the combined script |
+| `npm test` | unit tests: rules, PGN, scoring, accuracy, puzzles, statistics, and real Stockfish under Node |
+| `npm run test:e2e` | browser tests with Playwright, including the axe accessibility checks |
+| `npm run desktop` | run the Windows app (Electron) from source |
+| `npm run exe` | build the portable `ChessAnalyzer.exe` into `dist/` |
 
-### Releasing
-Bump `version` in `package.json`, `package-lock.json` and `version.json`, add a section at the top of `CHANGELOG.md` (the app shows it as *What's new*), and push to `main`. The **Release** workflow sees the new version and builds `chess-analyzer.html` and the Windows `.exe` and attaches both to a GitHub release (which is what the in-app updater reads).
+Every change runs lint, the unit tests and the browser tests in CI. **Releases are automatic:** bump the version in `package.json`, `package-lock.json` and `version.json`, add a section to [`CHANGELOG.md`](CHANGELOG.md) (the app shows it as *What's new*) and push to `main`. The Release workflow then builds the HTML file and the Windows app and publishes them, and the website is deployed to GitHub Pages.
 
-## How it works
-
-```
-src/js/0*.js        chess rules, PGN, scoring, draws, explanations, openings, engine wrapper, analysis pipeline
-src/js/09-accuracy  accuracy models + Game Rating
-src/js/1*.js        storage (IndexedDB), Chess.com API, PDF, share links, puzzles, fun statistics
-src/js/2*.js, 30-*  UI: board, review, library, Chess.com page, settings, charts, accuracy lab, puzzles
-calibration/        reference games with Chess.com accuracies, cached engine features, REPORT.md
-tools/              build helpers: openings, sounds, puzzle factory, calibration
-desktop/            Electron shell for the .exe
-```
-
-Three independent systems:
-
-1. **Accuracy.** Engine output is turned into model-independent per-move features, so a different model can re-score a game instantly without re-running the engine. The default `caps2` was chosen and fitted against real Chess.com accuracies with cross-validation and a held-out set ([`REPORT.md`](calibration/REPORT.md)). Chess.com publishes no CAPS2 formula; this is an empirical approximation, not a copy.
-2. **Move classification.** Chess.com's Classification V2 expected-points thresholds, with documented assumptions for the rating-dependent parts.
-3. **Game Rating.** Accuracy compared with typical Chess.com accuracy at the player's rating and time class (1 SD ≈ 300 points, an assumption).
-
-Honest caveat: results from a short, shallow engine search differ from Chess.com's. Use depth 16+ for review-quality numbers; the accuracy numbers are close to Chess.com's, not identical.
-
-## Privacy
-No accounts, no analytics, no server. The only network requests are the ones you trigger: the Chess.com public API on the Chess.com page, Lichess when you import a Lichess game link, the optional update check (GitHub), the one-time Stockfish download in the Windows app if you ask for it, and Chess.com's move sounds if you pick the *Chess.com* sound set (the default *Wood* set is built in).
-
-## Contributing
-Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Good first areas: more puzzle themes, translations, more accuracy calibration data.
+Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and credits
-Released under the **GNU GPL v3 or later** ([LICENSE](LICENSE)), because the single-file build bundles Stockfish, which is GPL-3.0. Third-party components and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-*Chess Analyzer is an independent project and is not affiliated with or endorsed by Chess.com, Lichess or the Stockfish team. "Chess.com", "Game Review", "CAPS2" and other names belong to their owners.*
+Chess Analyzer is free software under the **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)), because the single-file build includes Stockfish, which is GPL-3.0.
+
+It builds on [Stockfish](https://stockfishchess.org/) (via [stockfish.js](https://github.com/nmrugg/stockfish.js)), [Chart.js](https://www.chartjs.org/), the [Lichess opening database](https://github.com/lichess-org/chess-openings) and [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons). All third-party components and their licences are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+<sub>Chess Analyzer is an independent project. It is not affiliated with or endorsed by Chess.com, Lichess or the Stockfish team. "Chess.com", "Game Review", "CAPS2" and other names belong to their owners.</sub>

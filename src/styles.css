@@ -165,7 +165,10 @@ main.review{display:grid;grid-template-columns:auto var(--sidew,440px);gap:22px;
 #promo .x{aspect-ratio:auto;padding:4px}
 .no-evalbar #evalbar{display:none}
 .no-evalbar .player{padding-left:2px}
-.evalgraph{margin-left:26px;height:84px;border:1px solid var(--line);background:var(--eval-black)}
+/* contain:inline-size: the graph takes the board column's width and never widens it. Without it Chart.js's canvas and the
+   column (grid "auto") fed each other, the column grew past the board, and the board jumped left with an empty band
+   next to it on wide windows (3.18.7) */
+.evalgraph{margin-left:26px;height:84px;border:1px solid var(--line);background:var(--eval-black);contain:inline-size}
 .no-evalbar .evalgraph{margin-left:0}
 .evalgraph .chartwrap{height:100%!important}
 /* no analysis yet: the box keeps its size (the board does not move when a game opens) and says what will be in it */

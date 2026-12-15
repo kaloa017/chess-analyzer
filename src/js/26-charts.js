@@ -15,9 +15,25 @@ function chartOk() {
     CHART_LOADED = true;
     const src = document.getElementById('chartjs-src');
     if (src && typeof Chart !== 'function') { const s = document.createElement('script'); s.textContent = src.textContent; document.head.appendChild(s); s.remove(); }
+    if (typeof Chart === 'function') Chart.register(zoomSafeEvents);
   }
   return typeof Chart === 'function';
 }
+/* Chart.js maps the mouse to the chart from the event's offset, which is off by the interface zoom on big screens
+   (Settings → Interface size): at zoom 1.5 the mouse at 40 % of the evaluation graph picked the move at 60 %, so the
+   tooltips sat far from the cursor and a click jumped to the wrong move. The position is worked out again from the
+   screen position and the canvas's box, which share one scale with or without zoom (3.18.7). */
+const zoomSafeEvents = {
+  id: 'zoomSafeEvents',
+  beforeEvent(chart, args) {
+    const e = args.event, n = e && e.native; if (!n) return;
+    const pt = (n.touches && n.touches[0]) || (n.changedTouches && n.changedTouches[0]) || n;
+    if (pt.clientX == null) return;
+    const r = chart.canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
+    e.x = ((pt.clientX - r.left) / r.width) * chart.width; e.y = ((pt.clientY - r.top) / r.height) * chart.height;
+    const a = chart.chartArea; if (a) args.inChartArea = e.x >= a.left && e.x <= a.right && e.y >= a.top && e.y <= a.bottom;
+  },
+};
 const cssVar = (n, d) => (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim() || d;
 function chartTheme() {
   return { text2: cssVar('--text2', '#bdbbb5'), text: cssVar('--text', '#e8e6e1'), mute: cssVar('--mute', '#8d9097'), line: cssVar('--line', '#2c2f35'), grid: cssVar('--grid', 'rgba(255,255,255,.06)'),
@@ -230,9 +246,10 @@ function bindHeatTips(host, tip) {
   const show = cell => {
     const t = tip(cell.dataset.k); if (!t) return;
     tipEl.textContent = t; tipEl.hidden = false;
-    const r = cell.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
-    tipEl.style.left = Math.min(Math.max(6, r.left + r.width / 2 - w / 2), innerWidth - w - 6) + 'px';
-    tipEl.style.top = (r.top - h - 8 < 4 ? r.bottom + 8 : r.top - h - 8) + 'px';
+    // window pixels, divided by the interface zoom for left/top (see placeMovePreview; 3.18.7)
+    const z = UI.z || 1, r = cell.getBoundingClientRect(), w = tipEl.offsetWidth * z, h = tipEl.offsetHeight * z;
+    tipEl.style.left = Math.min(Math.max(6, r.left + r.width / 2 - w / 2), innerWidth - w - 6) / z + 'px';
+    tipEl.style.top = (r.top - h - 8 < 4 ? r.bottom + 8 : r.top - h - 8) / z + 'px';
     host.querySelectorAll('i.on').forEach(x => x.classList.remove('on')); cell.classList.add('on');
   };
   const hide = () => { tipEl.hidden = true; host.querySelectorAll('i.on').forEach(x => x.classList.remove('on')); };

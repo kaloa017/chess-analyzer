@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.18.7
+**Big screens: hovers in the right place, and a steady board**
+- **Move previews:** on big screens, where the app enlarges itself (Settings → Interface size: Auto), the small board that shows a move named in an explanation opened far below and to the right of the move, often outside the window. It now opens right next to the move again.
+- **Graph tooltips:** on those screens the evaluation graph and the statistics charts showed the tooltip for a point well to the right of the mouse, and a click on the evaluation graph jumped to the wrong move. Both now follow the mouse exactly. The tips on the activity calendars sit right above the square again.
+- **Review on wide windows:** while a game was being analysed, the board jumped to the left when the evaluation graph appeared, leaving a wide empty band between the board and the moves. The board now stays where it is, with the moves right next to it.
+
 ## 3.18.6
 **No more pauses in the statistics**
 - **Library → Statistics** no longer freezes when it opens. It used to read every saved review at once and draw both charts in one go. Now it reads only the reviews it needs, a few at a time, and shows the numbers first and each chart just after. With 326 saved games on a slowed-down test phone, the longest pause went from 0.46 s to 0.12 s, and the tab is ready after 2.4 s instead of about 4 s.

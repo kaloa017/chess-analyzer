@@ -831,14 +831,16 @@ function showMovePreview(ref) {
   placeMovePreview();
   d.classList.remove('in'); void d.offsetWidth; d.classList.add('in');
 }
-// next to the reference, kept inside the window (above it when there is no room below); false when it is off screen
+// next to the reference, kept inside the window (above it when there is no room below); false when it is off screen.
+// Worked out in window pixels; with the interface zoomed (big screens) left/top are scaled by the zoom, so they are
+// divided by it: without that the preview opened far below and right of the move, often outside the window (3.18.7)
 function placeMovePreview() {
   const d = MVPOP.el, ref = MVPOP.ref; if (!d || !ref || d.hidden) return true;
-  const r = ref.getBoundingClientRect(), W = innerWidth, H = innerHeight, pw = d.offsetWidth, ph = d.offsetHeight;
+  const z = UI.z || 1, r = ref.getBoundingClientRect(), W = innerWidth, H = innerHeight, pw = d.offsetWidth * z, ph = d.offsetHeight * z;
   if (!ref.isConnected || r.bottom < 0 || r.top > H || (!r.width && !r.height)) return false;
   let x = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), W - pw - 8), y = r.bottom + 8;
   if (y + ph > H - 8) y = Math.max(8, r.top - ph - 8);
-  d.style.left = x + 'px'; d.style.top = y + 'px';
+  d.style.left = x / z + 'px'; d.style.top = y / z + 'px';
   return true;
 }
 function hideMovePreview(delay = 0) {

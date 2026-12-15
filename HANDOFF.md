@@ -81,6 +81,7 @@ npm ci
 npm run build        # -> chess-analyzer.html (open it directly in a browser)
 npm run serve        # http://localhost:4173/ like GitHub Pages: the build as index.html + web/ (PWA); does not build
 node tools/shots.mjs shots phone,small dark   # screenshots of every page per size/theme into shots/ (a visual check)
+node tools/readme-shots.mjs                   # the README screenshots into docs/screenshots/ (dark theme, desktop 1600×900 and phone)
 npm run lint         # lints the combined script (also runs in CI)
 npm test             # unit tests (fast)
 npm run test:e2e     # browser tests; needs Brave/Chrome/Chromium/Edge, or set BROWSER_PATH
@@ -88,7 +89,7 @@ npm run desktop      # run in Electron
 npm run exe          # Windows portable exe -> dist/ChessAnalyzer.exe
 ```
 
-All unit and e2e tests must pass before pushing (currently 85 unit, 87 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
+All unit and e2e tests must pass before pushing (currently 85 unit, 89 e2e, including `test/e2e/a11y.test.mjs`: axe-core WCAG 2.2 AA on every page, both themes, desktop and phone, plus the Library statistics and openings tree and an opened opening line). The full e2e run takes about 5 minutes on Kasper's PC; run the files one at a time if your tool has a time limit.
 
 While the e2e tests run, don't rebuild **and don't edit `src/`, `CHANGELOG.md` or `package.json`**: most tests read `chess-analyzer.html`, but v317's Android test builds its own copy from the sources in the middle of the run (`serveSite()`), so a half-finished edit there makes the page fail to start (a 30 s timeout in `openApp`).
 
@@ -187,6 +188,8 @@ The in-app updater reads the latest release (old builds read `version.json`), as
     - `#ccFun` is `aria-busy` until the last step. `drawCcStats` puts the old `#ccFun` box (same `data-user`) back in place of the new empty one, so redraws while months load keep the cards on screen.
     - Tests wait for `#ccFun:not([aria-busy]) .fun`.
   - `ccTimed` / `ccSpent` add drawing done in later tasks to `CC_DRAWN`, so the redraw throttle while months load (max(1 s, 4 × the drawing time)) still counts all of it.
+- **Interface zoom and screen positions (3.18.7):** on big screens `fitLayout()` zooms the whole page with CSS `zoom` (`UI.z`, up to 1.5 with Interface size: Auto). `getBoundingClientRect()` and mouse `clientX/Y` are in window pixels, but `style.left/top` of a fixed element are in zoomed CSS pixels, so divide by `UI.z` (see `placeMovePreview` in 20-ui-core.js and `bindHeatTips` in 26-charts.js; the drag piece already did). Chart.js also maps the mouse wrongly under zoom; the global plugin `zoomSafeEvents` (26-charts.js, registered in `chartOk()`) recomputes `event.x/y` from `clientX/Y` and the canvas box. Without these, previews opened far below-right of the move, tooltips sat to the right of the mouse and graph clicks picked the wrong move. Tested at 2560×1400 in `test/e2e/v3187.test.mjs`.
+- **Review board column (3.18.7):** `.evalgraph` has `contain:inline-size`. The board column is a grid `auto` track; without containment the Chart.js canvas and the column grew each other while the graph was drawn, so on wide windows the board jumped left and left an empty band before the side panel.
 - **Text on chips (3.18.4):** `.chip` sits on `--panel2`, which is lighter than the panel in dark themes. Coloured chip text uses `chipInk('--bad')` (19-motion.js) inline, like `curInkVar`. The red loss chip was 4.30:1 in the dark theme; axe only caught it when the scanned move had lost win %, so it came and went.
 - **SAN reading (3.18.2):** `parseSan()` falls back to over-specified and long algebraic moves (Nge2, Ng1-f3, e2e4) when exactly one legal move fits.
 - Keep everything offline-capable: no runtime CDNs. Assets get embedded by `build.mjs`. (Exception that predates this note: the optional "Chess.com" sound theme streams from Chess.com's CDN; see §7.)

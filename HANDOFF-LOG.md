@@ -2,6 +2,23 @@
 
 Newest first. Each assistant that works on the project adds a section here before stopping (see HANDOFF.md §9).
 
+## 2026-12-15 · Claude Code (Opus 5.5), on Kasper's PC · 3.18.6 → 3.18.7, new README
+
+**Release check:** the 3.18.6 Release run failed on a flaky unit test (parallel test files copied the engine into one temp folder, EBUSY on Windows). Fixed in b2f16eb (a temp folder per process); the re-run published v3.18.6.
+
+Kasper sent a Review screenshot from a ~2000 px wide window, plus two complaints:
+- "Whats with all this empty space?, and why does the chess board switch posotion?"
+- "hovering for the day graph and such are too far away from the cursor" and "still the move evaluations hover dont work?"
+
+**Causes and fixes:**
+- **Board jump:** the eval graph's canvas widened the `auto` board column (782 → 1025 px) while it was drawn, so the board moved left and a band opened next to it. Present since at least 3.18.2. Fixed with `contain:inline-size` on `.evalgraph`. The board's flip is intended: his own side (Black) is at the bottom.
+- **Hovers far from the cursor:** all due to the interface zoom on big screens (Auto gives 1.15 at 2000×1000, 1.5 at 2560×1400). The move preview was placed at window pixels inside a zoomed page (at 1.5 it opened 280 px right and 280 px below the move, often off screen, which looks like "the hover doesn't work"). Calendar tips had the same bug. Chart.js mapped the mouse to the wrong point (at 1.5: the mouse at 40 % picked the point at 60 %), and clicks on the eval graph went to the wrong move. Fixes: divide by `UI.z` and add a `zoomSafeEvents` Chart.js plugin (HANDOFF §6). On a normal-size window nothing changes (zoom 1).
+- These explain his hover reports, but the fix was checked only in Playwright at zoom 1.15 and 1.5, not in the exe on his screen.
+
+**Tests:** new `test/e2e/v3187.test.mjs` (2 tests: the board stays put at 2000×1000; at zoom 1.5 the graph tooltip and click match the mouse, the preview opens next to the move and calendar tips sit above the square). Both fail on 3.18.6 and pass now. Lint 0, unit 85/85, browser 89/89.
+
+**README:** rewritten for the public repo: hero with icon, badges (release, CI, Pages, WCAG, licence), direct download links, highlight grid, screenshots (desktop and phone, taken with the new `tools/readme-shots.mjs`), install table per platform, folding feature sections, the calibration numbers from `calibration/REPORT.md` (held-out MAE 4.2, r 0.966, 97 % within 10 points), privacy, accessibility, a mermaid diagram of the analysis, development commands and credits. The screenshots show the Neo pieces, like the old ones; the piece-artwork question in HANDOFF §7 is still open.
+
 ## 2026-12-15 · Claude Code (Opus 5.5), on Kasper's PC · 3.18.5 → 3.18.6
 
 Kasper: "Yes, continue" (to: go after the remaining 0.3–0.7 s pauses).
